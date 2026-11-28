@@ -185,6 +185,15 @@ func _input(event) -> void:
 		visible = not visible
 		if visible:
 			refresh_tree()
+		elif get_parent() and get_parent().has_method("_setup_focus"):
+			get_parent()._setup_focus()
+		get_tree().set_input_as_handled()
+		return
+
+	if visible and (event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE)):
+		visible = false
+		if get_parent() and get_parent().has_method("_setup_focus"):
+			get_parent()._setup_focus()
 		get_tree().set_input_as_handled()
 
 func refresh_tree() -> void:

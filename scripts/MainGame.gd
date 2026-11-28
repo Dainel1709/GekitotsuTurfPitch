@@ -74,14 +74,111 @@ func _ready() -> void:
 	_sync_from_save_file()
 	_setup_story_manager()
 	_setup_admin_panel()
+	_setup_title_confirm_panel()
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
+		so.connect("settings_closed", self, "_setup_focus")
 	update_ui()
 
+var title_confirm_panel = null
+var title_confirm_no_btn = null
+var title_confirm_yes_btn = null
+
+func _setup_title_confirm_panel() -> void:
+	if title_confirm_panel:
+		return
+	var layer = CanvasLayer.new()
+	layer.name = "TitleConfirmLayer"
+	layer.layer = 30
+	add_child(layer)
+
+	title_confirm_panel = PanelContainer.new()
+	title_confirm_panel.name = "TitleConfirmPanel"
+	title_confirm_panel.anchor_left = 0.5
+	title_confirm_panel.anchor_top = 0.5
+	title_confirm_panel.anchor_right = 0.5
+	title_confirm_panel.anchor_bottom = 0.5
+	title_confirm_panel.margin_left = -210.0
+	title_confirm_panel.margin_top = -80.0
+	title_confirm_panel.margin_right = 210.0
+	title_confirm_panel.margin_bottom = 80.0
+	title_confirm_panel.visible = false
+	layer.add_child(title_confirm_panel)
+
+	var vbox = VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGN_CENTER
+	title_confirm_panel.add_child(vbox)
+
+	var lbl = Label.new()
+	lbl.text = "¿Volver a la Pantalla de Título?"
+	lbl.align = Label.ALIGN_CENTER
+	vbox.add_child(lbl)
+
+	var hbox = HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGN_CENTER
+	vbox.add_child(hbox)
+
+	title_confirm_no_btn = Button.new()
+	title_confirm_no_btn.name = "ConfirmNoButton"
+	title_confirm_no_btn.text = "No"
+	title_confirm_no_btn.rect_min_size = Vector2(110, 38)
+	title_confirm_no_btn.connect("pressed", self, "_hide_title_confirm")
+	hbox.add_child(title_confirm_no_btn)
+
+	title_confirm_yes_btn = Button.new()
+	title_confirm_yes_btn.name = "ConfirmYesButton"
+	title_confirm_yes_btn.text = "Sí"
+	title_confirm_yes_btn.rect_min_size = Vector2(110, 38)
+	title_confirm_yes_btn.connect("pressed", self, "_on_confirm_return_to_title")
+	hbox.add_child(title_confirm_yes_btn)
+
+	title_confirm_no_btn.focus_neighbour_right = title_confirm_yes_btn.get_path()
+	title_confirm_no_btn.focus_neighbour_left = title_confirm_yes_btn.get_path()
+	title_confirm_yes_btn.focus_neighbour_left = title_confirm_no_btn.get_path()
+	title_confirm_yes_btn.focus_neighbour_right = title_confirm_no_btn.get_path()
+
+func _show_title_confirm() -> void:
+	_setup_title_confirm_panel()
+	if title_confirm_panel:
+		title_confirm_panel.visible = true
+	if title_confirm_no_btn:
+		title_confirm_no_btn.grab_focus()
+
+func _hide_title_confirm() -> void:
+	if title_confirm_panel:
+		title_confirm_panel.visible = false
+	_setup_focus()
+
+func _on_confirm_return_to_title() -> void:
+	get_tree().paused = false
+	get_tree().change_scene("res://scenes/TitleScreen.tscn")
+
 func _input(event) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.scancode == KEY_ESCAPE:
-			var so = get_node_or_null("/root/SettingsOverlay")
-			if so and not so.is_open():
-				_on_config_pressed()
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_method("is_open") and so.is_open():
+		return
+
+	if admin_panel and admin_panel.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
+			admin_panel.visible = false
+			get_tree().set_input_as_handled()
+			_setup_focus()
+		return
+
+	if title_confirm_panel and title_confirm_panel.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
+			get_tree().set_input_as_handled()
+			_hide_title_confirm()
+		return
+
+	var is_joy_start = (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_11 or event.button_index == JOY_BUTTON_9))
+	var is_esc = (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE)
+	if is_joy_start:
+		get_tree().set_input_as_handled()
+		_on_config_pressed()
+	elif event.is_action_pressed("ui_cancel") or is_esc:
+		get_tree().set_input_as_handled()
+		_show_title_confirm()
 
 func _setup_admin_panel() -> void:
 	var admin_script = load("res://scripts/AdminStoryTree.gd")

@@ -195,11 +195,17 @@ func _process(delta: float) -> void:
 		if "fury" in p:
 			_on_player_fury_changed(p.fury, p.max_fury if "max_fury" in p else 100.0)
 
-	# 1. Botón START: Pausar / Reanudar el partido
-	var start_pressed = Input.is_action_just_pressed("psp_start") or Input.is_key_pressed(KEY_ESCAPE) or Input.is_key_pressed(KEY_P) or (Input.is_joy_button_pressed(0, JOY_BUTTON_11) and not prev_btn_start)
-	if start_pressed and not prev_btn_start:
+	# 1. Botón START / Options (Enter / Esc / P / JOY_BUTTON_9 / JOY_BUTTON_11): Pausar / Reanudar
+	var so = get_node_or_null("/root/SettingsOverlay")
+	var settings_open = (so and so.has_method("is_open") and so.is_open())
+	var raw_start = Input.is_action_pressed("psp_start") or Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_ESCAPE) or Input.is_key_pressed(KEY_P) or Input.is_joy_button_pressed(0, JOY_BUTTON_11) or Input.is_joy_button_pressed(0, JOY_BUTTON_9)
+	if raw_start and not prev_btn_start and not settings_open:
 		_toggle_pause()
-	prev_btn_start = Input.is_action_pressed("psp_start") or Input.is_key_pressed(KEY_ESCAPE) or Input.is_key_pressed(KEY_P) or Input.is_joy_button_pressed(0, JOY_BUTTON_11)
+	prev_btn_start = raw_start
+
+	if get_tree().paused and not match_finished and not settings_open:
+		if Input.is_action_just_pressed("ui_cancel"):
+			_toggle_pause()
 
 	# Si el juego está pausado o el partido terminó, no avanzar el cronómetro
 	if get_tree().paused or match_finished:
@@ -261,11 +267,19 @@ func show_tactical_notice(msg: String) -> void:
 		if goal_notice_label and goal_notice_label.text == msg and not match_finished:
 			goal_notice_label.visible = false
 
+var pause_resume_btn = null
+var pause_controls_btn = null
+var pause_restart_btn = null
+var pause_exit_btn = null
+
 func _ensure_pause_config_button() -> void:
 	if not pause_panel:
 		return
-	if pause_panel.has_node("PauseConfigButton") or pause_panel.has_node("VBox/PauseConfigButton") or pause_panel.has_node("VBoxContainer/PauseConfigButton"):
+	if pause_panel.has_meta("pause_menu_built"):
+		_update_pause_controls_text()
 		return
+	pause_panel.set_meta("pause_menu_built", true)
+
 	var target_container = pause_panel.get_node_or_null("VBox")
 	if not target_container:
 		target_container = pause_panel.get_node_or_null("VBoxContainer")
@@ -274,15 +288,70 @@ func _ensure_pause_config_button() -> void:
 			if child is VBoxContainer:
 				target_container = child
 				break
-	var btn = Button.new()
-	btn.name = "PauseConfigButton"
-	btn.text = "⚙ Configuración"
-	btn.rect_min_size = Vector2(180, 36)
-	btn.connect("pressed", self, "_on_pause_config_pressed")
-	if target_container:
-		target_container.add_child(btn)
-	else:
-		pause_panel.add_child(btn)
+	if not target_container:
+		target_container = VBoxContainer.new()
+		target_container.name = "VBox"
+		pause_panel.add_child(target_container)
+
+	pause_resume_btn = Button.new()
+	pause_resume_btn.name = "PauseResumeButton"
+	pause_resume_btn.text = "Reanudar"
+	pause_resume_btn.rect_min_size = Vector2(260, 36)
+	pause_resume_btn.connect("pressed", self, "_on_pause_resume_pressed")
+	target_container.add_child(pause_resume_btn)
+
+	pause_controls_btn = Button.new()
+	pause_controls_btn.name = "PauseControlsButton"
+	pause_controls_btn.rect_min_size = Vector2(260, 36)
+	pause_controls_btn.connect("pressed", self, "_on_pause_controls_pressed")
+	target_container.add_child(pause_controls_btn)
+
+	pause_restart_btn = Button.new()
+	pause_restart_btn.name = "PauseRestartButton"
+	pause_restart_btn.text = "Reiniciar Partido"
+	pause_restart_btn.rect_min_size = Vector2(260, 36)
+	pause_restart_btn.connect("pressed", self, "_on_pause_restart_pressed")
+	target_container.add_child(pause_restart_btn)
+
+	pause_exit_btn = Button.new()
+	pause_exit_btn.name = "PauseExitButton"
+	pause_exit_btn.text = "Salir al Menú Principal"
+	pause_exit_btn.rect_min_size = Vector2(260, 36)
+	pause_exit_btn.connect("pressed", self, "_on_pause_exit_pressed")
+	target_container.add_child(pause_exit_btn)
+
+	var btns = [pause_resume_btn, pause_controls_btn, pause_restart_btn, pause_exit_btn]
+	for i in range(btns.size()):
+		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
+		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
+
+	_update_pause_controls_text()
+
+func _update_pause_controls_text() -> void:
+	if not pause_controls_btn:
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
+	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clásico (FIFA)"
+
+func _on_pause_resume_pressed() -> void:
+	if get_tree().paused:
+		_toggle_pause()
+
+func _on_pause_controls_pressed() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("toggle_control_scheme"):
+		gs.toggle_control_scheme()
+	_update_pause_controls_text()
+	_update_controls_hint()
+
+func _on_pause_restart_pressed() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _on_pause_exit_pressed() -> void:
+	get_tree().paused = false
+	get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_pause_config_pressed() -> void:
 	var so = get_node_or_null("/root/SettingsOverlay")
@@ -295,11 +364,12 @@ func _toggle_pause() -> void:
 	var new_pause = !get_tree().paused
 	get_tree().paused = new_pause
 	if pause_panel:
+		_ensure_pause_config_button()
 		pause_panel.visible = new_pause
 		if new_pause:
-			var cfg_btn = pause_panel.find_node("PauseConfigButton", true, false)
-			if cfg_btn:
-				cfg_btn.grab_focus()
+			_update_pause_controls_text()
+			if pause_resume_btn:
+				pause_resume_btn.grab_focus()
 	print("[PitchHUD] START presionado -> Partida ", "PAUSADA" if new_pause else "REANUDADA")
 
 func _cycle_tactic() -> void:

@@ -22,12 +22,27 @@ func _ready() -> void:
 	_setup_admin_overlay()
 	_setup_focus()
 
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
+		so.connect("settings_closed", self, "_setup_focus")
+
 func _input(event) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.scancode == KEY_ESCAPE:
-			var so = get_node_or_null("/root/SettingsOverlay")
-			if so and not so.is_open():
-				_on_ConfigButton_pressed()
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_method("is_open") and so.is_open():
+		return
+
+	if admin_overlay and admin_overlay.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
+			admin_overlay.visible = false
+			get_tree().set_input_as_handled()
+			_setup_focus()
+		return
+
+	var is_esc = (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE)
+	var is_joy_start = (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_11 or event.button_index == JOY_BUTTON_9))
+	if is_esc or is_joy_start:
+		get_tree().set_input_as_handled()
+		_on_ConfigButton_pressed()
 
 func _refresh_continue_state() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -97,6 +112,8 @@ func _setup_focus() -> void:
 		btns.append(continue_button)
 	if admin_button and admin_button.visible:
 		btns.append(admin_button)
+	if config_button and config_button.visible:
+		btns.append(config_button)
 
 	var count = btns.size()
 	for i in range(count):

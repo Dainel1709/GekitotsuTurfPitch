@@ -83,6 +83,7 @@ func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
 	_register_sdl_mappings()
 	Input.connect("joy_connection_changed", self, "_on_joy_connection_changed")
+	_ensure_standard_ui_input_map()
 	update_controller_support(0)
 	load_progress()
 	apply_audio_and_display_settings()
@@ -451,6 +452,69 @@ func get_button_square(device_id: int = 0) -> int:
 func get_button_triangle(device_id: int = 0) -> int:
 	return JOY_BUTTON_3 # Posición física superior (Triángulo / Δ)
 
+func get_button_start(device_id: int = 0) -> int:
+	if is_playstation_controller(device_id):
+		return JOY_BUTTON_9 # Options en DirectInput DualShock 4 / DualSense
+	return JOY_BUTTON_11 # Start estándar / SDL mapeado
+
+func _ensure_standard_ui_input_map() -> void:
+	_ensure_key_event("ui_accept", KEY_Z)
+	_ensure_key_event("ui_accept", KEY_ENTER)
+	_ensure_key_event("ui_cancel", KEY_X)
+	_ensure_key_event("ui_cancel", KEY_ESCAPE)
+	_ensure_key_event("psp_start", KEY_ENTER)
+	_ensure_joy_button_event("psp_start", JOY_BUTTON_11, 0)
+	_ensure_joy_button_event("psp_start", JOY_BUTTON_9, 0)
+
+	var nav_defs = [
+		{"act": "ui_up", "key": KEY_UP, "dpad": JOY_DPAD_UP, "axis": 1, "val": -1.0},
+		{"act": "ui_down", "key": KEY_DOWN, "dpad": JOY_DPAD_DOWN, "axis": 1, "val": 1.0},
+		{"act": "ui_left", "key": KEY_LEFT, "dpad": JOY_DPAD_LEFT, "axis": 0, "val": -1.0},
+		{"act": "ui_right", "key": KEY_RIGHT, "dpad": JOY_DPAD_RIGHT, "axis": 0, "val": 1.0}
+	]
+	for d in nav_defs:
+		var act: String = d["act"]
+		if not InputMap.has_action(act):
+			InputMap.add_action(act, 0.55)
+		else:
+			InputMap.action_set_deadzone(act, 0.55)
+		_ensure_key_event(act, d["key"])
+		_ensure_joy_button_event(act, d["dpad"], 0)
+		_ensure_joy_axis_event(act, d["axis"], d["val"], 0)
+
+func _ensure_key_event(action_name: String, scancode: int) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	for ev in InputMap.get_action_list(action_name):
+		if ev is InputEventKey and ev.scancode == scancode:
+			return
+	var k = InputEventKey.new()
+	k.scancode = scancode
+	InputMap.action_add_event(action_name, k)
+
+func _ensure_joy_button_event(action_name: String, button_index: int, device_id: int = 0) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	for ev in InputMap.get_action_list(action_name):
+		if ev is InputEventJoypadButton and ev.device == device_id and ev.button_index == button_index:
+			return
+	var jb = InputEventJoypadButton.new()
+	jb.device = device_id
+	jb.button_index = button_index
+	InputMap.action_add_event(action_name, jb)
+
+func _ensure_joy_axis_event(action_name: String, axis: int, axis_value: float, device_id: int = 0) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	for ev in InputMap.get_action_list(action_name):
+		if ev is InputEventJoypadMotion and ev.device == device_id and ev.axis == axis and sign(ev.axis_value) == sign(axis_value):
+			return
+	var jm = InputEventJoypadMotion.new()
+	jm.device = device_id
+	jm.axis = axis
+	jm.axis_value = axis_value
+	InputMap.action_add_event(action_name, jm)
+
 func update_controller_support(device_id: int = 0) -> void:
 	var joy_name = get_detected_joy_name(device_id)
 	var is_ps = is_playstation_controller(device_id)
@@ -471,6 +535,7 @@ func update_controller_support(device_id: int = 0) -> void:
 	# Remapeo de UI para navegar menús con el mando: Cruz para Aceptar, Círculo para Cancelar
 	_remap_action_button("ui_accept", get_button_cross(device_id), device_id)
 	_remap_action_button("ui_cancel", get_button_circle(device_id), device_id)
+	_ensure_joy_button_event("psp_start", get_button_start(device_id), device_id)
 
 func _remap_action_button(action_name: String, button_index: int, device_id: int = 0) -> void:
 	if not InputMap.has_action(action_name):

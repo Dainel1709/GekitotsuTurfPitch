@@ -19,6 +19,12 @@ onready var combo_label: Label = $CanvasLayer/ComboLabel if has_node("CanvasLaye
 onready var camera = $Camera2D if has_node("Camera2D") else null
 
 var fight_over: bool = false
+var is_arena_paused: bool = false
+var pause_panel = null
+var pause_resume_btn = null
+var pause_controls_btn = null
+var pause_restart_btn = null
+var pause_exit_btn = null
 var shake_intensity: float = 0.0
 var shake_decay: float = 18.0
 var _combo_hide_timer: float = 0.0
@@ -99,6 +105,8 @@ func _ready() -> void:
 	if is_pitch_brawl:
 		_setup_pitch_brawl_mode()
 
+	_setup_pause_menu()
+
 	# Ocultar combo inicialmente
 	if combo_label:
 		combo_label.visible = false
@@ -136,6 +144,136 @@ func _process(delta: float) -> void:
 
 func trigger_camera_shake(intensity: float = 5.0) -> void:
 	shake_intensity = max(shake_intensity, intensity)
+
+func _input(event) -> void:
+	if fight_over:
+		return
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_method("is_open") and so.is_open():
+		return
+
+	var is_start = event.is_action_pressed("psp_start") or (event is InputEventKey and event.pressed and not event.echo and (event.scancode == KEY_ENTER or event.scancode == KEY_ESCAPE)) or (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_11 or event.button_index == JOY_BUTTON_9))
+	if is_start:
+		get_tree().set_input_as_handled()
+		toggle_arena_pause()
+	elif is_arena_paused and event.is_action_pressed("ui_cancel"):
+		get_tree().set_input_as_handled()
+		toggle_arena_pause()
+
+func _setup_pause_menu() -> void:
+	if pause_panel:
+		return
+	var ui_layer = get_node_or_null("CanvasLayer")
+	if not ui_layer:
+		ui_layer = CanvasLayer.new()
+		ui_layer.name = "PauseCanvasLayer"
+		ui_layer.layer = 30
+		add_child(ui_layer)
+
+	pause_panel = PanelContainer.new()
+	pause_panel.name = "ArenaPausePanel"
+	pause_panel.pause_mode = Node.PAUSE_MODE_PROCESS
+	pause_panel.anchor_left = 0.5
+	pause_panel.anchor_top = 0.5
+	pause_panel.anchor_right = 0.5
+	pause_panel.anchor_bottom = 0.5
+	pause_panel.margin_left = -160.0
+	pause_panel.margin_top = -120.0
+	pause_panel.margin_right = 160.0
+	pause_panel.margin_bottom = 120.0
+	pause_panel.visible = false
+	ui_layer.add_child(pause_panel)
+
+	var vbox = VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGN_CENTER
+	pause_panel.add_child(vbox)
+
+	var title = Label.new()
+	title.text = "PAUSA / OPCIONES"
+	title.align = Label.ALIGN_CENTER
+	vbox.add_child(title)
+
+	pause_resume_btn = Button.new()
+	pause_resume_btn.name = "ArenaResumeButton"
+	pause_resume_btn.text = "Reanudar"
+	pause_resume_btn.rect_min_size = Vector2(260, 36)
+	pause_resume_btn.connect("pressed", self, "toggle_arena_pause")
+	vbox.add_child(pause_resume_btn)
+
+	pause_controls_btn = Button.new()
+	pause_controls_btn.name = "ArenaControlsButton"
+	pause_controls_btn.rect_min_size = Vector2(260, 36)
+	pause_controls_btn.connect("pressed", self, "_on_arena_controls_pressed")
+	vbox.add_child(pause_controls_btn)
+
+	pause_restart_btn = Button.new()
+	pause_restart_btn.name = "ArenaRestartButton"
+	pause_restart_btn.text = "Reiniciar Combate"
+	pause_restart_btn.rect_min_size = Vector2(260, 36)
+	pause_restart_btn.connect("pressed", self, "_on_arena_restart_pressed")
+	vbox.add_child(pause_restart_btn)
+
+	pause_exit_btn = Button.new()
+	pause_exit_btn.name = "ArenaExitButton"
+	pause_exit_btn.text = "Salir al Menú Principal"
+	pause_exit_btn.rect_min_size = Vector2(260, 36)
+	pause_exit_btn.connect("pressed", self, "_on_arena_exit_pressed")
+	vbox.add_child(pause_exit_btn)
+
+	var btns = [pause_resume_btn, pause_controls_btn, pause_restart_btn, pause_exit_btn]
+	for i in range(btns.size()):
+		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
+		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
+
+	_update_arena_controls_label()
+
+func _update_arena_controls_label() -> void:
+	if not pause_controls_btn:
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
+	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clásico (FIFA)"
+
+func toggle_arena_pause() -> void:
+	if fight_over:
+		return
+	_setup_pause_menu()
+	is_arena_paused = not is_arena_paused
+	if not is_pitch_brawl and get_tree():
+		get_tree().paused = is_arena_paused
+	if player and is_instance_valid(player):
+		player.set_physics_process(not is_arena_paused)
+		player.set_process(not is_arena_paused)
+	if rival and is_instance_valid(rival):
+		rival.set_physics_process(not is_arena_paused)
+		rival.set_process(not is_arena_paused)
+	if pause_panel:
+		pause_panel.visible = is_arena_paused
+		if is_arena_paused:
+			_update_arena_controls_label()
+			if pause_resume_btn:
+				pause_resume_btn.grab_focus()
+
+func _on_arena_controls_pressed() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("toggle_control_scheme"):
+		gs.toggle_control_scheme()
+	_update_arena_controls_label()
+
+func _on_arena_restart_pressed() -> void:
+	is_arena_paused = false
+	if get_tree():
+		get_tree().paused = false
+		if is_pitch_brawl:
+			emit_signal("brawl_finished", false)
+		else:
+			get_tree().reload_current_scene()
+
+func _on_arena_exit_pressed() -> void:
+	is_arena_paused = false
+	if get_tree():
+		get_tree().paused = false
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_fighter_combo_updated(_fighter, step: int, text: String) -> void:
 	if combo_label and not fight_over:

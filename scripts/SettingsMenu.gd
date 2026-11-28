@@ -34,7 +34,7 @@ func _ready() -> void:
 func _input(event) -> void:
 	if not is_open():
 		return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("psp_start"):
 		get_tree().set_input_as_handled()
 		close_and_save()
 
