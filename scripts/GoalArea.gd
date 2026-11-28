@@ -18,10 +18,55 @@ var fallback_opponent_score: int = 0
 func _ready() -> void:
 	# Escuchar la señal body_entered del Area
 	connect("body_entered", self, "_on_body_entered")
+	_ensure_goal_height_and_post_colliders()
+
+func _ensure_goal_height_and_post_colliders() -> void:
+	# Asegurar que el área de gol cubra desde el césped (Y=0.0) hasta el larguero (Y=2.45m)
+	var col = get_node_or_null("CollisionShape")
+	if col and col.shape is BoxShape:
+		var box = col.shape.duplicate()
+		box.extents = Vector3(box.extents.x, 1.225, box.extents.z)
+		col.shape = box
+		col.translation.y = 1.225 - global_transform.origin.y
+
+	# Añadir colisión física a los postes y larguero para rebotes 3D reales
+	var parent = get_parent()
+	if not parent:
+		return
+	var goals_vis = parent.get_node_or_null("GoalsVisual")
+	if not goals_vis or goals_vis.has_meta("post_colliders_added"):
+		return
+	goals_vis.set_meta("post_colliders_added", true)
+
+	var post_mat = PhysicsMaterial.new()
+	post_mat.bounce = 0.72
+	post_mat.friction = 0.2
+
+	for child in goals_vis.get_children():
+		if child is MeshInstance and child.get_node_or_null("PostStaticBody") == null:
+			var sb = StaticBody.new()
+			sb.name = "PostStaticBody"
+			sb.collision_layer = 4
+			sb.collision_mask = 2
+			sb.physics_material_override = post_mat
+			var cs = CollisionShape.new()
+			if "Crossbar" in child.name:
+				var b = BoxShape.new()
+				b.extents = Vector3(4.58, 0.12, 0.12)
+				cs.shape = b
+			else:
+				var c = CylinderShape.new()
+				c.radius = 0.10
+				c.height = 2.45
+				cs.shape = c
+			sb.add_child(cs)
+			child.add_child(sb)
 
 func _on_body_entered(body: Node) -> void:
-	# Verificar si el cuerpo que ingresa es el FootballBall
+	# Verificar si el cuerpo que ingresa es el FootballBall y está por debajo del larguero (Y <= 2.45)
 	if body.is_in_group("ball") or body is FootballBall or body.name == "FootballBall":
+		if body is Spatial and body.global_transform.origin.y > 2.45:
+			return
 		_process_goal(body)
 
 func _process_goal(ball: Node) -> void:

@@ -409,6 +409,11 @@ func _update_ball_dribble(delta: float, is_moving: bool, is_sprinting: bool) -> 
 	var effective_radius: float = 1.85 if is_receiving_pass else dribble_control_radius
 
 	var just_started_dribble: bool = false
+	if ball_pos.y > 1.25:
+		is_dribbling = false
+		is_ball_controlled = false
+		return
+
 	if not is_dribbling:
 		if dist_to_ball <= effective_radius and ball_speed <= max_allowed_speed and kick_cooldown <= 0.0 and not _is_rival_near_ball(ball_pos, 0.8):
 			if dot >= -0.25 or dist_to_ball <= 0.45 or is_receiving_pass or (is_moving and dot < 0.0):
@@ -655,8 +660,12 @@ func _get_action_direction() -> Vector3:
 func _can_kick_ball() -> bool:
 	if not ball_ref or not is_instance_valid(ball_ref):
 		return false
-	var dist_to_ball = translation.distance_to(ball_ref.translation)
-	return is_colliding_with_ball or is_ball_in_kick_area or dist_to_ball <= kick_reach or is_dribbling or is_ball_controlled
+	var ball_pos = ball_ref.global_transform.origin
+	if ball_pos.y > 1.85:
+		return false
+	var my_pos = global_transform.origin
+	var dist_xz = Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length()
+	return is_colliding_with_ball or is_ball_in_kick_area or dist_xz <= kick_reach or is_dribbling or is_ball_controlled
 
 # --- Acción Defensiva: Robo / Entrada (Tackle) — Botón Cruz sin posesión ---
 func _execute_tackle() -> void:
@@ -873,13 +882,13 @@ func _execute_short_pass() -> void:
 			if assist_data["assisted"]:
 				var h_speed: float = max(1.0, Vector2(res.x, res.z).length())
 				var mult: float = pass_speed / h_speed
-				pass_impulse = Vector3(res.x * mult, 0.08, res.z * mult)
+				pass_impulse = Vector3(res.x * mult, 0.15, res.z * mult)
 			else:
 				pass_impulse = res
 		else:
-			pass_impulse = Vector3(pass_dir.x * pass_speed, 0.08, pass_dir.z * pass_speed)
+			pass_impulse = Vector3(pass_dir.x * pass_speed, 0.15, pass_dir.z * pass_speed)
 	else:
-		pass_impulse = Vector3(pass_dir.x * pass_speed, 0.08, pass_dir.z * pass_speed)
+		pass_impulse = Vector3(pass_dir.x * pass_speed, 0.15, pass_dir.z * pass_speed)
 
 	ball_ref.apply_central_impulse(pass_impulse)
 	_record_player_touch()
@@ -901,10 +910,10 @@ func _execute_lob_pass() -> void:
 	var lob_impulse: Vector3 = Vector3.ZERO
 
 	var pass_speed: float = fallback_lob_force
-	var lob_vy: float = 4.2
+	var lob_vy: float = 7.2
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.90 + 6.0, fallback_lob_force, 26.0)
-		lob_vy = clamp(3.2 + assist_data["dist"] * 0.12, 3.8, 6.2)
+		pass_speed = clamp(assist_data["dist"] * 0.85 + 6.0, fallback_lob_force, 24.0)
+		lob_vy = clamp(6.8 + assist_data["dist"] * 0.08, 6.8, 8.2)
 
 	if mechanics and mechanics.has_method("calculate_lob_pass"):
 		var res = mechanics.calculate_lob_pass(pass_dir.x, pass_dir.z)
@@ -949,13 +958,13 @@ func _execute_through_pass() -> void:
 			if assist_data["assisted"]:
 				var h_speed: float = max(1.0, Vector2(res.x, res.z).length())
 				var mult: float = pass_speed / h_speed
-				through_impulse = Vector3(res.x * mult, 0.05, res.z * mult)
+				through_impulse = Vector3(res.x * mult, 0.45, res.z * mult)
 			else:
 				through_impulse = res
 		else:
-			through_impulse = Vector3(pass_dir.x * pass_speed, 0.05, pass_dir.z * pass_speed)
+			through_impulse = Vector3(pass_dir.x * pass_speed, 0.45, pass_dir.z * pass_speed)
 	else:
-		through_impulse = Vector3(pass_dir.x * pass_speed, 0.05, pass_dir.z * pass_speed)
+		through_impulse = Vector3(pass_dir.x * pass_speed, 0.45, pass_dir.z * pass_speed)
 
 	ball_ref.apply_central_impulse(through_impulse)
 	drain_stamina(7.0)
@@ -974,6 +983,8 @@ func _execute_kick() -> void:
 	var kick_impulse: Vector3 = _calculate_kick_vector(kick_dir, shot_charge)
 
 	ball_ref.apply_central_impulse(kick_impulse)
+	ball_ref.angular_velocity = Vector3(kick_impulse.z * 1.4, 2.5, -kick_impulse.x * 1.4)
+	_record_player_touch()
 	var stamina_cost = 8.0 + shot_charge * 14.0
 	drain_stamina(stamina_cost)
 	add_fury(12.0 * fury_gain_mult)
@@ -1004,10 +1015,12 @@ func _execute_special_shot() -> void:
 		shot_dir = facing_direction.normalized()
 
 	var shot_speed: float = 38.0 * kick_power_mult
-	var special_impulse = Vector3(shot_dir.x * shot_speed, 1.5, shot_dir.z * shot_speed)
+	var special_impulse = Vector3(shot_dir.x * shot_speed, 2.8, shot_dir.z * shot_speed)
 
 	ball_ref.linear_velocity = special_impulse
 	ball_ref.apply_central_impulse(special_impulse)
+	ball_ref.angular_velocity = Vector3(special_impulse.z * 1.8, 4.0, -special_impulse.x * 1.8)
+	_record_player_touch()
 
 	_flash_ball()
 	drain_stamina(12.0)
@@ -1145,23 +1158,22 @@ func _on_button_l_pressed() -> void:
 	print("[Futbol] Botón L (Q / L1): Balón suelto sin compañeros cerca (< 4.5m); petición ignorada.")
 		
 func _calculate_kick_vector(kick_dir: Vector3, charge: float) -> Vector3:
+	var charge_clamped = clamp(charge, 0.0, 1.0)
+	var shot_vy = lerp(1.2, 4.8, charge_clamped)
 	if mechanics:
 		if mechanics.has_method("calculate_kick_force"):
 			var res = mechanics.calculate_kick_force(kick_dir.x, kick_dir.z, charge)
 			if typeof(res) == TYPE_VECTOR3:
-				return res
+				return Vector3(res.x, max(res.y, shot_vy), res.z)
 			elif typeof(res) == TYPE_REAL or typeof(res) == TYPE_INT:
 				var mag = float(res)
-				var vy = min(1.6, mag * (0.04 + 0.05 * charge))
-				return Vector3(kick_dir.x * mag, vy, kick_dir.z * mag)
+				return Vector3(kick_dir.x * mag, shot_vy, kick_dir.z * mag)
 
-	var charge_clamped = clamp(charge, 0.0, 1.0)
 	var raw_force = fallback_base_kick_force + (fallback_max_kick_force - fallback_base_kick_force) * charge_clamped
 	var stamina_ratio = fallback_stamina / fallback_max_stamina
 	var stamina_factor = 1.0 if stamina_ratio >= 0.3 else (0.5 + 0.5 * (stamina_ratio / 0.3))
 	var final_force = raw_force * stamina_factor
-	var vy = min(1.6, final_force * (0.04 + 0.05 * charge_clamped))
-	return Vector3(kick_dir.x * final_force, vy, kick_dir.z * final_force)
+	return Vector3(kick_dir.x * final_force, shot_vy, kick_dir.z * final_force)
 
 func drain_stamina(amount: float) -> void:
 	if not enable_stamina_fatigue:

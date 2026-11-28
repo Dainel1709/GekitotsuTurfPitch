@@ -34,10 +34,25 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://scripts/GoalArea.gd"
 }, {
+"base": "Node",
+"class": "MatchRules",
+"language": "GDScript",
+"path": "res://scripts/MatchRules.gd"
+}, {
 "base": "KinematicBody",
 "class": "Player",
 "language": "GDScript",
 "path": "res://scripts/Player.gd"
+}, {
+"base": "KinematicBody",
+"class": "Referee",
+"language": "GDScript",
+"path": "res://scripts/Referee.gd"
+}, {
+"base": "Reference",
+"class": "TacticalDecisionTree",
+"language": "GDScript",
+"path": "res://scripts/TacticalDecisionTree.gd"
 } ]
 _global_script_class_icons={
 "Ball": "",
@@ -45,7 +60,10 @@ _global_script_class_icons={
 "FootballAI": "",
 "FootballBall": "",
 "GoalArea": "",
-"Player": ""
+"MatchRules": "",
+"Player": "",
+"Referee": "",
+"TacticalDecisionTree": ""
 }
 
 [application]

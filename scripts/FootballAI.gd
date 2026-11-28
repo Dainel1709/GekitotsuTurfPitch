@@ -479,14 +479,20 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 	var speed_mode: String = decision.get("speed_mode", "move")
 
 	if has_ball:
+		if ball_pos.y > 1.55:
+			has_ball = false
+			is_dribbling = false
+			return
 		_record_ball_touch()
 		if action == "shoot" and kick_cooldown <= 0.0:
 			var goal_z: float = -28.2 if is_player_team else 28.2
 			var shot_target = Vector3(rand_range(-2.4, 2.4), 0.5, goal_z)
 			var shot_dir = (shot_target - ball_pos).normalized()
-			var shot_impulse = Vector3(shot_dir.x * 20.0, 1.2, shot_dir.z * 20.0)
+			var shot_vy = rand_range(1.6, 3.6)
+			var shot_impulse = Vector3(shot_dir.x * 20.0, shot_vy, shot_dir.z * 20.0)
 			ball_ref.linear_velocity = shot_impulse
 			ball_ref.apply_central_impulse(shot_impulse)
+			ball_ref.angular_velocity = Vector3(shot_impulse.z * 1.3, 1.8, -shot_impulse.x * 1.3)
 			has_ball = false
 			is_dribbling = false
 			kick_cooldown = 2.2
@@ -558,7 +564,7 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			is_dribbling = true
 			possession_cooldown = 0.55
 			_record_ball_touch()
-		elif not carrier and my_pos.distance_to(ball_pos) <= 1.4 and ball_ref.linear_velocity.length() < 18.0 and possession_cooldown <= 0.0 and pass_to_player_cooldown <= 0.0:
+		elif not carrier and ball_pos.y <= 1.25 and Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length() <= 1.4 and ball_ref.linear_velocity.length() < 18.0 and possession_cooldown <= 0.0 and pass_to_player_cooldown <= 0.0:
 			has_ball = true
 			is_dribbling = true
 			_record_ball_touch()
@@ -809,7 +815,7 @@ func _execute_ai_pass(target_node: Node, is_lob: bool = false) -> void:
 	var dist = to_t.length()
 	var dir = to_t.normalized() if dist > 0.01 else facing_direction
 	var spd = clamp(dist * 0.9 + 5.5, 9.5, 21.0)
-	var vy = 2.6 if is_lob else 0.15
+	var vy = clamp(6.8 + dist * 0.08, 6.8, 8.2) if is_lob else 0.15
 	var imp = Vector3(dir.x * spd, vy, dir.z * spd)
 	ball_ref.linear_velocity = imp
 	ball_ref.apply_central_impulse(imp)
