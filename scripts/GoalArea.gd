@@ -136,6 +136,8 @@ func _reset_all_actors() -> void:
 	for grp in ai_groups:
 		var nodes = tree.get_nodes_in_group(grp)
 		for ai in nodes:
+			if "is_sent_off" in ai and ai.is_sent_off:
+				continue
 			if ai.has_method("reset_position"):
 				ai.reset_position()
 			elif ai is Spatial:
@@ -151,4 +153,16 @@ func _reset_all_actors() -> void:
 					ai.velocity = Vector3.ZERO
 				if "target_velocity" in ai:
 					ai.target_velocity = Vector3.ZERO
+
+	for ref in tree.get_nodes_in_group("referee"):
+		if ref.has_method("reset_position"):
+			ref.reset_position()
+
+	for rules in tree.get_nodes_in_group("match_rules"):
+		if "state" in rules:
+			rules.state = 0
+		if "restart_cooldown" in rules:
+			rules.restart_cooldown = 1.5
+		if "pending_offside_target" in rules:
+			rules.pending_offside_target = null
 	print("[GoalArea] Todas las posiciones de IA reiniciadas tras gol.")

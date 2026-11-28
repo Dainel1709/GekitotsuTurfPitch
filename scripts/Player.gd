@@ -696,6 +696,15 @@ func _execute_tackle() -> void:
 					break
 
 	if carrier and my_pos.distance_to(carrier.global_transform.origin) <= 1.8:
+		# Verificar entrada imprudente por detrás con regla de falta y cono arbitral
+		if "facing_direction" in carrier and facing_direction.dot(carrier.facing_direction) > 0.7 and randf() < 0.25:
+			var rules = _find_match_rules()
+			if rules and rules.has_method("report_foul"):
+				var foul_res = rules.report_foul(self, carrier, my_pos, 1.0, true)
+				if foul_res.get("called", false):
+					tackle_cooldown = 0.65
+					return
+
 		# Robo exitoso: quitar el balón al rival
 		if "has_ball" in carrier:
 			carrier.has_ball = false
@@ -708,6 +717,7 @@ func _execute_tackle() -> void:
 		is_ball_controlled = true
 		kick_cooldown = 0.0
 		tackle_cooldown = 0.45
+		_record_player_touch()
 		add_fury(8.0 * fury_gain_mult)
 		print("[Player] ¡ENTRADA / ROBO exitoso! Balón recuperado (Tackle). +8 Furia.")
 	elif dist_to_ball <= 1.8 and ball_ref.linear_velocity.length() < 18.0:
@@ -716,6 +726,7 @@ func _execute_tackle() -> void:
 		is_ball_controlled = true
 		kick_cooldown = 0.0
 		tackle_cooldown = 0.45
+		_record_player_touch()
 		add_fury(8.0 * fury_gain_mult)
 		print("[Player] Balón suelto controlado con entrada. +8 Furia.")
 	else:
@@ -871,6 +882,7 @@ func _execute_short_pass() -> void:
 		pass_impulse = Vector3(pass_dir.x * pass_speed, 0.08, pass_dir.z * pass_speed)
 
 	ball_ref.apply_central_impulse(pass_impulse)
+	_record_player_touch()
 	drain_stamina(4.0)
 	add_fury(8.0 * fury_gain_mult)
 	kick_cooldown = 0.25
@@ -909,6 +921,7 @@ func _execute_lob_pass() -> void:
 		lob_impulse = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
 
 	ball_ref.apply_central_impulse(lob_impulse)
+	_record_player_touch()
 	drain_stamina(6.0)
 	add_fury(10.0 * fury_gain_mult)
 	kick_cooldown = 0.25
@@ -1334,6 +1347,20 @@ func _find_pitch_hud():
 		return get_node("../PitchHUD")
 	return null
 
+func _find_match_rules():
+	var tree = get_tree()
+	if not tree:
+		return null
+	var rules = tree.get_nodes_in_group("match_rules")
+	if rules.size() > 0:
+		return rules[0]
+	return null
+
+func _record_player_touch() -> void:
+	var rules = _find_match_rules()
+	if rules and rules.has_method("record_touch"):
+		rules.record_touch(self, true)
+
 func _show_brawl_warning_in_hud(msg: String) -> void:
 	var hud = _find_pitch_hud()
 	if hud and hud.has_method("show_brawl_warning"):
@@ -1510,6 +1537,10 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	var cur_disc: int = int(cur_stats.get("discipline", discipline_stat))
 
 	if pitch_brawls_count == 1:
+		# Sincronizar tarjeta con el árbitro en cancha si existe
+		var refs = get_tree().get_nodes_in_group("referee") if get_tree() else []
+		if refs.size() > 0 and refs[0].has_method("issue_card"):
+			refs[0].issue_card(self, false)
 		# 1er duelo: Tarjeta Amarilla y descuento de Disciplina
 		cur_stats["discipline"] = max(0, cur_disc - 15)
 		if get_tree() and get_tree().root:

@@ -19,6 +19,27 @@ func _ready() -> void:
 	_init_shared_resources()
 	ensure_11v11_roster()
 	apply_formations()
+	ensure_referee_and_rules()
+
+func ensure_referee_and_rules() -> void:
+	var referees = get_tree().get_nodes_in_group("referee")
+	if referees.empty():
+		var ref_script = load("res://scripts/Referee.gd")
+		if ref_script:
+			var ref_node = KinematicBody.new()
+			ref_node.name = "Referee"
+			ref_node.set_script(ref_script)
+			ref_node.global_transform.origin = Vector3(-6.0, 0.8, 0.0)
+			add_child(ref_node)
+
+	var rules_nodes = get_tree().get_nodes_in_group("match_rules")
+	if rules_nodes.empty():
+		var rules_script = load("res://scripts/MatchRules.gd")
+		if rules_script:
+			var rules_node = Node.new()
+			rules_node.name = "MatchRules"
+			rules_node.set_script(rules_script)
+			add_child(rules_node)
 
 func _init_shared_resources() -> void:
 	if not shared_mesh:
