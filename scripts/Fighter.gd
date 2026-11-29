@@ -1,4 +1,4 @@
-extends KinematicBody2D
+﻿extends KinematicBody2D
 
 class_name Fighter
 
@@ -191,6 +191,36 @@ onready var fist_visual = $Visual/Fist if has_node("Visual/Fist") else null
 onready var body_rect   = $Visual/Body if has_node("Visual/Body") else null
 
 # ---------------------------------------------------------------------------
+# Animaciones 3D — referencia al AnimationPlayer del modelo 3D
+# Las 7 animaciones de res://assets/animations/ se cargan por script.
+# Mapeo de archivo → nombre interno en el AnimationPlayer del GLB:
+#   caminar.glb        → "Armature|mixamocom|Layer0"
+#   caminaratras.glb   → "Armature|mixamocom|Layer0"
+#   golpeabajo.glb     → "Armature|mixamocom|Layer0"
+#   golpearriba.glb    → "Armature|mixamocom|Layer0"
+#   golpecargado.glb   → "Armature|mixamocom|Layer0"
+#   golpecerca.glb     → "Armature|mixamocom|Layer0"
+#   oper.glb           → "Armature|mixamocom|Layer0"  (idle/reposo)
+# ---------------------------------------------------------------------------
+onready var _model_anim: AnimationPlayer = _find_model_anim_player()
+
+# AnimationPlayer de animaciones externas cargadas por script
+var _ext_anim_player: AnimationPlayer = null
+
+# Estado de animación actual
+var _current_anim:    String = ""
+var _attack_anim_timer: float = 0.0  # cuántos segundos queda la anim de ataque
+
+# Nombres lógicos de las 7 animaciones (aliases que usamos en Fighter.gd)
+const ANIM_IDLE       = "oper"
+const ANIM_WALK       = "caminar"
+const ANIM_WALK_BACK  = "caminaratras"
+const ANIM_PUNCH_LOW  = "golpeabajo"
+const ANIM_PUNCH_HIGH = "golpearriba"
+const ANIM_PUNCH_CHRG = "golpecargado"
+const ANIM_PUNCH_NEAR = "golpecerca"
+
+# ---------------------------------------------------------------------------
 # _ready
 # ---------------------------------------------------------------------------
 func _ready() -> void:
@@ -200,6 +230,147 @@ func _ready() -> void:
 	if fist_visual:
 		fist_visual.visible = false
 	emit_signal("health_changed", current_health, max_health)
+
+	# Inicializar sistema de animaciones 3D externas
+	_setup_ext_animations()
+	_play_anim(ANIM_IDLE, true)
+
+# ---------------------------------------------------------------------------
+# Helpers de animación 3D
+# ---------------------------------------------------------------------------
+
+# Busca el AnimationPlayer del modelo 3D cargado en el Viewport
+func _find_model_anim_player() -> AnimationPlayer:
+	var vp = get_node_or_null("ModelViewport")
+	if not vp:
+		return null
+	var ap = vp.get_node_or_null("ModelRoot/playerfutblue/AnimationPlayer")
+	if not ap:
+		# Búsqueda recursiva en caso de diferente jerarquía
+		for child in vp.get_children():
+			var found = _find_anim_recursive(child)
+			if found:
+				return found
+	return ap as AnimationPlayer
+
+func _find_anim_recursive(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found = _find_anim_recursive(child)
+		if found:
+			return found
+	return null
+
+# Carga las 7 animaciones externas en un AnimationPlayer temporal.
+# En Godot 3.x la forma más limpia de usar animaciones de múltiples GLBs
+# es instanciar la escena GLB, extraer el AnimationPlayer y copiar las pistas.
+func _setup_ext_animations() -> void:
+	if not has_node("ModelViewport"):
+		return  # Escenas de test sin modelo 3D
+
+	var vp = get_node("ModelViewport")
+	var root3d = vp.get_node_or_null("ModelRoot")
+	if not root3d:
+		return
+
+	# Crear un AnimationPlayer adicional en el Spatial raíz para las animaciones externas
+	var ext_ap = AnimationPlayer.new()
+	ext_ap.name = "ExtAnimPlayer"
+	ext_ap.root_node = NodePath("../playerfutblue")
+	root3d.add_child(ext_ap)
+	_ext_anim_player = ext_ap
+
+	# Mapa: nombre_lógico → ruta del GLB
+	var anim_sources = {
+		ANIM_IDLE:       "res://assets/animations/oper.glb",
+		ANIM_WALK:       "res://assets/animations/caminar.glb",
+		ANIM_WALK_BACK:  "res://assets/animations/caminaratras.glb",
+		ANIM_PUNCH_LOW:  "res://assets/animations/golpeabajo.glb",
+		ANIM_PUNCH_HIGH: "res://assets/animations/golpearriba.glb",
+		ANIM_PUNCH_CHRG: "res://assets/animations/golpecargado.glb",
+		ANIM_PUNCH_NEAR: "res://assets/animations/golpecerca.glb",
+	}
+
+	for anim_name in anim_sources.keys():
+		var glb_path: String = anim_sources[anim_name]
+		var glb_scene = load(glb_path)
+		if glb_scene == null:
+			push_warning("[Fighter] No se pudo cargar GLB de animación: " + glb_path)
+			continue
+
+		var glb_inst = glb_scene.instance()
+		# Buscar el AnimationPlayer dentro del GLB instanciado
+		var src_ap = _find_anim_recursive(glb_inst)
+		if src_ap == null:
+			push_warning("[Fighter] AnimationPlayer no encontrado en: " + glb_path)
+			glb_inst.free()
+			continue
+
+		# Copiar la primera animación disponible con el nombre lógico
+		var src_anims = src_ap.get_animation_list()
+		if src_anims.size() == 0:
+			push_warning("[Fighter] Sin animaciones en: " + glb_path)
+			glb_inst.free()
+			continue
+
+		var src_anim_name: String = src_anims[0]  # "Armature|mixamocom|Layer0"
+		var anim_res: Animation = src_ap.get_animation(src_anim_name)
+		if anim_res == null:
+			glb_inst.free()
+			continue
+
+		# Ajustar bucle para idle y caminar
+		if anim_name == ANIM_IDLE or anim_name == ANIM_WALK or anim_name == ANIM_WALK_BACK:
+			anim_res.loop = true
+		else:
+			anim_res.loop = false
+
+		if not ext_ap.has_animation(anim_name):
+			ext_ap.add_animation(anim_name, anim_res)
+
+		glb_inst.free()
+
+	print("[Fighter %s] Animaciones 3D cargadas: %s" % [fighter_name, str(ext_ap.get_animation_list())])
+
+# Reproduce una animación por nombre lógico (prioriza ext_anim_player;
+# si no está disponible usa el model_anim con la animación del GLB base).
+func _play_anim(anim_name: String, force: bool = false) -> void:
+	if _current_anim == anim_name and not force:
+		return
+	_current_anim = anim_name
+
+	if _ext_anim_player and is_instance_valid(_ext_anim_player):
+		if _ext_anim_player.has_animation(anim_name):
+			_ext_anim_player.play(anim_name)
+			return
+
+	# Fallback: el AnimationPlayer del modelo base (oper idle)
+	if _model_anim and is_instance_valid(_model_anim):
+		var base_anims = _model_anim.get_animation_list()
+		if base_anims.size() > 0:
+			_model_anim.play(base_anims[0])
+
+# Actualiza la animación de movimiento/reposo cada frame según el estado del fighter
+func _update_movement_anim() -> void:
+	if _attack_anim_timer > 0.0:
+		return  # Dejar que la animación de ataque termine
+
+	if is_dead:
+		return  # Sin animaciones post-muerte
+
+	if is_jumping:
+		_play_anim(ANIM_PUNCH_HIGH)  # Reutilizar animación alta para aire
+		return
+
+	var vx: float = abs(velocity.x)
+	if vx > 10.0:
+		if (velocity.x > 0.0 and facing_direction > 0) or (velocity.x < 0.0 and facing_direction < 0):
+			_play_anim(ANIM_WALK)
+		else:
+			_play_anim(ANIM_WALK_BACK)
+	else:
+		_play_anim(ANIM_IDLE)
 
 # ---------------------------------------------------------------------------
 # Setters / Getters
@@ -358,6 +529,11 @@ func _physics_process(delta: float) -> void:
 	# --- Auto-giro en suelo: mirar hacia el rival ---
 	if not is_jumping and not is_blocking:
 		_auto_face_opponent()
+
+	# --- Actualizar animación de movimiento ---
+	if _attack_anim_timer > 0.0:
+		_attack_anim_timer -= delta
+	_update_movement_anim()
 
 # ---------------------------------------------------------------------------
 # Entrada del jugador humano
@@ -582,6 +758,17 @@ func _execute_combo_step(step_index: int) -> void:
 	emit_signal("punched")
 	_apply_micro_advance(adv)
 
+	# --- Animación 3D de golpe combo ---
+	var anim_to_play: String
+	match step_index:
+		0, 1: anim_to_play = ANIM_PUNCH_NEAR   # Jab / Directo → golpecerca
+		2, 3: anim_to_play = ANIM_PUNCH_LOW     # Gancho / Patada → golpeabajo
+		4:    anim_to_play = ANIM_PUNCH_CHRG    # Codazo → golpecargado
+		5:    anim_to_play = ANIM_PUNCH_HIGH    # Remate final → golpearriba
+		_:    anim_to_play = ANIM_PUNCH_NEAR
+	_play_anim(anim_to_play, true)
+	_attack_anim_timer = cd + 0.08
+
 	print("[%s] Lanza combo %d: %s (%.0f dmg) | Orientacion: %d" % [fighter_name, hit_num, data["name"], dmg, facing_direction])
 
 	_resolve_opponent()
@@ -654,6 +841,10 @@ func _execute_heavy_attack() -> void:
 	_apply_micro_advance(adv)
 	_reset_combo()
 
+	# --- Animacion 3D de golpe pesado (cargado) ---
+	_play_anim(ANIM_PUNCH_CHRG, true)
+	_attack_anim_timer = cd + 0.08
+
 	print("[%s] ¡Lanza Golpe Pesado individual (%.0f dmg)!" % [fighter_name, dmg])
 
 	_resolve_opponent()
@@ -695,6 +886,9 @@ func _execute_air_attack() -> void:
 		fist_visual.visible = true
 
 	emit_signal("punched")
+	# --- Animacion 3D de ataque aereo ---
+	_play_anim(ANIM_PUNCH_HIGH, true)
+	_attack_anim_timer = cd + 0.08
 
 	# Impulso diagonal hacia abajo-adelante
 	velocity.x = facing_direction * 150.0
@@ -729,6 +923,9 @@ func _execute_special_attack() -> void:
 	emit_signal("fury_changed", fury, max_fury)
 	emit_signal("special_attack_executed")
 	emit_signal("punched")
+	# --- Animacion 3D de golpe especial ---
+	_play_anim(ANIM_PUNCH_HIGH, true)
+	_attack_anim_timer = 0.6
 
 	can_punch            = false
 	punch_cooldown_timer = 0.55

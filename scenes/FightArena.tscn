@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=2]
+[gd_scene load_steps=9 format=2]
 
 [ext_resource path="res://scripts/FightArena.gd" type="Script" id=1]
 [ext_resource path="res://scripts/Fighter.gd" type="Script" id=2]
@@ -15,6 +15,9 @@ extents = Vector2( 20, 50 )
 
 [sub_resource type="ViewportTexture" id=4]
 viewport_path = NodePath("Player/ModelViewport")
+
+[sub_resource type="ViewportTexture" id=5]
+viewport_path = NodePath("Rival/ModelViewport")
 
 [node name="FightArena" type="Node2D"]
 script = ExtResource( 1 )
@@ -194,6 +197,32 @@ margin_right = 36.0
 margin_bottom = -51.0
 color = Color( 1, 0.4, 0.2, 1 )
 
+[node name="ModelViewport" type="Viewport" parent="Rival"]
+size = Vector2( 128, 160 )
+own_world = true
+transparent_bg = true
+
+[node name="ModelRoot" type="Spatial" parent="Rival/ModelViewport"]
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.633483, 0 )
+
+[node name="playerfutblue" parent="Rival/ModelViewport/ModelRoot" instance=ExtResource( 3 )]
+transform = Transform( 0.766045, -5.61943e-08, -0.642787, 0, -1, -8.74228e-08, -0.642787, -6.69697e-08, -0.766045, 0, 2.00654, 0 )
+
+[node name="AnimationPlayer" parent="Rival/ModelViewport/ModelRoot/playerfutblue" index="1"]
+autoplay = "Armature|mixamocom|Layer0"
+
+[node name="Camera" type="Camera" parent="Rival/ModelViewport/ModelRoot"]
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 1.66209 )
+current = true
+
+[node name="DirectionalLight" type="DirectionalLight" parent="Rival/ModelViewport"]
+transform = Transform( 0.906308, -0.144544, 0.397131, 0, 0.939693, 0.34202, -0.422618, -0.309976, 0.851651, 0, 0, 0 )
+
+[node name="FighterSprite3D" type="Sprite" parent="Rival"]
+position = Vector2( -0.437464, -56.1563 )
+scale = Vector2( 0.946289, 1.01055 )
+texture = SubResource( 5 )
+
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
 [node name="TopPanel" type="PanelContainer" parent="CanvasLayer"]
@@ -330,3 +359,4 @@ align = 1
 valign = 1
 
 [editable path="Player/ModelViewport/ModelRoot/playerfutblue"]
+[editable path="Rival/ModelViewport/ModelRoot/playerfutblue"]

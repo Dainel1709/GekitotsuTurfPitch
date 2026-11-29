@@ -111,6 +111,9 @@ func _ready() -> void:
 	if combo_label:
 		combo_label.visible = false
 
+	# Aplicar materiales rojos/oscuros al modelo 3D del Rival
+	_apply_rival_model_materials()
+
 	# Mensaje inicial de inicio de pelea
 	if is_pitch_brawl:
 		message_label.text = "¡DUELO EN LA CANCHA!"
@@ -476,8 +479,63 @@ func _finish_fight(player_won: bool) -> void:
 	yield(get_tree().create_timer(2.0), "timeout")
 	get_tree().change_scene("res://scenes/MainGame.tscn")
 
+# ---------------------------------------------------------------------------
+# Aplica materiales rojo/oscuro al modelo 3D del Rival para distinguirlo de Ryu
+# ---------------------------------------------------------------------------
+func _apply_rival_model_materials() -> void:
+	var rival_vp = rival.get_node_or_null("ModelViewport")
+	if not rival_vp:
+		return  # Rival sin modelo 3D (modo test)
+
+	# Material de uniforme rojo para el cuerpo (jersey)
+	var body_mat = SpatialMaterial.new()
+	body_mat.albedo_color = Color(0.72, 0.08, 0.08, 1.0)   # Rojo oscuro
+	body_mat.roughness    = 0.75
+
+	# Material oscuro para pantalón
+	var shorts_mat = SpatialMaterial.new()
+	shorts_mat.albedo_color = Color(0.12, 0.10, 0.10, 1.0)  # Casi negro
+	shorts_mat.roughness    = 0.80
+
+	# Material de piel ligeramente más oscura
+	var skin_mat = SpatialMaterial.new()
+	skin_mat.albedo_color = Color(0.68, 0.50, 0.38, 1.0)
+	skin_mat.roughness    = 0.60
+
+	# Recorrer todos los MeshInstance del modelo del Rival y aplicar materiales
+	var model_root = rival_vp.get_node_or_null("ModelRoot")
+	if not model_root:
+		return
+
+	_apply_mats_recursive(model_root, body_mat, shorts_mat, skin_mat)
+	print("[FightArena] Materiales rojo/oscuro aplicados al modelo 3D del Rival.")
+
+func _apply_mats_recursive(node: Node, body_mat: SpatialMaterial, shorts_mat: SpatialMaterial, skin_mat: SpatialMaterial) -> void:
+	if node is MeshInstance:
+		var mesh_inst: MeshInstance = node
+		var node_name_lower = node.name.to_lower()
+		for s in range(mesh_inst.get_surface_material_count()):
+			# Heurística por nombre: "top/body/jersey" → rojo; "bottom/pant/leg" → oscuro; skin/head/face → piel
+			if "top" in node_name_lower or "jersey" in node_name_lower or "shirt" in node_name_lower:
+				mesh_inst.set_surface_material(s, body_mat)
+			elif "bottom" in node_name_lower or "pant" in node_name_lower or "leg" in node_name_lower or "short" in node_name_lower:
+				mesh_inst.set_surface_material(s, shorts_mat)
+			elif "skin" in node_name_lower or "head" in node_name_lower or "face" in node_name_lower or "hand" in node_name_lower:
+				mesh_inst.set_surface_material(s, skin_mat)
+			else:
+				# Default: aplicar rojo (cuerpo)
+				mesh_inst.set_surface_material(s, body_mat)
+	for child in node.get_children():
+		_apply_mats_recursive(child, body_mat, shorts_mat, skin_mat)
+
 func _setup_pitch_brawl_mode() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
+
+	# ------------------------------------------------------------------
+	# FONDO: Cámara frontal de la cancha congelada renderizada en un
+	# Viewport y mostrada como TextureRect detrás de los luchadores.
+	# ------------------------------------------------------------------
+	_add_pitch_background()
 
 	# Ocultar elementos visuales opacos de fondo y suelo del callejón (manteniendo intactas las colisiones del suelo y límites)
 	var env = get_node_or_null("Environment")
@@ -516,3 +574,73 @@ func _ensure_pause_process(node: Node) -> void:
 	node.pause_mode = Node.PAUSE_MODE_PROCESS
 	for child in node.get_children():
 		_ensure_pause_process(child)
+
+# ---------------------------------------------------------------------------
+# Fondo de cancha congelado para el modo duelo (is_pitch_brawl == true)
+# ---------------------------------------------------------------------------
+func _add_pitch_background() -> void:
+	var pitch_scene = load("res://scenes/FootballPitch.tscn")
+	if pitch_scene == null:
+		push_warning("[FightArena] FootballPitch.tscn no encontrado; usando fondo de callejón.")
+		return
+
+	# Crear Viewport dedicado para renderizar la cancha
+	var bg_vp = Viewport.new()
+	bg_vp.name = "PitchBgViewport"
+	bg_vp.size = Vector2(1024, 600)
+	bg_vp.own_world = true
+	bg_vp.hdr = false
+	bg_vp.usage = Viewport.USAGE_3D
+	bg_vp.render_target_update_mode = Viewport.UPDATE_ONCE  # Congelado tras el primer frame
+	bg_vp.pause_mode = Node.PAUSE_MODE_PROCESS
+	add_child(bg_vp)
+	move_child(bg_vp, 0)  # Fondo: colocar antes de los demás nodos
+
+	# Instanciar la cancha dentro del Viewport
+	var pitch_inst = pitch_scene.instance()
+	bg_vp.add_child(pitch_inst)
+
+	# Desactivar la lógica de juego de la cancha; solo necesitamos la imagen
+	pitch_inst.set_process(false)
+	pitch_inst.set_physics_process(false)
+	pitch_inst.set_process_input(false)
+
+	# Buscar la cámara de la cancha y congelarla en vista frontal
+	var pitch_cam: Camera = null
+	for child in pitch_inst.get_children():
+		if child is Camera:
+			pitch_cam = child
+			break
+	if pitch_cam == null:
+		pitch_cam = pitch_inst.get_node_or_null("OverheadCamera")
+
+	if pitch_cam:
+		# Posición frontal desde el lateral sur de la cancha (vista TV lateral)
+		pitch_cam.set_script(null)  # Desactivar PitchCamera.gd
+		pitch_cam.transform = Transform(
+			Basis(Vector3(1,0,0), Vector3(0,0.766044,-0.642788), Vector3(0,0.642788,0.766044)),
+			Vector3(0.0, 15.0, 42.0)
+		)
+		pitch_cam.fov = 55.0
+		pitch_cam.current = true
+
+	# Mostrar el Viewport como TextureRect en la escena 2D (UPDATE_ONCE congela tras 1er frame)
+	var bg_rect = TextureRect.new()
+	bg_rect.name = "PitchBackground"
+	bg_rect.texture = bg_vp.get_texture()
+	bg_rect.rect_size = Vector2(1024, 600)
+	bg_rect.rect_position = Vector2.ZERO
+	bg_rect.expand = true
+	bg_rect.stretch_mode = TextureRect.STRETCH_SCALE_ON_EXPAND
+	bg_rect.pause_mode = Node.PAUSE_MODE_PROCESS
+
+	# Colocar en un CanvasLayer de fondo (layer -5 para que quede detrás de todo)
+	var bg_canvas = CanvasLayer.new()
+	bg_canvas.name = "PitchBgCanvas"
+	bg_canvas.layer = -5
+	bg_canvas.pause_mode = Node.PAUSE_MODE_PROCESS
+	add_child(bg_canvas)
+	bg_canvas.add_child(bg_rect)
+
+	print("[FightArena] Fondo de cancha congelado cargado (pitch_brawl mode).")
+
