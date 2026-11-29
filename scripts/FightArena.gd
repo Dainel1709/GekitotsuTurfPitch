@@ -510,23 +510,26 @@ func _apply_rival_model_materials() -> void:
 	_apply_mats_recursive(model_root, body_mat, shorts_mat, skin_mat)
 	print("[FightArena] Materiales rojo/oscuro aplicados al modelo 3D del Rival.")
 
-func _apply_mats_recursive(node: Node, body_mat: SpatialMaterial, shorts_mat: SpatialMaterial, skin_mat: SpatialMaterial) -> void:
+func _apply_mats_recursive(node: Node, body_mat: SpatialMaterial, shorts_mat: SpatialMaterial, _skin_mat: SpatialMaterial) -> void:
 	if node is MeshInstance:
 		var mesh_inst: MeshInstance = node
 		var node_name_lower = node.name.to_lower()
 		for s in range(mesh_inst.get_surface_material_count()):
-			# Heurística por nombre: "top/body/jersey" → rojo; "bottom/pant/leg" → oscuro; skin/head/face → piel
-			if "top" in node_name_lower or "jersey" in node_name_lower or "shirt" in node_name_lower:
+			var surf_mat = mesh_inst.get_active_material(s)
+			var mat_name_lower = surf_mat.resource_name.to_lower() if (surf_mat and surf_mat.resource_name) else ""
+			var mesh_surf_name = mesh_inst.mesh.surface_get_name(s).to_lower() if (mesh_inst.mesh and mesh_inst.mesh.has_method("surface_get_name")) else ""
+			var key = node_name_lower + " " + mat_name_lower + " " + mesh_surf_name
+
+			# Dejar piel (Bodymat) y cabello (Hairmat) naturales sin teñir
+			if "bodymat" in key or "hairmat" in key or "skin" in key or "hair" in key or "head" in key or "face" in key or "hand" in key or "eye" in key:
+				continue
+			# Teñir únicamente camiseta (Topmat / Tops) y pantalón/medias (Bottommat / Shoes)
+			elif "topmat" in key or "tops" in key or "top" in key or "jersey" in key or "shirt" in key:
 				mesh_inst.set_surface_material(s, body_mat)
-			elif "bottom" in node_name_lower or "pant" in node_name_lower or "leg" in node_name_lower or "short" in node_name_lower:
+			elif "bottommat" in key or "bottom" in key or "shoes" in key or "pant" in key or "short" in key or "sock" in key:
 				mesh_inst.set_surface_material(s, shorts_mat)
-			elif "skin" in node_name_lower or "head" in node_name_lower or "face" in node_name_lower or "hand" in node_name_lower:
-				mesh_inst.set_surface_material(s, skin_mat)
-			else:
-				# Default: aplicar rojo (cuerpo)
-				mesh_inst.set_surface_material(s, body_mat)
 	for child in node.get_children():
-		_apply_mats_recursive(child, body_mat, shorts_mat, skin_mat)
+		_apply_mats_recursive(child, body_mat, shorts_mat, _skin_mat)
 
 func _setup_pitch_brawl_mode() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
@@ -537,17 +540,25 @@ func _setup_pitch_brawl_mode() -> void:
 	# ------------------------------------------------------------------
 	_add_pitch_background()
 
-	# Ocultar elementos visuales opacos de fondo y suelo del callejón (manteniendo intactas las colisiones del suelo y límites)
+	# Ocultar AlleyBackground y elementos visuales opacos de fondo/suelo del callejón (manteniendo colisiones)
+	var alley_bg = get_node_or_null("AlleyBackground")
+	if alley_bg:
+		alley_bg.visible = false
 	var env = get_node_or_null("Environment")
 	if env:
 		for child in env.get_children():
-			if child is ColorRect:
+			if child is ColorRect or child is TextureRect or child is Sprite:
 				child.visible = false
 
-	# Capa 25 para el HUD interno
+	# Capa 25 para el HUD interno; compactar ControlsHint para que no tape a los luchadores
 	var canvas = get_node_or_null("CanvasLayer")
 	if canvas:
 		canvas.layer = 25
+		var controls_hint = canvas.get_node_or_null("ControlsHint")
+		if controls_hint:
+			controls_hint.margin_top = -24.0
+			controls_hint.margin_bottom = -2.0
+			controls_hint.modulate = Color(1.0, 1.0, 1.0, 0.85)
 		var banner = canvas.get_node_or_null("BrawlBanner")
 		if not banner:
 			banner = Label.new()
@@ -600,10 +611,15 @@ func _add_pitch_background() -> void:
 	var pitch_inst = pitch_scene.instance()
 	bg_vp.add_child(pitch_inst)
 
-	# Desactivar la lógica de juego de la cancha; solo necesitamos la imagen
+	# Desactivar lógica de juego y ocultar HUD de la cancha para vista nítida
 	pitch_inst.set_process(false)
 	pitch_inst.set_physics_process(false)
 	pitch_inst.set_process_input(false)
+	for child in pitch_inst.get_children():
+		if child is CanvasLayer:
+			for c2 in child.get_children():
+				if c2 is CanvasItem:
+					c2.visible = false
 
 	# Buscar la cámara de la cancha y congelarla en vista frontal
 	var pitch_cam: Camera = null
@@ -615,13 +631,10 @@ func _add_pitch_background() -> void:
 		pitch_cam = pitch_inst.get_node_or_null("OverheadCamera")
 
 	if pitch_cam:
-		# Posición frontal desde el lateral sur de la cancha (vista TV lateral)
+		# Posición frontal nítida desde el lateral sur de la cancha
 		pitch_cam.set_script(null)  # Desactivar PitchCamera.gd
-		pitch_cam.transform = Transform(
-			Basis(Vector3(1,0,0), Vector3(0,0.766044,-0.642788), Vector3(0,0.642788,0.766044)),
-			Vector3(0.0, 15.0, 42.0)
-		)
-		pitch_cam.fov = 55.0
+		pitch_cam.look_at_from_position(Vector3(0.0, 11.5, 34.0), Vector3(0.0, 0.5, 0.0), Vector3.UP)
+		pitch_cam.fov = 50.0
 		pitch_cam.current = true
 
 	# Mostrar el Viewport como TextureRect en la escena 2D (UPDATE_ONCE congela tras 1er frame)

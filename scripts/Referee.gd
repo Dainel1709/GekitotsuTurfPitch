@@ -6,8 +6,8 @@ class_name Referee
 
 export(float) var move_speed: float = 5.4
 export(float) var sprint_speed: float = 7.2
-export(float) var vision_range: float = 16.0
-export(float) var vision_half_angle_deg: float = 55.0
+export(float) var vision_range: float = 18.0
+export(float) var vision_half_angle_deg: float = 67.5
 
 var facing_direction: Vector3 = Vector3(0.0, 0.0, -1.0)
 var velocity: Vector3 = Vector3.ZERO
@@ -169,13 +169,13 @@ func _physics_process(delta: float) -> void:
 		if translation.distance_squared_to(look_target) > 0.001:
 			look_at(look_target, Vector3.UP)
 
-func can_see_position(world_pos: Vector3) -> bool:
-	var to_pos = world_pos - global_transform.origin
+func can_see_position(incident_pos: Vector3) -> bool:
+	var to_pos = incident_pos - global_transform.origin
 	to_pos.y = 0.0
 	var dist = to_pos.length()
-	if dist > vision_range:
+	if dist > 18.0:
 		return false
-	if dist < 0.5:
+	if dist <= 2.5:
 		return true
 	var dir = to_pos / dist
 	var fwd = Vector3(facing_direction.x, 0.0, facing_direction.z)
@@ -183,8 +183,7 @@ func can_see_position(world_pos: Vector3) -> bool:
 		fwd = Vector3(0.0, 0.0, -1.0)
 	else:
 		fwd = fwd.normalized()
-	var min_dot = cos(deg2rad(vision_half_angle_deg))
-	return fwd.dot(dir) >= min_dot
+	return fwd.dot(dir) >= 0.35
 
 func trigger_whistle_flash(duration: float = 1.2) -> void:
 	whistle_flash_timer = max(whistle_flash_timer, duration)

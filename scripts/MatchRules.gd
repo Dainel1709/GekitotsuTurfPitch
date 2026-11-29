@@ -34,6 +34,7 @@ var pending_offside_target: Node = null
 var pending_offside_pos: Vector3 = Vector3.ZERO
 var pending_offside_team: int = 0
 var pending_offside_timer: float = 0.0
+var throw_in_no_offside_timer: float = 0.0
 
 var advantage_timer: float = 0.0
 var advantage_team: int = 0
@@ -71,6 +72,8 @@ func _physics_process(delta: float) -> void:
 		pending_offside_timer = max(0.0, pending_offside_timer - delta)
 		if pending_offside_timer <= 0.0:
 			pending_offside_target = null
+	if throw_in_no_offside_timer > 0.0:
+		throw_in_no_offside_timer = max(0.0, throw_in_no_offside_timer - delta)
 
 	if state == MatchState.STOPPAGE:
 		stoppage_timer -= delta
@@ -147,6 +150,8 @@ func check_out_of_bounds(ball_pos: Vector3) -> String:
 	return ""
 
 func check_offside(passer: Node, receiver: Node, ball_pos: Vector3) -> bool:
+	if throw_in_no_offside_timer > 0.0:
+		return false
 	if not passer or not receiver or passer == receiver:
 		return false
 	if not ("global_transform" in receiver):
@@ -211,8 +216,9 @@ func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float 
 	if referee_ref and referee_ref.has_method("can_see_position"):
 		seen = referee_ref.can_see_position(foul_pos)
 
-	# Si el árbitro no lo ve en su cono de visión y no es una agresión grave, la jugada sigue
-	if not seen and severity < 1.6:
+	# Si el árbitro no lo ve en su cono de visión, no pita falta ni saca tarjeta
+	if not seen:
+		_show_hud_notice("¡EL ÁRBITRO NO VIO LA JUGADA! Sin tarjeta")
 		return {"called": false, "reason": "out_of_vision", "card": "none", "restart": "none"}
 
 	var fouler_ally: bool = _is_ally(fouler)
@@ -291,7 +297,9 @@ func _position_players_for_restart() -> void:
 	if not tree:
 		return
 
-	# Alejar rivales al menos 5.5m en tiros libres/esquinas/bandas
+	var taker = _find_restart_taker(pending_restart_team, pending_restart_type)
+
+	# Acomodar limpios los 22 jugadores en sus home_position y alejar rivales >= 5.5m
 	var min_dist: float = 5.5
 	for grp in ["teammates", "opponents", "player"]:
 		for n in tree.get_nodes_in_group(grp):
@@ -299,19 +307,34 @@ func _position_players_for_restart() -> void:
 				continue
 			if "is_sent_off" in n and n.is_sent_off:
 				continue
-			var n_team = 1 if _is_ally(n) else -1
-			if n_team != pending_restart_team:
-				var diff = n.global_transform.origin - pending_restart_spot
-				diff.y = 0.0
-				if diff.length() < min_dist:
-					var push_dir = diff.normalized() if diff.length() > 0.01 else Vector3(0, 0, -pending_restart_team)
-					var new_pos = pending_restart_spot + push_dir * min_dist
-					new_pos.x = clamp(new_pos.x, -18.5, 18.5)
-					new_pos.z = clamp(new_pos.z, -27.0, 27.0)
-					new_pos.y = 0.8
-					n.global_transform.origin = new_pos
-				if "velocity" in n:
-					n.velocity = Vector3.ZERO
+
+			if "home_position" in n and n.home_position != Vector3.ZERO:
+				var hp: Vector3 = n.home_position
+				hp.y = 0.8
+				n.global_transform.origin = hp
+			elif n.is_in_group("player") and "initial_position" in n and n.initial_position != Vector3.ZERO:
+				var ip: Vector3 = n.initial_position
+				ip.y = 0.8
+				n.global_transform.origin = ip
+
+			if n == taker and pending_restart_type == "throw_in":
+				var side_x: float = 19.0 if pending_restart_spot.x >= 0.0 else -19.0
+				n.global_transform.origin = Vector3(side_x, 0.8, clamp(pending_restart_spot.z, -26.5, 26.5))
+			else:
+				var n_team = 1 if _is_ally(n) else -1
+				if n_team != pending_restart_team:
+					var diff = n.global_transform.origin - pending_restart_spot
+					diff.y = 0.0
+					if diff.length() < min_dist:
+						var push_dir = diff.normalized() if diff.length() > 0.01 else Vector3(0, 0, -pending_restart_team)
+						var new_pos = pending_restart_spot + push_dir * min_dist
+						new_pos.x = clamp(new_pos.x, -18.5, 18.5)
+						new_pos.z = clamp(new_pos.z, -27.0, 27.0)
+						new_pos.y = 0.8
+						n.global_transform.origin = new_pos
+
+			if "velocity" in n:
+				n.velocity = Vector3.ZERO
 
 func _execute_restart() -> void:
 	state = MatchState.LIVE
@@ -325,8 +348,11 @@ func _execute_restart() -> void:
 	var taker = _find_restart_taker(pending_restart_team, pending_restart_type)
 	if taker and taker is Spatial:
 		var taker_pos = pending_restart_spot + Vector3(0.0, 0.55, 0.8 * pending_restart_team)
-		taker_pos.x = clamp(taker_pos.x, -18.5, 18.5)
-		taker_pos.z = clamp(taker_pos.z, -27.2, 27.2)
+		if pending_restart_type == "throw_in":
+			taker_pos = Vector3(19.0 if pending_restart_spot.x >= 0.0 else -19.0, 0.8, clamp(pending_restart_spot.z, -26.5, 26.5))
+		else:
+			taker_pos.x = clamp(taker_pos.x, -18.5, 18.5)
+			taker_pos.z = clamp(taker_pos.z, -27.2, 27.2)
 		taker.global_transform.origin = taker_pos
 
 	var target_dir: Vector3 = Vector3(0.0, 0.0, -1.0 if pending_restart_team == 1 else 1.0)
@@ -350,16 +376,60 @@ func _execute_restart() -> void:
 		impulse_speed = 19.0
 		vy = 1.8
 	elif pending_restart_type == "throw_in":
-		var inward_x: float = -sign(pending_restart_spot.x)
-		target_dir = Vector3(inward_x, 0.0, -0.35 * pending_restart_team).normalized()
-		impulse_speed = 11.0
-		vy = 1.1
+		throw_in_no_offside_timer = 1.8
+		var open_mate = _find_open_interior_teammate(pending_restart_team, pending_restart_spot, taker)
+		if open_mate and open_mate is Spatial:
+			var m_pos = open_mate.global_transform.origin
+			m_pos.x = clamp(m_pos.x, -15.5, 15.5)
+			m_pos.y = 0.4
+			var to_mate = m_pos - pending_restart_spot
+			target_dir = to_mate.normalized() if to_mate.length_squared() > 0.01 else Vector3(-sign(pending_restart_spot.x), 0.0, -0.35 * pending_restart_team).normalized()
+			impulse_speed = clamp(to_mate.length() * 0.95 + 4.5, 9.5, 15.5)
+			vy = 1.35
+		else:
+			var inward_x: float = -sign(pending_restart_spot.x)
+			target_dir = Vector3(inward_x, 0.0, -0.35 * pending_restart_team).normalized()
+			impulse_speed = 11.0
+			vy = 1.1
 
 	var impulse = Vector3(target_dir.x * impulse_speed, vy, target_dir.z * impulse_speed)
 	ball_ref.linear_velocity = impulse
 	ball_ref.apply_central_impulse(impulse)
 	last_touch_team = pending_restart_team
 	last_touch_actor = taker
+
+func _find_open_interior_teammate(team: int, spot: Vector3, taker: Node) -> Node:
+	var tree = get_tree()
+	if not tree:
+		return null
+	var grp = "teammates" if team == 1 else "opponents"
+	var best: Node = null
+	var best_score: float = -999999.0
+	var candidates: Array = []
+	for m in tree.get_nodes_in_group(grp):
+		candidates.append(m)
+	if team == 1:
+		for p in tree.get_nodes_in_group("player"):
+			candidates.append(p)
+	for m in candidates:
+		if m == taker or not (m is Spatial) or not is_instance_valid(m):
+			continue
+		if "role" in m and m.role == "goalkeeper":
+			continue
+		if "is_sent_off" in m and m.is_sent_off:
+			continue
+		var m_pos = m.global_transform.origin
+		if abs(m_pos.x) > 15.5:
+			continue
+		var dist = m_pos.distance_to(spot)
+		if dist < 2.5 or dist > 20.0:
+			continue
+		var interior_bonus = (16.0 - abs(m_pos.x)) * 0.4
+		var score = interior_bonus - abs(dist - 8.5)
+		if score > best_score:
+			best_score = score
+			best = m
+	return best
 
 func _find_restart_taker(team: int, rule_type: String) -> Node:
 	var tree = get_tree()
@@ -370,6 +440,15 @@ func _find_restart_taker(team: int, rule_type: String) -> Node:
 			if "is_player_team" in gk and gk.is_player_team == (team == 1):
 				return gk
 	var grp = "teammates" if team == 1 else "opponents"
+	if rule_type == "throw_in":
+		var want_left: bool = pending_restart_spot.x < 0.0
+		var target_slots = ["LB", "LWB"] if want_left else ["RB", "RWB"]
+		for m in tree.get_nodes_in_group(grp):
+			if m is Spatial and is_instance_valid(m):
+				if "is_sent_off" in m and m.is_sent_off:
+					continue
+				if "tactical_slot" in m and m.tactical_slot in target_slots:
+					return m
 	var best: Node = null
 	var best_dist: float = 999999.0
 	for m in tree.get_nodes_in_group(grp):

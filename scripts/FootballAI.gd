@@ -292,9 +292,13 @@ func _physics_process(delta: float) -> void:
 		ball_ref.linear_velocity = to_b * 9.0 + velocity * 0.85
 
 	# Mantener dentro de los límites del campo (excepto porteros)
+	# Regla estricta: ningún defensa/jugador de campo baja más atrás que su portero
 	if role != "goalkeeper":
 		translation.x = clamp(translation.x, -19.0, 19.0)
-		translation.z = clamp(translation.z, -27.5, 27.5)
+		if is_player_team:
+			translation.z = clamp(translation.z, -27.5, 24.2)
+		else:
+			translation.z = clamp(translation.z, -24.2, 27.5)
 
 	# Rotación suave hacia facing_direction
 	var target_look = translation + facing_direction
@@ -457,7 +461,7 @@ func _build_tactical_context(decision_ready: bool) -> Dictionary:
 		"team_has_ball": team_has_ball,
 		"carrier": carrier,
 		"chase_target": chase_target,
-		"tactical_home": _get_tactical_home_pos(ball_pos) + _get_separation_vector(4.5),
+		"tactical_home": _get_tactical_home_pos(ball_pos, team_has_ball) + _get_separation_vector(4.5),
 		"nearest_opp_dist": opp_info["dist"],
 		"best_mid_pass": pass_options["mid"],
 		"best_forward_pass": pass_options["forward"],
@@ -516,7 +520,8 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			possession_cooldown = 0.8
 			return
 
-		var to_goal = target - my_pos
+		var dribble_target = Vector3(clamp(target.x, -16.5, 16.5), target.y, target.z)
+		var to_goal = dribble_target - my_pos
 		to_goal.y = 0.0
 		if to_goal.length_squared() > 0.01:
 			target_facing = to_goal.normalized()
@@ -623,10 +628,22 @@ func receive_pass_call(target_player: Node) -> void:
 # -------------------------------------------------------------------------
 # 5. MÉTODOS AUXILIARES
 # -------------------------------------------------------------------------
-func _get_tactical_home_pos(ball_pos: Vector3) -> Vector3:
+func _get_tactical_home_pos(ball_pos: Vector3, team_has_ball: bool = false) -> Vector3:
 	var base_pos = home_position if home_position != Vector3.ZERO else initial_position
+	var family = get_tactical_decision_family()
+	var width_mult: float = 1.0
 	var shift_x: float = clamp(ball_pos.x * 0.45, -7.0, 7.0)
 	var shift_z: float = clamp(ball_pos.z * 0.4, -14.0, 14.0)
+
+	if team_has_ball:
+		# Ampliar el campo al atacar (laterales y extremos)
+		if family in ["FB", "WING"]:
+			width_mult = 1.18
+	else:
+		# Compactar líneas y anchura (X * 0.68) al defender
+		width_mult = 0.68
+		shift_x *= 0.85
+		shift_z = clamp(ball_pos.z * 0.34, -11.5, 11.5)
 
 	var tac = _get_team_tactic_index()
 	if is_player_team:
@@ -640,10 +657,12 @@ func _get_tactical_home_pos(ball_pos: Vector3) -> Vector3:
 		elif formation_name in ["5-3-2"]:
 			shift_z -= 3.0
 
-	var target = base_pos + Vector3(shift_x, 0.0, shift_z)
-	target.x = clamp(target.x, -18.0, 18.0)
-	target.z = clamp(target.z, -26.8, 26.8)
-	target.y = 0.8
+	var target = Vector3(base_pos.x * width_mult + shift_x, 0.8, base_pos.z + shift_z)
+	target.x = clamp(target.x, -17.5, 17.5)
+	if is_player_team:
+		target.z = clamp(target.z, -26.8, 24.2)
+	else:
+		target.z = clamp(target.z, -24.2, 26.8)
 	return target
 
 func _is_among_closest_to_ball(count: int = 2) -> bool:
@@ -807,6 +826,7 @@ func _execute_ai_pass(target_node: Node, is_lob: bool = false) -> void:
 		return
 	var ball_pos = ball_ref.global_transform.origin
 	var target_pos = target_node.global_transform.origin
+	target_pos.x = clamp(target_pos.x, -16.5, 16.5)
 	var rules = _find_match_rules()
 	if rules and rules.has_method("check_offside"):
 		rules.check_offside(self, target_node, ball_pos)

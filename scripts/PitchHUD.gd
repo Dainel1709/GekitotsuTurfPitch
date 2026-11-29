@@ -594,9 +594,15 @@ func finish_match_disqualification() -> void:
 	get_tree().root.set_meta("gtp_stats", cur_stats)
 
 	# --- Incrementar tarjetas rojas acumuladas ---
+	# Regla de carrera: 1 Roja = 1 Jornada de Suspensión; >= 2 Rojas (o disciplina <= 0) = EXPELLED_EARLY
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		gs.red_cards_total += 1
+		if gs.red_cards_total == 1 and int(cur_stats.get("discipline", 0)) > 0:
+			gs.suspended_next_match = true
+			print("[PitchHUD] Tarjeta Roja #1: %s queda suspendido 1 jornada (suspended_next_match=true)." % gs.player_name)
+		else:
+			gs.suspended_next_match = false
 		if gs.has_method("save_progress"):
 			gs.save_progress(cur_stats)
 		# Evaluar si corresponde final por expulsión temprana
@@ -635,6 +641,7 @@ func _evaluate_early_branches_after_match(cur_stats: Dictionary) -> void:
 
 	# 1. Expulsión Temprana (J2-J7): disciplina <= 0 o red_cards_total >= 2
 	if matchday >= 2 and (discipline <= 0 or gs.red_cards_total >= 2):
+		gs.suspended_next_match = false
 		gs.set_story_ending("ENDING", "EXPELLED_EARLY")
 		print("[PitchHUD] *** FINAL TEMPRANO: EXPELLED_EARLY (disciplina=%d, rojas=%d) ***" % [discipline, gs.red_cards_total])
 		return

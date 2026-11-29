@@ -120,6 +120,26 @@ public:
         return tree.rebalance_story_tree(combate, disciplina, reputacion, goals, assists, red_cards, matchday);
     }
 
+    std::string evaluate_story_state(int red_cards, int disciplina, int matchday) const {
+        return tree.evaluate_story_state(red_cards, disciplina, matchday);
+    }
+
+    std::string apply_red_card() {
+        return tree.apply_red_card();
+    }
+
+    void clear_suspension() noexcept {
+        tree.clear_suspension();
+    }
+
+    [[nodiscard]] bool is_suspended_next_match() const noexcept {
+        return tree.is_suspended_next_match();
+    }
+
+    [[nodiscard]] int get_red_cards_total() const noexcept {
+        return tree.get_red_cards_total();
+    }
+
     [[nodiscard]] int get_football_score() const noexcept {
         return tree.get_football_score();
     }

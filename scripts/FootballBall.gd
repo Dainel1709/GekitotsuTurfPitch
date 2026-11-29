@@ -102,6 +102,12 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 		# 4. Protección estricta anti-levitación
 		vel.y -= 14.0 * max(delta, 0.016)
 
+	# 5. Amortiguar balón raso cerca de las líneas laterales (|x| > 18.2) para reducir salidas constantes
+	if pos.y <= 0.55 and abs(pos.x) > 18.2 and abs(pos.z) < 27.8:
+		if sign(pos.x) * vel.x > 0.0:
+			vel.x *= max(0.0, 1.0 - 5.5 * max(delta, 0.016))
+			vel.x -= sign(pos.x) * 3.0 * max(delta, 0.016)
+
 	if state:
 		var t = state.transform
 		t.origin = pos

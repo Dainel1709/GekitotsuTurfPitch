@@ -124,7 +124,8 @@ static func _tree_fb(ai, ctx: Dictionary) -> Dictionary:
 		var same_flank: bool = (sign(ai.home_position.x) == sign(ball_pos.x)) and abs(ball_pos.x) > 4.0
 		if same_flank:
 			var overlap_z = clamp(ball_pos.z + atk_dir * 7.0, -24.0, 24.0)
-			return {"action": "overlap", "target": Vector3(sign(ai.home_position.x) * 15.0, 0.8, overlap_z), "pass_target": null, "speed_mode": "sprint"}
+			var wide_x = clamp(sign(ai.home_position.x) * 14.5 * 1.18, -17.2, 17.2)
+			return {"action": "overlap", "target": Vector3(wide_x, 0.8, overlap_z), "pass_target": null, "speed_mode": "sprint"}
 		return {"action": "support", "target": ctx["tactical_home"], "pass_target": null, "speed_mode": "move"}
 
 	if ctx["is_presser"] or ctx["dist_to_ball"] <= 3.5:
@@ -235,8 +236,8 @@ static func _tree_wing(ai, ctx: Dictionary) -> Dictionary:
 		return {"action": "dribble", "target": Vector3(target_x, 0.8, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 
 	if ctx["team_has_ball"]:
-		# Abrir el campo y picar al espacio
-		var wing_x: float = -13.5 if ai.tactical_slot == "LW" else 13.5
+		# Abrir el campo y picar al espacio (X * 1.18)
+		var wing_x: float = clamp((-13.5 if ai.tactical_slot == "LW" else 13.5) * 1.18, -16.8, 16.8)
 		var run_z: float = clamp(ctx["ball_pos"].z + atk_dir * 8.0, -23.0, 23.0)
 		return {"action": "overlap", "target": Vector3(wing_x, 0.8, run_z), "pass_target": null, "speed_mode": "sprint"}
 

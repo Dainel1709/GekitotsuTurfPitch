@@ -41,6 +41,7 @@ const SAVE_PATH: String = "user://savegame.json"
 var story_phase: String = "LEAGUE"
 var ending_id: String = ""
 var red_cards_total: int = 0
+var suspended_next_match: bool = false
 var player_name: String = "Ryu"
 var academy_name: String = "Estudiantes de Mérida"
 var goals_scored: int = 0
@@ -110,6 +111,7 @@ func get_default_save_data() -> Dictionary:
 		"story_phase": "LEAGUE",
 		"ending_id": "",
 		"red_cards_total": 0,
+		"suspended_next_match": false,
 		"player_name": "Ryu",
 		"academy_name": "Estudiantes de Mérida",
 		"goals_scored": 0,
@@ -149,6 +151,8 @@ func load_progress() -> Dictionary:
 		ending_id = str(data["ending_id"])
 	if data.has("red_cards_total"):
 		red_cards_total = int(data["red_cards_total"])
+	if data.has("suspended_next_match"):
+		suspended_next_match = bool(data["suspended_next_match"])
 	if data.has("player_name"):
 		player_name = str(data["player_name"])
 	if data.has("academy_name"):
@@ -173,6 +177,7 @@ func save_progress(new_fields: Dictionary = {}) -> bool:
 	data["story_phase"] = story_phase
 	data["ending_id"] = ending_id
 	data["red_cards_total"] = red_cards_total
+	data["suspended_next_match"] = suspended_next_match
 	data["player_name"] = player_name
 	data["academy_name"] = academy_name
 	data["goals_scored"] = goals_scored
@@ -197,6 +202,7 @@ func reset_save() -> void:
 	story_phase = "LEAGUE"
 	ending_id = ""
 	red_cards_total = 0
+	suspended_next_match = false
 	player_name = "Ryu"
 	academy_name = "Estudiantes de Mérida"
 	goals_scored = 0

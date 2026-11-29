@@ -43,6 +43,11 @@ protected:
         ClassDB::bind_method(D_METHOD("get_active_branch_id"), &GekitotsuStoryManager::get_active_branch_id);
         ClassDB::bind_method(D_METHOD("get_dynamic_event_title"), &GekitotsuStoryManager::get_dynamic_event_title);
         ClassDB::bind_method(D_METHOD("get_dynamic_event_prompt"), &GekitotsuStoryManager::get_dynamic_event_prompt);
+        ClassDB::bind_method(D_METHOD("evaluate_story_state", "red_cards", "disciplina", "matchday"), &GekitotsuStoryManager::evaluate_story_state);
+        ClassDB::bind_method(D_METHOD("apply_red_card"), &GekitotsuStoryManager::apply_red_card);
+        ClassDB::bind_method(D_METHOD("clear_suspension"), &GekitotsuStoryManager::clear_suspension);
+        ClassDB::bind_method(D_METHOD("is_suspended_next_match"), &GekitotsuStoryManager::is_suspended_next_match);
+        ClassDB::bind_method(D_METHOD("get_red_cards_total"), &GekitotsuStoryManager::get_red_cards_total);
     }
 
 public:
@@ -152,6 +157,26 @@ public:
 
     String get_dynamic_event_prompt() const {
         return String(controller.get_dynamic_event_prompt().c_str());
+    }
+
+    String evaluate_story_state(int red_cards, int disciplina, int matchday) const {
+        return String(controller.evaluate_story_state(red_cards, disciplina, matchday).c_str());
+    }
+
+    String apply_red_card() {
+        return String(controller.apply_red_card().c_str());
+    }
+
+    void clear_suspension() {
+        controller.clear_suspension();
+    }
+
+    bool is_suspended_next_match() const {
+        return controller.is_suspended_next_match();
+    }
+
+    int get_red_cards_total() const {
+        return controller.get_red_cards_total();
     }
 };
 
@@ -272,6 +297,26 @@ public:
 
     std::string get_dynamic_event_prompt() const {
         return controller.get_dynamic_event_prompt();
+    }
+
+    std::string evaluate_story_state(int red_cards, int disciplina, int matchday) const {
+        return controller.evaluate_story_state(red_cards, disciplina, matchday);
+    }
+
+    std::string apply_red_card() {
+        return controller.apply_red_card();
+    }
+
+    void clear_suspension() {
+        controller.clear_suspension();
+    }
+
+    bool is_suspended_next_match() const {
+        return controller.is_suspended_next_match();
+    }
+
+    int get_red_cards_total() const {
+        return controller.get_red_cards_total();
     }
 };
 

@@ -286,6 +286,38 @@ public:
     std::string rebalance_story_tree(int combate, int disciplina, int reputacion,
                                      int goals, int assists, int red_cards, int matchday);
 
+    // --- Regla de Tarjetas Rojas en Carrera ---
+    // 1 Roja = 1 Jornada de Suspensión ("SUSPENDED_1_MATCH")
+    // >= 2 Rojas (o disciplina <= 0 desde J2) = Fin de Carrera ("EXPELLED_EARLY")
+    int red_cards_total = 0;
+    bool suspended_next_match = false;
+
+    std::string evaluate_story_state(int red_cards, int disciplina, int matchday) const {
+        if (matchday >= 2 && (red_cards >= 2 || disciplina <= 0)) {
+            return "EXPELLED_EARLY";
+        }
+        if (red_cards == 1 && disciplina > 0) {
+            return "SUSPENDED_1_MATCH";
+        }
+        return "OK";
+    }
+
+    std::string apply_red_card() {
+        red_cards_total++;
+        stats.sports_discipline = std::max(0, stats.sports_discipline - 25);
+        std::string state = evaluate_story_state(red_cards_total, stats.sports_discipline, stats.current_day);
+        if (state == "SUSPENDED_1_MATCH") {
+            suspended_next_match = true;
+        } else if (state == "EXPELLED_EARLY") {
+            suspended_next_match = false;
+        }
+        return state;
+    }
+
+    void clear_suspension() noexcept { suspended_next_match = false; }
+    [[nodiscard]] bool is_suspended_next_match() const noexcept { return suspended_next_match; }
+    [[nodiscard]] int get_red_cards_total() const noexcept { return red_cards_total; }
+
     [[nodiscard]] int get_football_score() const noexcept { return football_score; }
     [[nodiscard]] int get_street_score() const noexcept { return street_score; }
     [[nodiscard]] int get_balance_delta() const noexcept { return balance_delta; }

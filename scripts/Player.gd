@@ -1542,18 +1542,32 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 		velocity = Vector3.ZERO
 		print("[Player] ¡Ryu fue derrotado en el duelo! Aturdido por 3.5s.")
 
-	# 6. Consecuencia arbitral por pelear en la cancha
+	# 6. Consecuencia arbitral por pelear en la cancha (SOLO si el árbitro principal ve la jugada)
+	var refs = get_tree().get_nodes_in_group("referee") if get_tree() else []
+	var ref = refs[0] if refs.size() > 0 else null
+	var ref_saw: bool = true
+	if ref and ref.has_method("can_see_position"):
+		ref_saw = ref.can_see_position(global_transform.origin)
+
+	if not ref_saw:
+		if hud and hud.has_method("show_foul_notice"):
+			hud.show_foul_notice("¡EL ÁRBITRO NO VIO LA JUGADA! Sin tarjeta")
+		get_tree().paused = false
+		is_in_brawl = false
+		print("[Player] ¡EL ÁRBITRO NO VIO LA JUGADA! Sin tarjeta tras duelo en cancha.")
+		return
+
 	var cur_stats = get_tree().root.get_meta("gtp_stats") if (get_tree() and get_tree().root and get_tree().root.has_meta("gtp_stats")) else {
 		"discipline": discipline_stat, "combat": combat_stat, "money": 0, "reputation": 0
 	}
 	var cur_disc: int = int(cur_stats.get("discipline", discipline_stat))
 
-	if pitch_brawls_count == 1:
-		# Sincronizar tarjeta con el árbitro en cancha si existe
-		var refs = get_tree().get_nodes_in_group("referee") if get_tree() else []
-		if refs.size() > 0 and refs[0].has_method("issue_card"):
-			refs[0].issue_card(self, false)
-		# 1er duelo: Tarjeta Amarilla y descuento de Disciplina
+	var card_type: String = "yellow" if pitch_brawls_count == 1 else "red"
+	if ref and ref.has_method("issue_card"):
+		card_type = ref.issue_card(self, false)
+
+	if card_type == "yellow":
+		# 1er duelo visto: Tarjeta Amarilla y descuento de Disciplina
 		cur_stats["discipline"] = max(0, cur_disc - 15)
 		if get_tree() and get_tree().root:
 			get_tree().root.set_meta("gtp_stats", cur_stats)
@@ -1574,7 +1588,7 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 		get_tree().paused = false
 		is_in_brawl = false
 		apply_rpg_stats(int(cur_stats.get("combat", combat_stat)), int(cur_stats.get("discipline", discipline_stat)))
-		print("[Player] Árbitro muestra Tarjeta Amarilla (1er duelo). Disciplina descontada. Partido reanudado.")
+		print("[Player] Árbitro muestra Tarjeta Amarilla (duelo visto). Disciplina descontada. Partido reanudado.")
 
 		# Ocultar aviso de tarjeta tras 2.2s
 		yield(get_tree().create_timer(2.2, true), "timeout")

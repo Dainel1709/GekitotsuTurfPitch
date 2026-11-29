@@ -227,6 +227,8 @@ func _ready() -> void:
 	current_health = max_health
 	health         = max_health
 	ground_y       = global_position.y   # Guardar altura del suelo
+	if visual_root:
+		visual_root.visible = false
 	if fist_visual:
 		fist_visual.visible = false
 	emit_signal("health_changed", current_health, max_health)
@@ -320,14 +322,28 @@ func _setup_ext_animations() -> void:
 			glb_inst.free()
 			continue
 
+		# Clonar animación y conservar únicamente pistas de rotación (sin escala ni traslación raíz)
+		var clean_anim: Animation = anim_res.duplicate(true)
+		for t in range(clean_anim.get_track_count() - 1, -1, -1):
+			var ttype = clean_anim.track_get_type(t)
+			var tpath = str(clean_anim.track_get_path(t)).to_lower()
+			if ttype == Animation.TYPE_TRANSFORM:
+				for k in range(clean_anim.track_get_key_count(t)):
+					var kv = clean_anim.track_get_key_value(t, k)
+					if typeof(kv) == TYPE_DICTIONARY and kv.has("rotation"):
+						var kt = clean_anim.track_get_key_time(t, k)
+						clean_anim.transform_track_insert_key(t, kt, Vector3.ZERO, kv["rotation"], Vector3.ONE)
+			elif not ("rotation" in tpath):
+				clean_anim.remove_track(t)
+
 		# Ajustar bucle para idle y caminar
 		if anim_name == ANIM_IDLE or anim_name == ANIM_WALK or anim_name == ANIM_WALK_BACK:
-			anim_res.loop = true
+			clean_anim.loop = true
 		else:
-			anim_res.loop = false
+			clean_anim.loop = false
 
 		if not ext_ap.has_animation(anim_name):
-			ext_ap.add_animation(anim_name, anim_res)
+			ext_ap.add_animation(anim_name, clean_anim)
 
 		glb_inst.free()
 

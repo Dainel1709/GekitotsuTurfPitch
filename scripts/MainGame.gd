@@ -368,6 +368,14 @@ func update_ui() -> void:
 			right_button.visible = true
 			right_button.text = "Aceptar pelea clandestina (+20 Reputación, +$500, +5 Combate)"
 
+	if gs and gs.suspended_next_match and matchday <= 8:
+		if description_label:
+			description_label.text += "\n\n[SUSPENSIÓN — 1 JORNADA DE SANCIÓN]\n%s cumple sanción tras recibir una tarjeta roja. No puedes disputar la Jornada %d; cumple la suspensión para continuar." % [pname, matchday]
+		if match_button:
+			match_button.text = "Cumplir Suspensión (Simular J%d)" % min(8, matchday)
+	elif match_button:
+		match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
+
 	_show_bottom_bar(true, matchday <= 8, true, false, true, true)
 	_setup_focus()
 
@@ -698,6 +706,18 @@ func _select_academy(club_name: String) -> void:
 	update_ui()
 
 func _on_match_pressed() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.suspended_next_match:
+		var s = _get_persistent_stats()
+		var missed_md = int(s.get("matchday", 1))
+		s["matchday"] = missed_md + 1
+		s["day"] = int(s.get("day", 1)) + 1
+		get_tree().root.set_meta("gtp_stats", s)
+		gs.suspended_next_match = false
+		gs.save_progress(s)
+		print("[MainGame] Suspensión cumplida en Jornada %d. Avanzando a Jornada %d." % [missed_md, s["matchday"]])
+		update_ui()
+		return
 	get_tree().change_scene("res://scenes/FootballPitch.tscn")
 
 func _on_fight_pressed() -> void:
