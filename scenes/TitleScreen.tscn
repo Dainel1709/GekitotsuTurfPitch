@@ -51,6 +51,10 @@ stretch_mode = 7
 [node name="CenterContainer" type="CenterContainer" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
+margin_left = 24.0
+margin_top = 2.0
+margin_right = 24.0
+margin_bottom = 2.0
 
 [node name="CardPanel" type="PanelContainer" parent="CenterContainer"]
 margin_left = 172.0

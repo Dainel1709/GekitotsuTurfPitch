@@ -2,12 +2,12 @@
 
 importer="scene"
 type="PackedScene"
-path="res://.import/golpecargado.glb-dcfe8a25a4ad563c64b8b1dd75003d8f.scn"
+path="res://.import/estadioproyect.glb-15f0f0acfaf088428e203f4be6e3a53a.scn"
 
 [deps]
 
-source_file="res://assets/animations/golpecargado.glb"
-dest_files=[ "res://.import/golpecargado.glb-dcfe8a25a4ad563c64b8b1dd75003d8f.scn" ]
+source_file="res://assets/models/estadioproyect.glb"
+dest_files=[ "res://.import/estadioproyect.glb-15f0f0acfaf088428e203f4be6e3a53a.scn" ]
 
 [params]
 

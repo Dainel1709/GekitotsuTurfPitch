@@ -2,12 +2,12 @@
 
 importer="scene"
 type="PackedScene"
-path="res://.import/golpecerca.glb-b1e40b5a84786e9f212c826174fde396.scn"
+path="res://.import/quieto.glb-f462506ab3c9fb8d82122b77cb6f58b8.scn"
 
 [deps]
 
-source_file="res://assets/animations/golpecerca.glb"
-dest_files=[ "res://.import/golpecerca.glb-b1e40b5a84786e9f212c826174fde396.scn" ]
+source_file="res://assets/animations/quieto.glb"
+dest_files=[ "res://.import/quieto.glb-f462506ab3c9fb8d82122b77cb6f58b8.scn" ]
 
 [params]
 
