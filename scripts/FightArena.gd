@@ -101,9 +101,11 @@ func _ready() -> void:
 
 	_update_labels()
 
-	# Configurar modo duelo en cancha si está activado
+	# Configurar modo duelo en cancha o escenario de pelea callejera (callejon / ring)
 	if is_pitch_brawl:
 		_setup_pitch_brawl_mode()
+	else:
+		_setup_street_fight_stage()
 
 	_setup_pause_menu()
 
@@ -176,6 +178,7 @@ func _setup_pause_menu() -> void:
 	pause_panel = PanelContainer.new()
 	pause_panel.name = "ArenaPausePanel"
 	pause_panel.pause_mode = Node.PAUSE_MODE_PROCESS
+	pause_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
 	pause_panel.anchor_left = 0.5
 	pause_panel.anchor_top = 0.5
 	pause_panel.anchor_right = 0.5
@@ -192,7 +195,7 @@ func _setup_pause_menu() -> void:
 	pause_panel.add_child(vbox)
 
 	var title = Label.new()
-	title.text = "PAUSA / OPCIONES"
+	title.text = "PAUSA - OPCIONES"
 	title.align = Label.ALIGN_CENTER
 	vbox.add_child(title)
 
@@ -218,7 +221,7 @@ func _setup_pause_menu() -> void:
 
 	pause_exit_btn = Button.new()
 	pause_exit_btn.name = "ArenaExitButton"
-	pause_exit_btn.text = "Salir al Menú Principal"
+	pause_exit_btn.text = "Salir al Menu Principal"
 	pause_exit_btn.rect_min_size = Vector2(260, 36)
 	pause_exit_btn.connect("pressed", self, "_on_arena_exit_pressed")
 	vbox.add_child(pause_exit_btn)
@@ -235,7 +238,7 @@ func _update_arena_controls_label() -> void:
 		return
 	var gs = get_node_or_null("/root/GameSettings")
 	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clásico (FIFA)"
+	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clasico (FIFA)"
 
 func toggle_arena_pause() -> void:
 	if fight_over:
@@ -270,6 +273,8 @@ func _on_arena_restart_pressed() -> void:
 		if is_pitch_brawl:
 			emit_signal("brawl_finished", false)
 		else:
+			if get_tree().root:
+				get_tree().root.set_meta("gtp_replay_same_street_stage", true)
 			get_tree().reload_current_scene()
 
 func _on_arena_exit_pressed() -> void:
@@ -365,6 +370,14 @@ func _finish_fight(player_won: bool) -> void:
 		return
 	fight_over = true
 
+	var winner = player if player_won else rival
+	if winner and is_instance_valid(winner):
+		winner.velocity = Vector2.ZERO
+		winner.is_blocking = false
+		winner.set_physics_process(false)
+		if winner.has_method("_play_anim"):
+			winner._play_anim(winner.ANIM_IDLE, true)
+
 	# Mostrar resultado en pantalla
 	if player_won:
 		message_label.text = "¡GANASTE!"
@@ -378,8 +391,8 @@ func _finish_fight(player_won: bool) -> void:
 	message_label.visible = true
 
 	if is_pitch_brawl:
-		# Esperar 1.5s compatible con pausa
-		yield(get_tree().create_timer(1.5, true), "timeout")
+		# Esperar 3.0s (compatible con pausa) para ver completa la animacion caidaatras
+		yield(get_tree().create_timer(3.0, true), "timeout")
 
 		# Actualizar estadísticas en C++ (+combate y -disciplina si Ryu gana; -disciplina si pierde)
 		if ClassDB.class_exists("GekitotsuStoryManager"):
@@ -475,8 +488,8 @@ func _finish_fight(player_won: bool) -> void:
 				gs.set_story_ending("ENDING", league_ending)
 				print("[FightArena] *** FINAL DE LIGA: %s ***" % league_ending)
 
-	# Regresar automáticamente a MainGame.tscn tras 2 segundos
-	yield(get_tree().create_timer(2.0), "timeout")
+	# Regresar automáticamente a MainGame.tscn tras esperar la animacion de derrota (caidaatras)
+	yield(get_tree().create_timer(3.0, true), "timeout")
 	get_tree().change_scene("res://scenes/MainGame.tscn")
 
 # ---------------------------------------------------------------------------
@@ -595,13 +608,14 @@ func _add_pitch_background() -> void:
 		push_warning("[FightArena] FootballPitch.tscn no encontrado; usando fondo de callejón.")
 		return
 
-	# Crear Viewport dedicado para renderizar la cancha
+	# Crear Viewport dedicado para renderizar la cancha (con v_flip para que no quede invertido)
 	var bg_vp = Viewport.new()
 	bg_vp.name = "PitchBgViewport"
 	bg_vp.size = Vector2(1024, 600)
 	bg_vp.own_world = true
 	bg_vp.hdr = false
 	bg_vp.usage = Viewport.USAGE_3D
+	bg_vp.render_target_v_flip = true
 	bg_vp.render_target_update_mode = Viewport.UPDATE_ONCE  # Congelado tras el primer frame
 	bg_vp.pause_mode = Node.PAUSE_MODE_PROCESS
 	add_child(bg_vp)
@@ -611,7 +625,7 @@ func _add_pitch_background() -> void:
 	var pitch_inst = pitch_scene.instance()
 	bg_vp.add_child(pitch_inst)
 
-	# Desactivar lógica de juego y ocultar HUD de la cancha para vista nítida
+	# Desactivar lógica de juego, ocultar HUD y ocultar jugadores placeholder en el fondo
 	pitch_inst.set_process(false)
 	pitch_inst.set_physics_process(false)
 	pitch_inst.set_process_input(false)
@@ -620,8 +634,27 @@ func _add_pitch_background() -> void:
 			for c2 in child.get_children():
 				if c2 is CanvasItem:
 					c2.visible = false
+	for hide_name in ["AIActors", "Player", "Referee", "FootballBall"]:
+		var n = pitch_inst.get_node_or_null(hide_name)
+		if n:
+			n.visible = false
 
-	# Buscar la cámara de la cancha y congelarla en vista frontal
+	# Cielo de estadio y luz de relleno para que las gradas se vean claras en el fondo 2D
+	var bg_env = Environment.new()
+	bg_env.background_mode = Environment.BG_SKY
+	var bg_sky = ProceduralSky.new()
+	bg_sky.sky_top_color = Color(0.14, 0.34, 0.65)
+	bg_sky.sky_horizon_color = Color(0.58, 0.74, 0.90)
+	bg_sky.ground_bottom_color = Color(0.12, 0.25, 0.12)
+	bg_sky.ground_horizon_color = Color(0.35, 0.50, 0.35)
+	bg_env.background_sky = bg_sky
+	bg_env.ambient_light_color = Color(0.85, 0.90, 1.0)
+	bg_env.ambient_light_energy = 0.55
+	var we = WorldEnvironment.new()
+	we.environment = bg_env
+	pitch_inst.add_child(we)
+
+	# Buscar la cámara de la cancha y ubicarla en vista lateral 2D mirando a la tribuna principal
 	var pitch_cam: Camera = null
 	for child in pitch_inst.get_children():
 		if child is Camera:
@@ -631,18 +664,23 @@ func _add_pitch_background() -> void:
 		pitch_cam = pitch_inst.get_node_or_null("OverheadCamera")
 
 	if pitch_cam:
-		# Posición frontal nítida desde el lateral sur de la cancha
 		pitch_cam.set_script(null)  # Desactivar PitchCamera.gd
-		pitch_cam.look_at_from_position(Vector3(0.0, 11.5, 34.0), Vector3(0.0, 0.5, 0.0), Vector3.UP)
-		pitch_cam.fov = 50.0
+		pitch_cam.look_at_from_position(Vector3(3.0, 2.0, 0.0), Vector3(28.0, 2.6, 0.0), Vector3.UP)
+		pitch_cam.fov = 54.0
 		pitch_cam.current = true
 
-	# Mostrar el Viewport como TextureRect en la escena 2D (UPDATE_ONCE congela tras 1er frame)
+	# Mostrar el Viewport como TextureRect cubriendo exactamente el viewport 2D
 	var bg_rect = TextureRect.new()
 	bg_rect.name = "PitchBackground"
 	bg_rect.texture = bg_vp.get_texture()
-	bg_rect.rect_size = Vector2(1024, 600)
-	bg_rect.rect_position = Vector2.ZERO
+	bg_rect.anchor_left = 0.0
+	bg_rect.anchor_top = 0.0
+	bg_rect.anchor_right = 1.0
+	bg_rect.anchor_bottom = 1.0
+	bg_rect.margin_left = 0.0
+	bg_rect.margin_top = 0.0
+	bg_rect.margin_right = 0.0
+	bg_rect.margin_bottom = 0.0
 	bg_rect.expand = true
 	bg_rect.stretch_mode = TextureRect.STRETCH_SCALE_ON_EXPAND
 	bg_rect.pause_mode = Node.PAUSE_MODE_PROCESS
@@ -656,4 +694,132 @@ func _add_pitch_background() -> void:
 	bg_canvas.add_child(bg_rect)
 
 	print("[FightArena] Fondo de cancha congelado cargado (pitch_brawl mode).")
+
+# ---------------------------------------------------------------------------
+# Escenarios de Pelea Callejera (alterna callejon.jpg -> rinbox.jpg por carrera)
+# ---------------------------------------------------------------------------
+func _load_bg_texture(res_path: String) -> Texture:
+	if ResourceLoader.exists(res_path):
+		var tex = load(res_path)
+		if tex is Texture:
+			return tex
+	var img := Image.new()
+	if img.load(res_path) == OK:
+		var itex := ImageTexture.new()
+		itex.create_from_image(img)
+		return itex
+	return null
+
+func _setup_street_fight_stage() -> void:
+	# 1. Determinar escenario (1.ª pelea: callejon, 2.ª: rinbox, luego alterna)
+	var gs = get_node_or_null("/root/GameSettings")
+	var tree = get_tree()
+	var replay_same: bool = false
+	if tree and tree.root and tree.root.has_meta("gtp_replay_same_street_stage"):
+		replay_same = bool(tree.root.get_meta("gtp_replay_same_street_stage"))
+		tree.root.remove_meta("gtp_replay_same_street_stage")
+
+	var fight_idx: int = 0
+	if gs and "street_fight_count" in gs:
+		if replay_same and gs.street_fight_count > 0:
+			fight_idx = gs.street_fight_count - 1
+		else:
+			fight_idx = gs.street_fight_count
+			gs.street_fight_count = fight_idx + 1
+			if gs.has_method("has_save") and gs.has_save() and gs.has_method("save_progress"):
+				gs.save_progress({})
+
+	var use_ring: bool = (fight_idx % 2) == 1
+	var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
+	var bg_tex: Texture = _load_bg_texture(bg_path)
+
+	# 2. Ocultar los rectángulos placeholder del callejón (manteniendo colisiones)
+	var env = get_node_or_null("Environment")
+	if env:
+		for child in env.get_children():
+			if child is ColorRect:
+				child.visible = false
+
+	# 3. Mostrar imagen de fondo vista desde un poco más lejos, detrás de los luchadores
+	if bg_tex:
+		var bg_canvas = CanvasLayer.new()
+		bg_canvas.name = "StreetBgCanvas"
+		bg_canvas.layer = -5
+		add_child(bg_canvas)
+
+		# Extensión ambiental oscura para rellenar bordes sin franjas negras bruscas
+		var bg_ambient = TextureRect.new()
+		bg_ambient.name = "StreetBackgroundAmbient"
+		bg_ambient.texture = bg_tex
+		bg_ambient.anchor_left = 0.0
+		bg_ambient.anchor_top = 0.0
+		bg_ambient.anchor_right = 1.0
+		bg_ambient.anchor_bottom = 1.0
+		bg_ambient.expand = true
+		bg_ambient.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_ambient.modulate = Color(0.22, 0.24, 0.30, 1.0)
+		bg_canvas.add_child(bg_ambient)
+
+		# Plano principal alejado: se ajusta sobre el piso (y=-12..478) con difuminado suave en los bordes
+		var bg_rect = TextureRect.new()
+		bg_rect.name = "StreetBackground"
+		bg_rect.texture = bg_tex
+		bg_rect.anchor_left = 0.0
+		bg_rect.anchor_top = 0.0
+		bg_rect.anchor_right = 1.0
+		bg_rect.anchor_bottom = 1.0
+		bg_rect.margin_left = 0.0
+		bg_rect.margin_top = -12.0
+		bg_rect.margin_right = 0.0
+		bg_rect.margin_bottom = -122.0
+		bg_rect.expand = true
+		bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var feather_shader := Shader.new()
+		feather_shader.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec4 col = texture(TEXTURE, UV);\n\tfloat fx = smoothstep(0.0, 0.12, UV.x) * smoothstep(1.0, 0.88, UV.x);\n\tcol.a *= fx;\n\tCOLOR = col;\n}"
+		var feather_mat := ShaderMaterial.new()
+		feather_mat.shader = feather_shader
+		bg_rect.material = feather_mat
+		bg_canvas.add_child(bg_rect)
+
+	# 4. Agregar piso visual acorde al escenario alineado con FloorBody (y = 475..640)
+	var floor_root = Node2D.new()
+	floor_root.name = "StreetFloor"
+	floor_root.z_index = -1
+	add_child(floor_root)
+
+	var floor_top = ColorRect.new()
+	floor_top.rect_position = Vector2(-240.0, 474.0)
+	floor_top.rect_size = Vector2(1504.0, 6.0)
+	floor_top.color = Color(0.32, 0.74, 1.0, 0.95) if use_ring else Color(0.34, 0.36, 0.40, 0.95)
+	floor_root.add_child(floor_top)
+
+	var floor_body_vis = ColorRect.new()
+	floor_body_vis.rect_position = Vector2(-240.0, 480.0)
+	floor_body_vis.rect_size = Vector2(1504.0, 180.0)
+	floor_body_vis.color = Color(0.08, 0.13, 0.27, 0.88) if use_ring else Color(0.11, 0.12, 0.15, 0.86)
+	floor_root.add_child(floor_body_vis)
+
+	var floor_shade = ColorRect.new()
+	floor_shade.rect_position = Vector2(-240.0, 520.0)
+	floor_shade.rect_size = Vector2(1504.0, 140.0)
+	floor_shade.color = Color(0.28, 0.08, 0.22, 0.55) if use_ring else Color(0.05, 0.05, 0.07, 0.45)
+	floor_root.add_child(floor_shade)
+
+	# 5. Ajustar cámara 2D a la ventana y agrandar un poco los luchadores (como en duelo en cancha)
+	if camera and get_viewport():
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+		if vp_sz.x > 0.0 and vp_sz.y > 0.0:
+			var z: float = min(1024.0 / vp_sz.x, 600.0 / vp_sz.y)
+			if z > 0.0:
+				camera.zoom = Vector2(z, z)
+				camera.position = Vector2(512.0, 300.0)
+
+	for fighter_node in [player, rival]:
+		if fighter_node and is_instance_valid(fighter_node):
+			var sp = fighter_node.get_node_or_null("FighterSprite3D")
+			if sp:
+				sp.scale = Vector2(1.16, 1.16)
+				sp.position = Vector2(0.0, -72.0)
+
+	print("[FightArena] Escenario pelea callejera #%d: %s" % [fight_idx + 1, "Ring (rinbox)" if use_ring else "Callejon (callejon)"])
 

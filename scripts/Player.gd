@@ -1467,11 +1467,9 @@ func _start_pitch_brawl_overlay(rival):
 	vp.pause_mode = Node.PAUSE_MODE_PROCESS
 	vp.transparent_bg = true
 	vp.own_world = true
-	var tree = get_tree()
-	if tree and tree.root:
-		vp.size = tree.root.size
-	else:
-		vp.size = Vector2(1024, 600)
+	vp.size = Vector2(1024, 600)
+	vp.set_size_override(true, Vector2(1024, 600))
+	vp.size_override_stretch = true
 	vp.render_target_update_mode = Viewport.UPDATE_ALWAYS
 
 	# 3. Instanciar res://scenes/FightArena.tscn
@@ -1494,8 +1492,8 @@ func _start_pitch_brawl_overlay(rival):
 
 	if get_parent():
 		get_parent().add_child(brawl_layer)
-	elif tree and tree.root:
-		tree.root.add_child(brawl_layer)
+	elif get_tree() and get_tree().root:
+		get_tree().root.add_child(brawl_layer)
 	else:
 		add_child(brawl_layer)
 

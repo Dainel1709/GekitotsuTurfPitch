@@ -88,12 +88,12 @@ func _update_scheme_labels() -> void:
 		return
 	var is_pes = (gs.get_control_scheme() == gs.ControlScheme.PES_ALTERNATIVE)
 	if scheme_button:
-		scheme_button.text = "Esquema: Alternativo (PES)" if is_pes else "Esquema: Clásico (FIFA)"
+		scheme_button.text = "Esquema: Alternativo (PES)" if is_pes else "Esquema: Clasico (FIFA)"
 	if scheme_desc_label:
 		if is_pes:
-			scheme_desc_label.text = "Disparo: □ (Cuadrado) | Centro: O (Círculo) | Pase: X (Cruz)"
+			scheme_desc_label.text = "Disparo: Cuadrado - Centro: O (Circulo) - Pase: X (Cruz)"
 		else:
-			scheme_desc_label.text = "Disparo: O (Círculo) | Centro: □ (Cuadrado) | Pase: X (Cruz)"
+			scheme_desc_label.text = "Disparo: O (Circulo) - Centro: Cuadrado - Pase: X (Cruz)"
 
 func _on_scheme_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")

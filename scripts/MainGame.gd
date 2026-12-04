@@ -69,7 +69,7 @@ func _ready() -> void:
 		config_button.connect("pressed", self, "_on_config_pressed")
 	if prologue_video_player:
 		prologue_video_player.connect("finished", self, "_on_prologue_video_finished")
-		config_button.text = "⚙ Config"
+		config_button.text = "Config"
 
 	_sync_from_save_file()
 	_setup_story_manager()
@@ -94,6 +94,7 @@ func _setup_title_confirm_panel() -> void:
 
 	title_confirm_panel = PanelContainer.new()
 	title_confirm_panel.name = "TitleConfirmPanel"
+	title_confirm_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
 	title_confirm_panel.anchor_left = 0.5
 	title_confirm_panel.anchor_top = 0.5
 	title_confirm_panel.anchor_right = 0.5
@@ -110,7 +111,7 @@ func _setup_title_confirm_panel() -> void:
 	title_confirm_panel.add_child(vbox)
 
 	var lbl = Label.new()
-	lbl.text = "¿Volver a la Pantalla de Título?"
+	lbl.text = "Volver a la Pantalla de Titulo?"
 	lbl.align = Label.ALIGN_CENTER
 	vbox.add_child(lbl)
 
@@ -127,7 +128,7 @@ func _setup_title_confirm_panel() -> void:
 
 	title_confirm_yes_btn = Button.new()
 	title_confirm_yes_btn.name = "ConfirmYesButton"
-	title_confirm_yes_btn.text = "Sí"
+	title_confirm_yes_btn.text = "Si"
 	title_confirm_yes_btn.rect_min_size = Vector2(110, 38)
 	title_confirm_yes_btn.connect("pressed", self, "_on_confirm_return_to_title")
 	hbox.add_child(title_confirm_yes_btn)
@@ -270,14 +271,14 @@ func update_ui() -> void:
 
 	# Actualizar Cabecera Superior
 	if player_header_label:
-		var club_text = "Sin club aún" if current_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY"] else academy
-		player_header_label.text = "Canterano: %s | Club: %s" % [pname, club_text]
+		var club_text = "Sin club aun" if current_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY"] else academy
+		player_header_label.text = "Canterano: %s - Club: %s" % [pname, club_text]
 
 	if stats_label:
-		stats_label.text = "Disciplina: %d | Combate: %d | Reputación: %d | Dinero: $%d" % [d_val, c_val, r_val, m_val]
+		stats_label.text = "Disciplina: %d - Combate: %d - Reputacion: %d - Dinero: $%d" % [d_val, c_val, r_val, m_val]
 
 	if league_label:
-		league_label.text = "Jornada %d/8 | Tabla: %d.º (%d pts) | Goles: %d | Asist.: %d | G+A: %d (Meta Golden Boy: > 11)" % [
+		league_label.text = "Jornada %d de 8 - Tabla: %d (%d pts) - Goles: %d - Asist.: %d - G+A: %d (Meta Golden Boy: > 11)" % [
 			min(8, matchday), table_pos, points, goals, assists, ga_total
 		]
 
@@ -324,7 +325,7 @@ func update_ui() -> void:
 	# --- MODO NORMAL: LEAGUE ---
 	var rival_name = get_current_rival_name(matchday)
 	if league_label:
-		league_label.text = "Jornada %d/8 vs %s | Tabla: %d.º (%d pts) | Goles: %d | Asist.: %d | G+A: %d (Meta Golden Boy: > 11)" % [
+		league_label.text = "Jornada %d de 8 vs %s - Tabla: %d (%d pts) - Goles: %d - Asist.: %d - G+A: %d (Meta Golden Boy: > 11)" % [
 			min(8, matchday), rival_name, table_pos, points, goals, assists, ga_total
 		]
 
@@ -339,7 +340,7 @@ func update_ui() -> void:
 		var is_over = story_manager.is_career_over() if story_manager.has_method("is_career_over") else false
 
 		if description_label:
-			description_label.text = "[%s]\n%s\n\n[%s] %s" % [title, prompt, dyn_title, dyn_prompt]
+			description_label.text = "(%s)\n%s\n\n(%s) %s" % [title, prompt, dyn_title, dyn_prompt]
 
 		if is_over:
 			if left_button:
@@ -348,7 +349,7 @@ func update_ui() -> void:
 				right_button.visible = false
 			var ending = story_manager.get_ending_summary() if story_manager.has_method("get_ending_summary") else ""
 			if description_label:
-				description_label.text += "\n\n*** ¡FIN DEL CAMINO! ***\n" + ending
+				description_label.text += "\n\n*** FIN DEL CAMINO! ***\n" + ending
 		else:
 			if left_button:
 				left_button.visible = true
@@ -357,22 +358,22 @@ func update_ui() -> void:
 			if right_button:
 				right_button.visible = true
 				var right_text = story_manager.get_street_option_text() if story_manager.has_method("get_street_option_text") else ""
-				right_button.text = right_text if right_text != "" else "Pelea en el Callejón (+Reputación, +Dinero)"
+				right_button.text = right_text if right_text != "" else "Pelea en el Callejon (+Reputacion, +Dinero)"
 	else:
 		if description_label:
-			description_label.text = "[%s — %s]\n%s\n\n[La Encrucijada de la Cantera] ¿Dedicas el día a entrenar con disciplina o buscas dinero rápido en el callejón?" % [dyn_title, branch_name, dyn_prompt]
+			description_label.text = "(%s - %s)\n%s\n\n(La Encrucijada de la Cantera) Dedicas el dia a entrenar con disciplina o buscas dinero rapido en el callejon?" % [dyn_title, branch_name, dyn_prompt]
 		if left_button:
 			left_button.visible = true
 			left_button.text = "Quedarse a entrenar (+15 Disciplina, -$5)"
 		if right_button:
 			right_button.visible = true
-			right_button.text = "Aceptar pelea clandestina (+20 Reputación, +$500, +5 Combate)"
+			right_button.text = "Aceptar pelea clandestina (+20 Reputacion, +$500, +5 Combate)"
 
 	if gs and gs.suspended_next_match and matchday <= 8:
 		if description_label:
-			description_label.text += "\n\n[SUSPENSIÓN — 1 JORNADA DE SANCIÓN]\n%s cumple sanción tras recibir una tarjeta roja. No puedes disputar la Jornada %d; cumple la suspensión para continuar." % [pname, matchday]
+			description_label.text += "\n\n(SUSPENSION - 1 JORNADA DE SANCION)\n%s cumple sancion tras recibir una tarjeta roja. No puedes disputar la Jornada %d; cumple la suspension para continuar." % [pname, matchday]
 		if match_button:
-			match_button.text = "Cumplir Suspensión (Simular J%d)" % min(8, matchday)
+			match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
 	elif match_button:
 		match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
 
@@ -383,14 +384,14 @@ func update_ui() -> void:
 
 func _show_create_player_screen(gs) -> void:
 	if description_label:
-		description_label.text = "[NUEVA CARRERA — CREACIÓN DEL CANTERANO]\n\nAntes de que el balón cambie tu vida, escribe el nombre de tu personaje. Tu historia se dividirá durante 8 jornadas entre la disciplina del fútbol y la ley del callejón."
+		description_label.text = "(NUEVA CARRERA - CREACION DEL CANTERANO)\n\nAntes de que el balon cambie tu vida, escribe el nombre de tu personaje. Tu historia se dividira durante 8 jornadas entre la disciplina del futbol y la ley del callejon."
 	if player_name_input:
 		player_name_input.visible = true
 		if gs and gs.player_name != "":
 			player_name_input.text = gs.player_name
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Confirmar Nombre y Comenzar Prólogo"
+		left_button.text = "Confirmar Nombre y Comenzar Prologo"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -425,12 +426,12 @@ func _on_prologue_video_finished() -> void:
 func _show_prologue_hit_screen(gs) -> void:
 	var pname = gs.player_name if gs else "Ryu"
 	if description_label:
-		description_label.text = "[PRÓLOGO — EL BALONAZO FORTUITO]\n\nMientras %s camina por el callejón, un balón perdido sale disparado de una cancha cercana. Sin pensarlo, lo controlas con el pecho y lo devuelves de volea directo al ángulo.\n\nUn ojeador juvenil queda impresionado y te invita a probarte en una cantera profesional." % pname
+		description_label.text = "(PROLOGO - EL BALONAZO FORTUITO)\n\nMientras %s camina por el callejon, un balon perdido sale disparado de una cancha cercana. Sin pensarlo, lo controlas con el pecho y lo devuelves de volea directo al angulo.\n\nUn ojeador juvenil queda impresionado y te invita a probarte en una cantera profesional." % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Aceptar la invitación e ir a las pruebas"
+		left_button.text = "Aceptar la invitacion e ir a las pruebas"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -462,7 +463,7 @@ func _clear_choice_button_logos() -> void:
 func _show_select_academy_screen(gs) -> void:
 	var pname = gs.player_name if gs else "Ryu"
 	if description_label:
-		description_label.text = "[ELECCIÓN DE CANTERA]\n\nTres clubes han visto potencial en %s. Elige la academia donde disputarás las 8 jornadas de liga:" % pname
+		description_label.text = "(ELECCION DE CANTERA)\n\nTres clubes han visto potencial en %s. Elige la academia donde disputaras las 8 jornadas de liga:" % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
@@ -488,7 +489,7 @@ func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
 	if league_label:
 		league_label.text = "*** FIN DE LA HISTORIA (%s) ***" % end_id
 	if description_label:
-		description_label.text = "[%s]\n\n%s\n\n*** ¡FIN DEL CAMINO! ***" % [end_title, end_desc]
+		description_label.text = "(%s)\n\n%s\n\n*** FIN DEL CAMINO! ***" % [end_title, end_desc]
 
 	if player_name_input:
 		player_name_input.visible = false
@@ -505,7 +506,7 @@ func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
 func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
 	var pname = gs.player_name if gs else "Ryu"
 	if description_label:
-		description_label.text = "[EL PROMOTOR DE LAS SOMBRAS — JORNADA 4]\n\nTras el 4.º partido, un promotor clandestino intercepta a %s:\n\"Tienes dinamita en los puños. Deja el fútbol y firma como peleador profesional.\"" % pname
+		description_label.text = "(EL PROMOTOR DE LAS SOMBRAS - JORNADA 4)\n\nTras el 4 partido, un promotor clandestino intercepta a %s:\n\"Tienes dinamita en los punos. Deja el futbol y firma como peleador profesional.\"" % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
@@ -513,7 +514,7 @@ func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
 		left_button.text = "Rechazar y seguir en la cantera"
 	if right_button:
 		right_button.visible = true
-		right_button.text = "Aceptar contrato de peleador (Dejar fútbol)"
+		right_button.text = "Aceptar contrato de peleador (Dejar futbol)"
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
@@ -522,12 +523,12 @@ func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
 func _show_ambush_j6_screen(gs, _meta_stats: Dictionary) -> void:
 	var pname = gs.player_name if gs else "Ryu"
 	if description_label:
-		description_label.text = "[EMBOSCADA NOCTURNA — JORNADA 6]\n\nDe camino a casa tras el 6.º partido, %s es rodeado por pandilleros rivales. Tu baja disciplina te deja sin respaldo del club." % pname
+		description_label.text = "(EMBOSCADA NOCTURNA - JORNADA 6)\n\nDe camino a casa tras el 6 partido, %s es rodeado por pandilleros rivales. Tu baja disciplina te deja sin respaldo del club." % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "¡Enfrentar la Emboscada Nocturna!"
+		left_button.text = "Enfrentar la Emboscada Nocturna!"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -542,9 +543,9 @@ func _show_post_j8_screen(gs, meta_stats: Dictionary) -> void:
 	var pname = gs.player_name if gs else "Ryu"
 	if description_label:
 		if combat >= 25 or s_score > f_score:
-			description_label.text = "[EL CRUCE DE CAMINOS FINAL — JORNADA 8]\n\n%s completa las 8 jornadas. A la salida del estadio te retan a una última pelea (Combate: %d). Si ganas podrás vivir del ring profesional, o puedes ignorarlos y esperar el veredicto de la liga." % [pname, combat]
+			description_label.text = "(EL CRUCE DE CAMINOS FINAL - JORNADA 8)\n\n%s completa las 8 jornadas. A la salida del estadio te retan a una ultima pelea (Combate: %d). Si ganas podras vivir del ring profesional, o puedes ignorarlos y esperar el veredicto de la liga." % [pname, combat]
 		else:
-			description_label.text = "[EL CRUCE DE CAMINOS FINAL — JORNADA 8]\n\n%s completa las 8 jornadas. Un grupo te reta a la salida del vestuario. ¿Aceptas la pelea o esperas el cierre de la liga?" % pname
+			description_label.text = "(EL CRUCE DE CAMINOS FINAL - JORNADA 8)\n\n%s completa las 8 jornadas. Un grupo te reta a la salida del vestuario. Aceptas la pelea o esperas el cierre de la liga?" % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
@@ -560,12 +561,12 @@ func _show_post_j8_screen(gs, meta_stats: Dictionary) -> void:
 
 func _show_final_brawl_screen(_gs, _meta_stats: Dictionary) -> void:
 	if description_label:
-		description_label.text = "[LA PELEA DEFINITIVA — JORNADA 8]\n\n¡Tu destino está en juego! Si caes derrotado aquí, las consecuencias serán irreversibles."
+		description_label.text = "(LA PELEA DEFINITIVA - JORNADA 8)\n\nTu destino esta en juego! Si caes derrotado aqui, las consecuencias seran irreversibles."
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "¡PELEAR! (Pelea Final)"
+		left_button.text = "PELEAR! (Pelea Final)"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -588,7 +589,7 @@ func _show_bottom_bar(show_bar: bool, show_match: bool, show_fight: bool, _show_
 		reset_button.visible = show_reset
 		reset_button.text = "Nueva Carrera"
 	if config_button:
-		config_button.text = "⚙ Config"
+		config_button.text = "Config"
 
 func _get_persistent_stats() -> Dictionary:
 	if not get_tree().root.has_meta("gtp_stats"):

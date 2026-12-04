@@ -46,6 +46,7 @@ var player_name: String = "Ryu"
 var academy_name: String = "Estudiantes de Mérida"
 var goals_scored: int = 0
 var assists: int = 0
+var street_fight_count: int = 0
 
 # Estado del motor de balanceo narrativo dinámico (DeSiGNAR)
 var football_score: int = 0
@@ -115,7 +116,8 @@ func get_default_save_data() -> Dictionary:
 		"player_name": "Ryu",
 		"academy_name": "Estudiantes de Mérida",
 		"goals_scored": 0,
-		"assists": 0
+		"assists": 0,
+		"street_fight_count": 0
 	}
 
 func _read_save_dict() -> Dictionary:
@@ -161,6 +163,8 @@ func load_progress() -> Dictionary:
 		goals_scored = int(data["goals_scored"])
 	if data.has("assists"):
 		assists = int(data["assists"])
+	if data.has("street_fight_count"):
+		street_fight_count = int(data["street_fight_count"])
 	return data
 
 func save_progress(new_fields: Dictionary = {}) -> bool:
@@ -182,6 +186,7 @@ func save_progress(new_fields: Dictionary = {}) -> bool:
 	data["academy_name"] = academy_name
 	data["goals_scored"] = goals_scored
 	data["assists"] = assists
+	data["street_fight_count"] = street_fight_count
 	
 	var f = File.new()
 	var err = f.open(SAVE_PATH, File.WRITE)
@@ -207,6 +212,7 @@ func reset_save() -> void:
 	academy_name = "Estudiantes de Mérida"
 	goals_scored = 0
 	assists = 0
+	street_fight_count = 0
 	print("[GameSettings] Archivo de guardado reiniciado.")
 
 # --- Utilidades Narrativas ---

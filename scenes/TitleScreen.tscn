@@ -1,7 +1,9 @@
-[gd_scene load_steps=6 format=2]
+[gd_scene load_steps=8 format=2]
 
 [ext_resource path="res://scripts/TitleScreen.gd" type="Script" id=1]
 [ext_resource path="res://assets/textures/backgrounds/title_screen_bg.png" type="Texture" id=2]
+[ext_resource path="res://scenes/fonts/MenuSubtitleFont.tres" type="DynamicFont" id=3]
+[ext_resource path="res://scenes/fonts/MenuFont.tres" type="DynamicFont" id=4]
 
 [sub_resource type="StyleBoxFlat" id=4]
 bg_color = Color( 0.0392157, 0.0627451, 0.109804, 0.568627 )
@@ -58,15 +60,15 @@ margin_bottom = 2.0
 
 [node name="CardPanel" type="PanelContainer" parent="CenterContainer"]
 margin_left = 172.0
-margin_top = 136.0
+margin_top = 130.0
 margin_right = 852.0
-margin_bottom = 464.0
+margin_bottom = 469.0
 rect_min_size = Vector2( 680, 0 )
 custom_styles/panel = SubResource( 4 )
 
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/CardPanel"]
 margin_right = 680.0
-margin_bottom = 328.0
+margin_bottom = 339.0
 custom_constants/margin_right = 36
 custom_constants/margin_top = 32
 custom_constants/margin_left = 36
@@ -76,55 +78,65 @@ custom_constants/margin_bottom = 32
 margin_left = 36.0
 margin_top = 32.0
 margin_right = 644.0
-margin_bottom = 296.0
+margin_bottom = 307.0
 custom_constants/separation = 18
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
 margin_right = 608.0
-margin_bottom = 18.0
+margin_bottom = 24.0
 rect_min_size = Vector2( 0, 18 )
 custom_colors/font_color = Color( 1, 0.88, 0.25, 1 )
+custom_fonts/font = ExtResource( 3 )
 text = "GEKITOTSU TURF PITCH"
 align = 1
 valign = 1
 
 [node name="SubtitleLabel" type="Label" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
-margin_top = 36.0
-margin_right = 608.0
-margin_bottom = 50.0
+margin_left = -50.0
+margin_top = 35.0
+margin_right = 558.0
+margin_bottom = 54.0
+rect_scale = Vector2( 1.12, 1.12 )
 custom_colors/font_color = Color( 0.35, 0.88, 1, 1 )
-text = "Fútbol de Cantera de Día — Asfalto y Combate de Noche"
+custom_fonts/font = ExtResource( 4 )
+text = "Futbol de Cantera de Dia — Asfalto y Combate de Noche"
 align = 1
 valign = 1
 
 [node name="IntroLabel" type="Label" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
-margin_top = 68.0
-margin_right = 608.0
-margin_bottom = 136.0
+margin_left = -38.0
+margin_top = 70.0
+margin_right = 570.0
+margin_bottom = 138.0
 rect_min_size = Vector2( 0, 68 )
+rect_rotation = -360.0
+rect_scale = Vector2( 1.12, 1.22 )
 custom_colors/font_color = Color( 0.88, 0.91, 0.96, 1 )
-text = "Un balonazo fortuito en la calle te abre las puertas de una cantera juvenil por 8 jornadas decisivas. Forja tu camino en la cancha o en el callejón: cada decisión y estadística equilibra tu destino hacia la gloria profesional o un despertar inesperado."
+custom_fonts/font = ExtResource( 4 )
+text = "Un balonazo fortuito en la calle te abre las puertas de una cantera juvenil por 8 jornadas decisivas. Forja tu camino en la cancha o en el callejon: cada decision y estadística equilibra tu destino hacia la gloria profesional o un despertar inesperado."
 align = 1
 valign = 1
 autowrap = true
 
 [node name="StartButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
 margin_left = 144.0
-margin_top = 154.0
+margin_top = 170.0
 margin_right = 464.0
-margin_bottom = 200.0
+margin_bottom = 216.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
+custom_fonts/font = ExtResource( 3 )
 text = "Iniciar Nueva Carrera"
 
 [node name="ContinueButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
 margin_left = 144.0
-margin_top = 218.0
+margin_top = 229.0
 margin_right = 464.0
-margin_bottom = 264.0
+margin_bottom = 275.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
+custom_fonts/font = ExtResource( 3 )
 text = "Continuar Carrera Guardada"
 
 [node name="AdminButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]

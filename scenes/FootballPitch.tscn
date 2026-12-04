@@ -1,4 +1,4 @@
-[gd_scene load_steps=38 format=2]
+[gd_scene load_steps=40 format=2]
 
 [ext_resource path="res://scripts/Player.gd" type="Script" id=1]
 [ext_resource path="res://scenes/FootballBall.tscn" type="PackedScene" id=2]
@@ -8,6 +8,8 @@
 [ext_resource path="res://scripts/PitchCamera.gd" type="Script" id=6]
 [ext_resource path="res://scripts/FootballPitch.gd" type="Script" id=7]
 [ext_resource path="res://assets/models/estadioproyect.glb" type="PackedScene" id=8]
+[ext_resource path="res://scenes/fonts/MenuTheme.tres" type="Theme" id=9]
+[ext_resource path="res://scenes/fonts/MenuSubtitleFont.tres" type="DynamicFont" id=10]
 
 [sub_resource type="PlaneMesh" id=25]
 size = Vector2( 100, 120 )
@@ -446,6 +448,7 @@ margin_left = -250.0
 margin_top = -140.0
 margin_right = 250.0
 margin_bottom = 140.0
+theme = ExtResource( 9 )
 
 [node name="PauseBox" type="VBoxContainer" parent="PitchHUD/HUDControl/PausePanel"]
 margin_left = 7.0
@@ -458,7 +461,8 @@ alignment = 1
 [node name="PauseTitle" type="Label" parent="PitchHUD/HUDControl/PausePanel/PauseBox"]
 margin_top = 22.0
 margin_right = 486.0
-margin_bottom = 36.0
+margin_bottom = 44.0
+custom_fonts/font = ExtResource( 10 )
 text = "=== PARTIDO EN PAUSA (START) ==="
 align = 1
 
@@ -467,22 +471,22 @@ margin_top = 48.0
 margin_right = 486.0
 margin_bottom = 215.0
 text = "Controles estilo PPSSPP:
-• Movimiento: Cruceta analógica / D-Pad (WASD / Flechas)
-• Botón X (Cruz / J / Enter): Pase corto raso
-• Botón O (Círculo / L / C): Pase bombeado / Centro
-• Botón Δ (Triángulo / I / V): Pase en profundidad / hueco
-• Botón □ (Cuadrado / K / Espacio): Disparo a puerta
-• Gatillo R (Shift / E): Esprintar (mayor velocidad)
-• Gatillo L (Q): Cursor / Puntería manual
-• SELECT (Tab / T): Cambiar Táctica
-• START (Esc / P / Enter): Reanudar partido"
+- Movimiento: Cruceta analogica o D-Pad (WASD o Flechas)
+- Boton X (Cruz, J, Enter): Pase corto raso
+- Boton O (Circulo, L, C): Pase bombeado o Centro
+- Boton Triangulo (I, V): Pase en profundidad o hueco
+- Boton Cuadrado (K, Espacio): Disparo a puerta
+- Gatillo R (Shift, E): Esprintar (mayor velocidad)
+- Gatillo L (Q): Cursor o Punteria manual
+- SELECT (Tab, T): Cambiar Tactica
+- START (Esc, P, Enter): Reanudar partido"
 align = 1
 
 [node name="PauseResumeHint" type="Label" parent="PitchHUD/HUDControl/PausePanel/PauseBox"]
 margin_top = 227.0
 margin_right = 486.0
 margin_bottom = 241.0
-text = "Presiona START o Esc para volver a la acción"
+text = "Presiona START o Esc para volver a la accion"
 align = 1
 
 [node name="GoalNoticeLabel" type="Label" parent="PitchHUD/HUDControl"]

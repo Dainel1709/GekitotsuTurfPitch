@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=2]
+[gd_scene load_steps=5 format=2]
 
 [ext_resource path="res://scripts/SettingsMenu.gd" type="Script" id=1]
+[ext_resource path="res://scenes/fonts/MenuTheme.tres" type="Theme" id=2]
+[ext_resource path="res://scenes/fonts/MenuSubtitleFont.tres" type="DynamicFont" id=3]
 
 [sub_resource type="StyleBoxFlat" id=1]
 bg_color = Color( 0.075, 0.106, 0.149, 0.96 )
@@ -23,6 +25,7 @@ script = ExtResource( 1 )
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 0
+theme = ExtResource( 2 )
 
 [node name="DimBG" type="ColorRect" parent="ModalRoot"]
 anchor_right = 1.0
@@ -60,10 +63,11 @@ custom_constants/separation = 12
 
 [node name="TitleLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 margin_right = 400.0
-margin_bottom = 20.0
-rect_min_size = Vector2( 0, 20 )
+margin_bottom = 26.0
+rect_min_size = Vector2( 0, 26 )
 custom_colors/font_color = Color( 1, 0.88, 0.25, 1 )
-text = "CONFIGURACIÓN"
+custom_fonts/font = ExtResource( 3 )
+text = "CONFIGURACION"
 align = 1
 valign = 1
 
@@ -72,7 +76,7 @@ margin_top = 32.0
 margin_right = 400.0
 margin_bottom = 70.0
 rect_min_size = Vector2( 0, 38 )
-text = "Esquema: Clásico (FIFA)"
+text = "Esquema: Clasico (FIFA)"
 
 [node name="SchemeDescLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
 margin_top = 82.0
@@ -80,7 +84,7 @@ margin_right = 400.0
 margin_bottom = 114.0
 rect_min_size = Vector2( 0, 32 )
 custom_colors/font_color = Color( 0.75, 0.85, 0.95, 1 )
-text = "Disparo: O (Círculo) | Centro: □ (Cuadrado)"
+text = "Disparo: O (Circulo) - Centro: Cuadrado"
 align = 1
 valign = 1
 autowrap = true
@@ -94,7 +98,7 @@ margin_bottom = 142.0
 margin_right = 330.0
 margin_bottom = 16.0
 size_flags_horizontal = 3
-text = "Volumen Música"
+text = "Volumen Musica"
 
 [node name="MusicValueLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/MusicHBox"]
 margin_left = 334.0

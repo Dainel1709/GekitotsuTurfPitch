@@ -131,7 +131,7 @@ margin_bottom = -51.0
 color = Color( 0.94902, 0.85098, 0.4, 1 )
 
 [node name="ModelViewport" type="Viewport" parent="Player"]
-size = Vector2( 160, 200 )
+size = Vector2( 320, 200 )
 own_world = true
 transparent_bg = true
 render_target_v_flip = true
@@ -145,14 +145,14 @@ transform = Transform( 0.422618, 0, 0.906308, 0, 1, 0, -0.906308, 0, 0.422618, 0
 autoplay = ""
 
 [node name="Camera" type="Camera" parent="Player/ModelViewport/ModelRoot"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 2.35 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 2.05 )
 current = true
 
 [node name="DirectionalLight" type="DirectionalLight" parent="Player/ModelViewport"]
 transform = Transform( 0.906308, -0.144544, 0.397131, 0, 0.939693, 0.34202, -0.422618, -0.309976, 0.851651, 0, 0, 0 )
 
 [node name="FighterSprite3D" type="Sprite" parent="Player"]
-position = Vector2( 0, -56 )
+position = Vector2( 0, -62 )
 texture = SubResource( 4 )
 
 [node name="Rival" type="KinematicBody2D" parent="." groups=["fighters", "rival"]]
@@ -197,7 +197,7 @@ margin_bottom = -51.0
 color = Color( 1, 0.4, 0.2, 1 )
 
 [node name="ModelViewport" type="Viewport" parent="Rival"]
-size = Vector2( 160, 200 )
+size = Vector2( 320, 200 )
 own_world = true
 transparent_bg = true
 render_target_v_flip = true
@@ -211,14 +211,14 @@ transform = Transform( 0.422618, 0, -0.906308, 0, 1, 0, 0.906308, 0, 0.422618, 0
 autoplay = ""
 
 [node name="Camera" type="Camera" parent="Rival/ModelViewport/ModelRoot"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 2.35 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 2.05 )
 current = true
 
 [node name="DirectionalLight" type="DirectionalLight" parent="Rival/ModelViewport"]
 transform = Transform( 0.906308, -0.144544, 0.397131, 0, 0.939693, 0.34202, -0.422618, -0.309976, 0.851651, 0, 0, 0 )
 
 [node name="FighterSprite3D" type="Sprite" parent="Rival"]
-position = Vector2( 0, -56 )
+position = Vector2( 0, -62 )
 texture = SubResource( 5 )
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
@@ -352,7 +352,7 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 margin_top = -40.0
-text = "Flechas: Moverse | Arriba: Saltar | A/Z: Combo | X/S: Fuerte | A+X: Furia Especial | Q: Guardia | W: Esquive"
+text = "Flechas: Moverse | Arriba: Saltar | A/Z: Combo | X/S: Fuerte | C: Patada | A+X: Furia | Q: Guardia | W: Esquive"
 align = 1
 valign = 1
 

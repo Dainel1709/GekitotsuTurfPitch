@@ -85,11 +85,23 @@ const HEAVY_ATTACK_DATA = {
 	"name": "Golpe pesado",
 	"damage": 26.0,
 	"cooldown": 0.80,
-	"knockback": 400.0,
+	"knockback": 760.0,
+	"bounce_y": -290.0,
 	"advance": 15.0,
-	"hitstun": 0.40,
-	"hitstop": 0.07,
+	"hitstun": 0.56,
+	"hitstop": 0.085,
 	"range_mult": 1.20
+}
+
+const KICK_ATTACK_DATA = {
+	"name": "Patada",
+	"damage": 22.0,
+	"cooldown": 0.50,
+	"knockback": 360.0,
+	"advance": 18.0,
+	"hitstun": 0.34,
+	"hitstop": 0.06,
+	"range_mult": 1.25
 }
 
 const AIR_ATTACK_DATA = {
@@ -167,6 +179,7 @@ var has_air_attacked:     bool    = false
 
 var punch_cooldown_timer: float   = 0.0
 var heavy_cooldown_timer: float   = 0.0
+var kick_cooldown_timer:  float   = 0.0
 var dodge_timer:          float   = 0.0
 var dodge_direction:      int     = 0
 var ai_timer:             float   = 0.0
@@ -192,7 +205,8 @@ onready var body_rect   = $Visual/Body if has_node("Visual/Body") else null
 
 # ---------------------------------------------------------------------------
 # Animaciones 3D — referencia al AnimationPlayer del modelo 3D
-# Usa quieto.glb (reposo/idle), caminar.glb, caminaratras.glb y salto.glb.
+# Usa quieto.glb, caminar.glb, caminaratras.glb, salto.glb,
+# golpeabajo.glb (A/Z) y golpemedio.glb (X/S).
 # ---------------------------------------------------------------------------
 onready var _model_anim: AnimationPlayer = _find_model_anim_player()
 onready var _model_node_3d: Spatial = get_node_or_null("ModelViewport/ModelRoot/playerfutblue") as Spatial
@@ -203,17 +217,26 @@ var _ext_anim_player: AnimationPlayer = null
 # Estado de animación actual
 var _current_anim: String = ""
 var _land_anim_timer: float = 0.0
+var _attack_anim_timer: float = 0.0
+var _guard_anim_elapsed: float = 0.0
 
 # Nombres lógicos de animaciones
-const ANIM_IDLE      = "idle"
-const ANIM_WALK      = "caminar"
-const ANIM_WALK_BACK = "caminaratras"
-const ANIM_JUMP      = "salto"
+const ANIM_IDLE       = "idle"
+const ANIM_WALK       = "caminar"
+const ANIM_WALK_BACK  = "caminaratras"
+const ANIM_JUMP       = "salto"
+const ANIM_PUNCH_LOW  = "golpeabajo"
+const ANIM_PUNCH_MID  = "golpemedio"
+const ANIM_KICK       = "patada"
+const ANIM_GUARD      = "guardia"
+const ANIM_KO         = "caidaatras"
 
-# Puntos clave (en segundos) de salto.glb para sincronizar subida, pico y caída
+# Puntos clave (en segundos) de salto.glb, guardia.glb y caidaatras.glb
 const JUMP_TAKEOFF_TIME = 0.44
 const JUMP_PEAK_TIME    = 0.92
 const JUMP_LAND_TIME    = 1.44
+const GUARD_HOLD_TIME   = 0.40
+const KO_START_TIME     = 0.62
 
 # ---------------------------------------------------------------------------
 # _ready
@@ -312,10 +335,15 @@ func _setup_ext_animations() -> void:
 
 	# Mapa: nombre_lógico → ruta del GLB
 	var anim_sources = {
-		ANIM_IDLE:      "res://assets/animations/quieto.glb",
-		ANIM_WALK:      "res://assets/animations/caminar.glb",
-		ANIM_WALK_BACK: "res://assets/animations/caminaratras.glb",
-		ANIM_JUMP:      "res://assets/animations/salto.glb",
+		ANIM_IDLE:       "res://assets/animations/quieto.glb",
+		ANIM_WALK:       "res://assets/animations/caminar.glb",
+		ANIM_WALK_BACK:  "res://assets/animations/caminaratras.glb",
+		ANIM_JUMP:       "res://assets/animations/salto.glb",
+		ANIM_PUNCH_LOW:  "res://assets/animations/golpeabajo.glb",
+		ANIM_PUNCH_MID:  "res://assets/animations/golpemedio.glb",
+		ANIM_KICK:       "res://assets/animations/patada.glb",
+		ANIM_GUARD:      "res://assets/animations/guardia.glb",
+		ANIM_KO:         "res://assets/animations/caidaatras.glb",
 	}
 
 	var walk_anim_for_idle: Animation = null
@@ -380,10 +408,34 @@ func _play_anim(anim_name: String, force: bool = false, speed_scale: float = 1.0
 		if _ext_anim_player.has_animation(anim_name):
 			_ext_anim_player.play(anim_name, 0.10, speed_scale)
 
+# Reproduce una animación de golpe empezando justo al iniciar el movimiento (0.10s)
+func _play_attack_anim(anim_name: String, speed_scale: float, duration: float, start_offset: float = 0.10) -> void:
+	_attack_anim_timer = duration
+	_current_anim = anim_name
+	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(anim_name):
+		_ext_anim_player.play(anim_name, 0.05, speed_scale)
+		_ext_anim_player.seek(start_offset, true)
+
 # Actualiza la animación de movimiento/reposo/salto cada frame según el estado del fighter
 func _update_movement_anim() -> void:
 	if is_dead:
 		return
+
+	if _attack_anim_timer > 0.0:
+		return
+
+	if is_blocking and not is_jumping:
+		if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_GUARD):
+			if _current_anim != ANIM_GUARD:
+				_current_anim = ANIM_GUARD
+				_guard_anim_elapsed = 0.0
+				_ext_anim_player.play(ANIM_GUARD, 0.06, 0.0)
+			else:
+				_guard_anim_elapsed = min(GUARD_HOLD_TIME, _guard_anim_elapsed + get_physics_process_delta_time() * 1.6)
+			_ext_anim_player.seek(_guard_anim_elapsed, true)
+		return
+	else:
+		_guard_anim_elapsed = 0.0
 
 	if is_jumping:
 		if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_JUMP):
@@ -484,8 +536,15 @@ func apply_rpg_stats(p_combat: int, p_discipline: int) -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		velocity.x = 0.0
-		velocity.y = 0.0
-		velocity   = move_and_slide(velocity, Vector2.UP)
+		if global_position.y < ground_y:
+			velocity.y += gravity * delta
+		else:
+			global_position.y = ground_y
+			velocity.y = 0.0
+		velocity = move_and_slide(velocity, Vector2.UP)
+		if global_position.y > ground_y:
+			global_position.y = ground_y
+			velocity.y = 0.0
 		return
 
 	# --- Hitstop (micro-pausa de impacto): congela movimiento y temporizadores ---
@@ -502,6 +561,9 @@ func _physics_process(delta: float) -> void:
 	if heavy_cooldown_timer > 0.0:
 		heavy_cooldown_timer -= delta
 
+	if kick_cooldown_timer > 0.0:
+		kick_cooldown_timer -= delta
+
 	if combo_window_timer > 0.0:
 		combo_window_timer -= delta
 		if combo_window_timer <= 0.0:
@@ -514,9 +576,9 @@ func _physics_process(delta: float) -> void:
 			fist_visual.visible = false
 
 	# --- Gravedad / Aterrizaje ---
-	if not is_on_floor() and global_position.y < ground_y:
+	if global_position.y < ground_y:
 		velocity.y += gravity * delta
-	else:
+	elif velocity.y >= 0.0:
 		if global_position.y >= ground_y:
 			global_position.y = ground_y
 			velocity.y = 0.0
@@ -524,12 +586,19 @@ func _physics_process(delta: float) -> void:
 			is_jumping = false
 			_on_landed()
 
-	# --- Hitstun (aturdimiento por golpe) ---
+	# --- Hitstun (aturdimiento por golpe / rebote) ---
 	if hitstun_timer > 0.0:
 		hitstun_timer -= delta
-		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, 10.0 * delta)
+		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, 5.5 * delta)
 		velocity.x = knockback_velocity.x
 		velocity = move_and_slide(velocity, Vector2.UP)
+		if global_position.y > ground_y:
+			global_position.y = ground_y
+			velocity.y = 0.0
+		if global_position.x <= 36.0 and knockback_velocity.x < 0.0:
+			knockback_velocity.x = -knockback_velocity.x * 0.45
+		elif global_position.x >= 988.0 and knockback_velocity.x > 0.0:
+			knockback_velocity.x = -knockback_velocity.x * 0.45
 		global_position.x = clamp(global_position.x, 35.0, 989.0)
 		_play_anim(ANIM_IDLE)
 		return
@@ -541,7 +610,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = knockback_velocity.x
 		velocity = move_and_slide(velocity, Vector2.UP)
 		global_position.x = clamp(global_position.x, 35.0, 989.0)
-		_play_anim(ANIM_IDLE)
+		_update_movement_anim()
 		return
 
 	# --- Esquive activo (dodge) ---
@@ -559,7 +628,7 @@ func _physics_process(delta: float) -> void:
 	# --- Input o IA ---
 	if is_ai:
 		_process_ai(delta)
-	else:
+	elif is_player:
 		_process_player_input(delta)
 
 	# --- Aplicar movimiento y limitar dentro del área de la arena ---
@@ -575,6 +644,8 @@ func _physics_process(delta: float) -> void:
 
 	if _land_anim_timer > 0.0:
 		_land_anim_timer = max(0.0, _land_anim_timer - delta)
+	if _attack_anim_timer > 0.0:
+		_attack_anim_timer = max(0.0, _attack_anim_timer - delta)
 
 	# --- Actualizar animación de movimiento ---
 	_update_movement_anim()
@@ -585,7 +656,8 @@ func _physics_process(delta: float) -> void:
 #   Movimiento:   Flechas Izquierda/Derecha + cruceta/stick izquierdo
 #   Salto:        Flecha Arriba + cruceta/stick arriba (KEY_UP / psp_up / joy_y < -0.5)
 #   Golpe básico: A (Cuadrado) / Z (Cruz)
-#   Golpe fuerte: X (Círculo) / S (Triángulo)
+#   Golpe fuerte: X / S (Triángulo)
+#   Patada:       C / Círculo
 #   Guardia:      Q / L1 (psp_l / JOY_BUTTON_4)  — mantener
 #   Esquive:      W / R1 (psp_r / JOY_BUTTON_5)  — tap
 # ---------------------------------------------------------------------------
@@ -602,7 +674,17 @@ func _process_player_input(_delta: float) -> void:
 		if gs.has_method("get_button_circle"):   btn_circle = gs.get_button_circle(0)
 		if gs.has_method("get_button_triangle"): btn_tri    = gs.get_button_triangle(0)
 
-	# --- 1. MOVIMIENTO HORIZONTAL: solo flechas + cruceta/stick ---
+	# --- 1. GUARDIA / BLOQUEO: Q o L1 ---
+	is_blocking = (
+		Input.is_key_pressed(KEY_Q) or
+		Input.is_action_pressed("psp_l") or
+		Input.is_joy_button_pressed(0, JOY_BUTTON_4)
+	)
+	if is_blocking and not is_jumping:
+		velocity.x = 0.0
+		return
+
+	# --- 2. MOVIMIENTO HORIZONTAL: solo flechas + cruceta/stick ---
 	var move_x: float = 0.0
 
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_action_pressed("psp_left") or Input.is_action_pressed("ui_left"):
@@ -625,7 +707,7 @@ func _process_player_input(_delta: float) -> void:
 	if move_x != 0.0 and (opponent == null or not is_instance_valid(opponent)):
 		_set_facing(int(sign(move_x)))
 
-	# --- 2. SALTO: Flecha Arriba / psp_up / Cruceta Arriba / Stick hacia arriba ---
+	# --- 3. SALTO: Flecha Arriba / psp_up / Cruceta Arriba / Stick hacia arriba ---
 	var jump_just: bool = (
 		Input.is_key_pressed(KEY_UP) or
 		Input.is_action_just_pressed("psp_up") or
@@ -640,13 +722,6 @@ func _process_player_input(_delta: float) -> void:
 		velocity.y = jump_force
 		is_jumping = true
 		print("[%s] ¡Salta!" % fighter_name)
-
-	# --- 3. GUARDIA / BLOQUEO: Q o L1 ---
-	is_blocking = (
-		Input.is_key_pressed(KEY_Q) or
-		Input.is_action_pressed("psp_l") or
-		Input.is_joy_button_pressed(0, JOY_BUTTON_4)
-	)
 
 	# --- 4. ESQUIVE: W o R1 — tap (solo en suelo) ---
 	var dodge_just: bool = (
@@ -672,10 +747,13 @@ func _process_player_input(_delta: float) -> void:
 	var heavy_pressed: bool = (
 		Input.is_key_pressed(KEY_X) or
 		Input.is_key_pressed(KEY_S) or
-		Input.is_action_just_pressed("psp_circle") or
 		Input.is_action_just_pressed("psp_triangle") or
-		Input.is_joy_button_pressed(0, btn_circle) or
 		Input.is_joy_button_pressed(0, btn_tri)
+	)
+
+	var kick_pressed: bool = (
+		Input.is_key_pressed(KEY_C) or
+		Input.is_joy_button_pressed(0, btn_circle)
 	)
 
 	# --- 6. GOLPE ESPECIAL ("Gekitotsu Breaker"): A+X / Z+S / Cuadrado+Círculo / Cruz+Triángulo ---
@@ -695,8 +773,12 @@ func _process_player_input(_delta: float) -> void:
 		_on_basic_punch_input()
 
 	# Golpe fuerte individual
-	elif heavy_pressed and heavy_cooldown_timer <= 0.0:
+	elif heavy_pressed and heavy_cooldown_timer <= 0.0 and can_punch:
 		_on_heavy_punch_input()
+
+	# Patada (C o Círculo)
+	elif kick_pressed and kick_cooldown_timer <= 0.0 and can_punch:
+		_on_kick_input()
 
 # ---------------------------------------------------------------------------
 # Lógica de inputs de ataque
@@ -727,6 +809,13 @@ func _on_heavy_punch_input() -> void:
 	else:
 		# Fuera del paso 6: ejecuta directamente el golpe pesado individual
 		_execute_heavy_attack()
+
+func _on_kick_input() -> void:
+	if is_jumping:
+		if not has_air_attacked:
+			_execute_air_attack()
+		return
+	_execute_kick_attack()
 
 # ---------------------------------------------------------------------------
 # IA del rival
@@ -802,6 +891,12 @@ func _execute_combo_step(step_index: int) -> void:
 	emit_signal("punched")
 	_apply_micro_advance(adv)
 
+	# Golpe basico (A/Z) usa golpeabajo; remate final (paso 6) usa golpemedio
+	if step_index == 5:
+		_play_attack_anim(ANIM_PUNCH_MID, 2.4, 0.54, 0.10)
+	else:
+		_play_attack_anim(ANIM_PUNCH_LOW, 3.0, max(cd + 0.14, 0.40), 0.10)
+
 	print("[%s] Lanza combo %d: %s (%.0f dmg) | Orientacion: %d" % [fighter_name, hit_num, data["name"], dmg, facing_direction])
 
 	_resolve_opponent()
@@ -862,6 +957,7 @@ func _execute_heavy_attack() -> void:
 	var stun:   float = data["hitstun"]
 	var stop:   float = data["hitstop"]
 	var r_mult: float = data["range_mult"]
+	var bounce_y: float = float(data.get("bounce_y", 0.0))
 
 	can_punch            = false
 	punch_cooldown_timer = cd
@@ -873,6 +969,9 @@ func _execute_heavy_attack() -> void:
 	emit_signal("punched")
 	_apply_micro_advance(adv)
 	_reset_combo()
+
+	# Golpe fuerte (X/S) usa golpemedio
+	_play_attack_anim(ANIM_PUNCH_MID, 2.4, 0.55, 0.10)
 
 	print("[%s] ¡Lanza Golpe Pesado individual (%.0f dmg)!" % [fighter_name, dmg])
 
@@ -886,14 +985,61 @@ func _execute_heavy_attack() -> void:
 
 	if dist <= eff_range and (dir_to_opp == 0.0 or int(dir_to_opp) == facing_direction):
 		print("[%s] ¡Golpe Pesado conectado sobre %s!" % [fighter_name, opponent.fighter_name])
-		opponent.take_damage(dmg, kb, stun, facing_direction)
+		opponent.take_damage(dmg, kb, stun, facing_direction, bounce_y)
 		add_fury(20.0 * fury_gain_mult)
 		hitstop_timer = stop
 		if opponent and is_instance_valid(opponent):
 			opponent.hitstop_timer = stop
-		emit_signal("shake_requested", 6.5)
+		emit_signal("shake_requested", 8.0)
 	else:
 		print("[%s] ¡Golpe Pesado falló al aire!" % fighter_name)
+
+# ---------------------------------------------------------------------------
+# Patada (C o Círculo)
+# ---------------------------------------------------------------------------
+func _execute_kick_attack() -> void:
+	var data   = KICK_ATTACK_DATA
+	var dmg:    float = data["damage"] * damage_multiplier
+	var cd:     float = data["cooldown"]
+	var kb:     float = data["knockback"]
+	var adv:    float = data["advance"]
+	var stun:   float = data["hitstun"]
+	var stop:   float = data["hitstop"]
+	var r_mult: float = data["range_mult"]
+
+	can_punch            = false
+	punch_cooldown_timer = cd
+	kick_cooldown_timer  = cd
+	punch_visual_timer   = 0.18
+	if fist_visual:
+		fist_visual.visible = true
+
+	emit_signal("punched")
+	_apply_micro_advance(adv)
+	_reset_combo()
+
+	_play_attack_anim(ANIM_KICK, 2.2, 0.56, 0.14)
+
+	print("[%s] ¡Lanza Patada (%.0f dmg)!" % [fighter_name, dmg])
+
+	_resolve_opponent()
+	if opponent == null or not is_instance_valid(opponent) or opponent.is_dead:
+		return
+
+	var dist:       float = abs(opponent.global_position.x - global_position.x)
+	var dir_to_opp: float = sign(opponent.global_position.x - global_position.x)
+	var eff_range:  float = punch_range * r_mult
+
+	if dist <= eff_range and (dir_to_opp == 0.0 or int(dir_to_opp) == facing_direction):
+		print("[%s] ¡Patada conectada sobre %s!" % [fighter_name, opponent.fighter_name])
+		opponent.take_damage(dmg, kb, stun, facing_direction)
+		add_fury(16.0 * fury_gain_mult)
+		hitstop_timer = stop
+		if opponent and is_instance_valid(opponent):
+			opponent.hitstop_timer = stop
+		emit_signal("shake_requested", 5.5)
+	else:
+		print("[%s] ¡Patada falló al aire!" % fighter_name)
 
 # ---------------------------------------------------------------------------
 # Ataque aéreo diagonal hacia abajo-adelante
@@ -915,6 +1061,7 @@ func _execute_air_attack() -> void:
 		fist_visual.visible = true
 
 	emit_signal("punched")
+	_play_attack_anim(ANIM_PUNCH_MID, 3.0, 0.36, 0.15)
 
 	# Impulso diagonal hacia abajo-adelante
 	velocity.x = facing_direction * 150.0
@@ -949,6 +1096,7 @@ func _execute_special_attack() -> void:
 	emit_signal("fury_changed", fury, max_fury)
 	emit_signal("special_attack_executed")
 	emit_signal("punched")
+	_play_attack_anim(ANIM_PUNCH_MID, 2.1, 0.62, 0.10)
 
 	can_punch            = false
 	punch_cooldown_timer = 0.55
@@ -1041,7 +1189,7 @@ func _reset_combo() -> void:
 # ---------------------------------------------------------------------------
 # Recibir daño
 # ---------------------------------------------------------------------------
-func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, attacker_facing: int = 0) -> void:
+func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, attacker_facing: int = 0, bounce_y: float = 0.0) -> void:
 	if is_dead:
 		return
 
@@ -1085,6 +1233,8 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 	var eff_hitstun: float = hitstun * clamp(1.0 - float(discipline_stat) * 0.005, 0.65, 1.0)
 	hitstun_timer        = eff_hitstun
 	knockback_velocity.x = float(push_dir) * knockback
+	if bounce_y < 0.0:
+		velocity.y = min(velocity.y, bounce_y)
 
 	# Destello de impacto
 	_flash_color(Color(1.0, 1.0, 1.0, 1.0), 0.08)
@@ -1112,8 +1262,16 @@ func _flash_color(col: Color, duration: float) -> void:
 func _die() -> void:
 	if is_dead:
 		return
-	is_dead = true
+	is_dead            = true
+	is_blocking        = false
+	hitstun_timer      = 0.0
+	blockstun_timer    = 0.0
+	_attack_anim_timer = 0.0
 	_manage_crossup_collision(false)
+	_current_anim = ANIM_KO
+	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_KO):
+		_ext_anim_player.play(ANIM_KO, 0.05, 1.35)
+		_ext_anim_player.seek(KO_START_TIME, true)
 	emit_signal("defeated")
 	emit_signal("died")
 	print("[%s] ¡Ha sido noqueado / derrotado!" % fighter_name)
