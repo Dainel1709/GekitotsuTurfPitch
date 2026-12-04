@@ -1,4 +1,4 @@
-[gd_scene load_steps=48 format=2]
+[gd_scene load_steps=37 format=2]
 
 [ext_resource path="res://scripts/Player.gd" type="Script" id=1]
 [ext_resource path="res://scenes/FootballBall.tscn" type="PackedScene" id=2]
@@ -7,35 +7,34 @@
 [ext_resource path="res://scripts/FootballAI.gd" type="Script" id=5]
 [ext_resource path="res://scripts/PitchCamera.gd" type="Script" id=6]
 [ext_resource path="res://scripts/FootballPitch.gd" type="Script" id=7]
-[ext_resource path="res://assets/models/estadioproyect.glb" type="PackedScene" id=8]
 
 [sub_resource type="PlaneMesh" id=25]
-size = Vector2( 220, 260 )
+size = Vector2( 100, 120 )
 
 [sub_resource type="SpatialMaterial" id=26]
 albedo_color = Color( 0.35, 0.35, 0.33, 1 )
 roughness = 0.95
 
 [sub_resource type="PlaneMesh" id=1]
-size = Vector2( 68, 105 )
+size = Vector2( 40, 60 )
 
 [sub_resource type="SpatialMaterial" id=2]
 albedo_color = Color( 0.176471, 0.470588, 0.227451, 1 )
 roughness = 0.8
 
 [sub_resource type="BoxShape" id=3]
-extents = Vector3( 80, 0.1, 100 )
+extents = Vector3( 20, 0.1, 30 )
 
 [sub_resource type="PlaneMesh" id=5]
-size = Vector2( 68, 0.15 )
+size = Vector2( 40, 0.15 )
 
 [sub_resource type="SpatialMaterial" id=4]
-albedo_color = Color( 0.95, 0.95, 0.95, 1 )
+albedo_color = Color( 0.9, 0.9, 0.9, 0.8 )
 roughness = 0.6
 
 [sub_resource type="CylinderMesh" id=6]
-top_radius = 9.15
-bottom_radius = 9.15
+top_radius = 4.0
+bottom_radius = 4.0
 height = 0.01
 
 [sub_resource type="SpatialMaterial" id=7]
@@ -43,68 +42,37 @@ flags_transparent = true
 albedo_color = Color( 0.9, 0.9, 0.9, 0.3 )
 
 [sub_resource type="PlaneMesh" id=18]
-size = Vector2( 68, 0.15 )
-
-[sub_resource type="PlaneMesh" id=31]
-size = Vector2( 0.15, 105 )
-
-[sub_resource type="PlaneMesh" id=32]
-size = Vector2( 40.32, 0.15 )
-
-[sub_resource type="PlaneMesh" id=33]
-size = Vector2( 0.15, 16.5 )
-
-[sub_resource type="PlaneMesh" id=34]
-size = Vector2( 18.32, 0.15 )
-
-[sub_resource type="PlaneMesh" id=35]
-size = Vector2( 0.15, 5.5 )
+size = Vector2( 9.5, 0.12 )
 
 [sub_resource type="BoxShape" id=8]
-extents = Vector3( 42, 3, 0.5 )
+extents = Vector3( 20.5, 2, 0.5 )
 
 [sub_resource type="BoxShape" id=9]
-extents = Vector3( 0.5, 3, 55.5 )
+extents = Vector3( 0.5, 2, 30.5 )
 
 [sub_resource type="BoxShape" id=10]
-extents = Vector3( 3.66, 1.22, 1.1 )
+extents = Vector3( 4.5, 1.5, 1 )
 
 [sub_resource type="CylinderMesh" id=12]
 top_radius = 0.08
 bottom_radius = 0.08
-height = 2.44
 
 [sub_resource type="SpatialMaterial" id=11]
 albedo_color = Color( 0.95, 0.95, 0.95, 1 )
 roughness = 0.2
 
 [sub_resource type="CubeMesh" id=13]
-size = Vector3( 7.48, 0.16, 0.16 )
-
-[sub_resource type="CubeMesh" id=36]
-size = Vector3( 7.32, 2.44, 2.2 )
-
-[sub_resource type="SpatialMaterial" id=37]
-flags_transparent = true
-params_cull_mode = 2
-albedo_color = Color( 0.95, 0.95, 0.95, 0.22 )
-roughness = 0.8
+size = Vector3( 9.16, 0.16, 0.16 )
 
 [sub_resource type="CubeMesh" id=27]
-size = Vector3( 120, 6, 8 )
-
-[sub_resource type="CubeMesh" id=38]
-size = Vector3( 144, 6, 8 )
+size = Vector3( 100, 3.5, 1.2 )
 
 [sub_resource type="SpatialMaterial" id=28]
 albedo_color = Color( 0.55, 0.55, 0.52, 1 )
 roughness = 0.75
 
 [sub_resource type="PlaneMesh" id=29]
-size = Vector2( 92, 12 )
-
-[sub_resource type="PlaneMesh" id=39]
-size = Vector2( 129, 12 )
+size = Vector2( 100, 12 )
 
 [sub_resource type="SpatialMaterial" id=30]
 albedo_color = Color( 0.42, 0.42, 0.4, 1 )
@@ -165,10 +133,10 @@ roughness = 0.4
 script = ExtResource( 7 )
 
 [node name="OverheadCamera" type="Camera" parent="."]
-transform = Transform( 1, 0, 0, 0, 0.422618, 0.906308, 0, -0.906308, 0.422618, 0, 28, 18 )
+transform = Transform( 1, 0, 0, 0, 0.422618, 0.906308, 0, -0.906308, 0.422618, 0, 38, 18 )
 current = true
 fov = 60.5
-size = 38.0
+size = 42.0
 script = ExtResource( 6 )
 
 [node name="DirectionalLight" type="DirectionalLight" parent="."]
@@ -195,135 +163,64 @@ shape = SubResource( 3 )
 [node name="PitchLines" type="Spatial" parent="."]
 
 [node name="CenterLine" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0 )
 mesh = SubResource( 5 )
 material/0 = SubResource( 4 )
 
 [node name="CenterCircle" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, 0 )
 visible = false
 mesh = SubResource( 6 )
 material/0 = SubResource( 7 )
 
 [node name="NorthGoalLine" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -28 )
 mesh = SubResource( 18 )
 material/0 = SubResource( 4 )
 
 [node name="SouthGoalLine" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 28 )
 mesh = SubResource( 18 )
-material/0 = SubResource( 4 )
-
-[node name="WestTouchLine" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -34, 0.015, 0 )
-mesh = SubResource( 31 )
-material/0 = SubResource( 4 )
-
-[node name="EastTouchLine" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 0.015, 0 )
-mesh = SubResource( 31 )
-material/0 = SubResource( 4 )
-
-[node name="NorthPenaltyFront" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -36 )
-mesh = SubResource( 32 )
-material/0 = SubResource( 4 )
-
-[node name="NorthPenaltyWest" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -20.16, 0.015, -44.25 )
-mesh = SubResource( 33 )
-material/0 = SubResource( 4 )
-
-[node name="NorthPenaltyEast" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 20.16, 0.015, -44.25 )
-mesh = SubResource( 33 )
-material/0 = SubResource( 4 )
-
-[node name="SouthPenaltyFront" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 36 )
-mesh = SubResource( 32 )
-material/0 = SubResource( 4 )
-
-[node name="SouthPenaltyWest" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -20.16, 0.015, 44.25 )
-mesh = SubResource( 33 )
-material/0 = SubResource( 4 )
-
-[node name="SouthPenaltyEast" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 20.16, 0.015, 44.25 )
-mesh = SubResource( 33 )
-material/0 = SubResource( 4 )
-
-[node name="NorthSixYardFront" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -47 )
-mesh = SubResource( 34 )
-material/0 = SubResource( 4 )
-
-[node name="NorthSixYardWest" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -9.16, 0.015, -49.75 )
-mesh = SubResource( 35 )
-material/0 = SubResource( 4 )
-
-[node name="NorthSixYardEast" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 9.16, 0.015, -49.75 )
-mesh = SubResource( 35 )
-material/0 = SubResource( 4 )
-
-[node name="SouthSixYardFront" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 47 )
-mesh = SubResource( 34 )
-material/0 = SubResource( 4 )
-
-[node name="SouthSixYardWest" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -9.16, 0.015, 49.75 )
-mesh = SubResource( 35 )
-material/0 = SubResource( 4 )
-
-[node name="SouthSixYardEast" type="MeshInstance" parent="PitchLines"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 9.16, 0.015, 49.75 )
-mesh = SubResource( 35 )
 material/0 = SubResource( 4 )
 
 [node name="Boundaries" type="Spatial" parent="."]
 
 [node name="NorthWall" type="StaticBody" parent="Boundaries"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -55.2 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -29.25 )
 
 [node name="CollisionShape" type="CollisionShape" parent="Boundaries/NorthWall"]
 shape = SubResource( 8 )
 
 [node name="SouthWall" type="StaticBody" parent="Boundaries"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 55.2 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 29.25 )
 
 [node name="CollisionShape" type="CollisionShape" parent="Boundaries/SouthWall"]
 shape = SubResource( 8 )
 
 [node name="WestWall" type="StaticBody" parent="Boundaries"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -36, 1.5, 0 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -20.25, 1.5, 0 )
 
 [node name="CollisionShape" type="CollisionShape" parent="Boundaries/WestWall"]
 shape = SubResource( 9 )
 
 [node name="EastWall" type="StaticBody" parent="Boundaries"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 36, 1.5, 0 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 20.25, 1.5, 0 )
 
 [node name="CollisionShape" type="CollisionShape" parent="Boundaries/EastWall"]
 shape = SubResource( 9 )
 
 [node name="RivalGoalArea" type="Area" parent="."]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, -52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -28 )
 collision_layer = 0
 collision_mask = 2
 script = ExtResource( 3 )
 goal_name = "Portería Rival (Norte)"
 
 [node name="CollisionShape" type="CollisionShape" parent="RivalGoalArea"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.1 )
 shape = SubResource( 10 )
 
 [node name="PlayerGoalArea" type="Area" parent="."]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, 52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 28 )
 collision_layer = 0
 collision_mask = 2
 script = ExtResource( 3 )
@@ -331,101 +228,83 @@ is_rival_goal = false
 goal_name = "Portería Propia (Sur)"
 
 [node name="CollisionShape" type="CollisionShape" parent="PlayerGoalArea"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.1 )
 shape = SubResource( 10 )
 
 [node name="GoalsVisual" type="Spatial" parent="."]
 
 [node name="NorthPostWest" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -3.66, 1.22, -52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1, -28.2 )
 mesh = SubResource( 12 )
 material/0 = SubResource( 11 )
 
 [node name="NorthPostEast" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 3.66, 1.22, -52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, -28.2 )
 mesh = SubResource( 12 )
 material/0 = SubResource( 11 )
 
 [node name="NorthCrossbar" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.44, -52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -28.2 )
 mesh = SubResource( 13 )
 material/0 = SubResource( 11 )
 
-[node name="NorthNet" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, -53.6 )
-mesh = SubResource( 36 )
-material/0 = SubResource( 37 )
-
 [node name="SouthPostWest" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -3.66, 1.22, 52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1, 28.2 )
 mesh = SubResource( 12 )
 material/0 = SubResource( 11 )
 
 [node name="SouthPostEast" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 3.66, 1.22, 52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 28.2 )
 mesh = SubResource( 12 )
 material/0 = SubResource( 11 )
 
 [node name="SouthCrossbar" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.44, 52.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 28.2 )
 mesh = SubResource( 13 )
 material/0 = SubResource( 11 )
 
-[node name="SouthNet" type="MeshInstance" parent="GoalsVisual"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, 53.6 )
-mesh = SubResource( 36 )
-material/0 = SubResource( 37 )
-
 [node name="StadiumPerimeter" type="Spatial" parent="."]
-visible = false
 
 [node name="NorthStand" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, -68 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, -38 )
 mesh = SubResource( 27 )
 material/0 = SubResource( 28 )
 
 [node name="SouthStand" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 68 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 38 )
 mesh = SubResource( 27 )
 material/0 = SubResource( 28 )
 
 [node name="WestStand" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, -50, 3, 0 )
-mesh = SubResource( 38 )
+transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, -28, 1.75, 0 )
+mesh = SubResource( 27 )
 material/0 = SubResource( 28 )
 
 [node name="EastStand" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, 50, 3, 0 )
-mesh = SubResource( 38 )
+transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, 28, 1.75, 0 )
+mesh = SubResource( 27 )
 material/0 = SubResource( 28 )
 
 [node name="RunoffNorth" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, -58.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, -33 )
 mesh = SubResource( 29 )
 material/0 = SubResource( 30 )
 
 [node name="RunoffSouth" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, 58.5 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.01, 33 )
 mesh = SubResource( 29 )
 material/0 = SubResource( 30 )
 
 [node name="RunoffWest" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, -40, -0.01, 0 )
-mesh = SubResource( 39 )
+transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, -24, -0.01, 0 )
+mesh = SubResource( 29 )
 material/0 = SubResource( 30 )
 
 [node name="RunoffEast" type="MeshInstance" parent="StadiumPerimeter"]
-transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, 40, -0.01, 0 )
-mesh = SubResource( 39 )
+transform = Transform( 0, 0, 1, 0, 1, 0, -1, 0, 0, 24, -0.01, 0 )
+mesh = SubResource( 29 )
 material/0 = SubResource( 30 )
 
 [node name="AdBoards" type="Spatial" parent="."]
-
-[node name="StadiumModel" type="Spatial" parent="."]
-transform = Transform( 0, 0, 1.802, 0, 1.85, 0, -1.886, 0, 0, 0, 0, 0 )
-
-[node name="EstadioProyect" parent="StadiumModel" instance=ExtResource( 8 )]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -7.6415, -0.05, 1.0616 )
 
 [node name="FootballBall" parent="." instance=ExtResource( 2 )]
 

@@ -10,14 +10,14 @@ class_name MatchRules
 
 enum MatchState { LIVE, STOPPAGE, ADVANTAGE }
 
-const SIDELINE_X: float = 33.5
-const ENDLINE_Z: float = 52.6
-const GOAL_HALF_WIDTH: float = 3.66
-const PENALTY_BOX_X: float = 20.16
-const PENALTY_BOX_Z: float = 36.0
+const SIDELINE_X: float = 19.3
+const ENDLINE_Z: float = 28.1
+const GOAL_HALF_WIDTH: float = 4.6
+const PENALTY_BOX_X: float = 10.0
+const PENALTY_BOX_Z: float = 18.5
 
-const NORTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, -41.5)
-const SOUTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, 41.5)
+const NORTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, -21.5)
+const SOUTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, 21.5)
 
 var state: int = MatchState.LIVE
 var stoppage_timer: float = 0.0
