@@ -93,11 +93,9 @@ align = 1
 valign = 1
 
 [node name="SubtitleLabel" type="Label" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
-margin_left = -50.0
-margin_top = 35.0
-margin_right = 558.0
-margin_bottom = 54.0
-rect_scale = Vector2( 1.12, 1.12 )
+margin_top = 42.0
+margin_right = 608.0
+margin_bottom = 61.0
 custom_colors/font_color = Color( 0.35, 0.88, 1, 1 )
 custom_fonts/font = ExtResource( 4 )
 text = "Futbol de Cantera de Dia — Asfalto y Combate de Noche"
@@ -105,13 +103,10 @@ align = 1
 valign = 1
 
 [node name="IntroLabel" type="Label" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
-margin_left = -38.0
-margin_top = 70.0
-margin_right = 570.0
-margin_bottom = 138.0
+margin_top = 79.0
+margin_right = 608.0
+margin_bottom = 147.0
 rect_min_size = Vector2( 0, 68 )
-rect_rotation = -360.0
-rect_scale = Vector2( 1.12, 1.22 )
 custom_colors/font_color = Color( 0.88, 0.91, 0.96, 1 )
 custom_fonts/font = ExtResource( 4 )
 text = "Un balonazo fortuito en la calle te abre las puertas de una cantera juvenil por 8 jornadas decisivas. Forja tu camino en la cancha o en el callejon: cada decision y estadística equilibra tu destino hacia la gloria profesional o un despertar inesperado."
@@ -121,9 +116,9 @@ autowrap = true
 
 [node name="StartButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
 margin_left = 144.0
-margin_top = 170.0
+margin_top = 165.0
 margin_right = 464.0
-margin_bottom = 216.0
+margin_bottom = 211.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
 custom_fonts/font = ExtResource( 3 )
