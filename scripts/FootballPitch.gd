@@ -16,10 +16,22 @@ var current_rival_formation_idx: int = 0
 
 func _ready() -> void:
 	add_to_group("football_pitch")
+	_setup_stadium_model()
 	_init_shared_resources()
 	ensure_11v11_roster()
 	apply_formations()
 	ensure_referee_and_rules()
+
+func _setup_stadium_model() -> void:
+	# Ocultar geometría duplicada del GLB (césped plano Object_3 y porterías Object_21)
+	# para evitar Z-fighting y solapamiento con PitchGround y GoalsVisual.
+	var stadium = get_node_or_null("StadiumModel/EstadioProyect")
+	if not stadium:
+		return
+	for mesh_name in ["Object_3", "Object_21"]:
+		var node = stadium.find_node(mesh_name, true, false)
+		if node and node is VisualInstance:
+			node.visible = false
 
 func ensure_referee_and_rules() -> void:
 	var referees = get_tree().get_nodes_in_group("referee")
