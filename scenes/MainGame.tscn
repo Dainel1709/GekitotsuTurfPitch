@@ -151,7 +151,7 @@ alignment = 1
 
 [node name="PlayerHeaderLabel" type="Label" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow"]
 margin_top = 5.0
-margin_right = 774.0
+margin_right = 514.0
 margin_bottom = 27.0
 rect_min_size = Vector2( 0, 22 )
 size_flags_horizontal = 3
@@ -162,12 +162,27 @@ custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 4 )
 align = 1
 valign = 1
+autowrap = true
+
+[node name="ShopButton" type="Button" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow"]
+margin_left = 524.0
+margin_right = 624.0
+margin_bottom = 32.0
+rect_min_size = Vector2( 100, 32 )
+text = "Tienda"
+
+[node name="RpgButton" type="Button" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow"]
+margin_left = 634.0
+margin_right = 784.0
+margin_bottom = 32.0
+rect_min_size = Vector2( 150, 32 )
+text = "Personaje (RPG)"
 
 [node name="ConfigButton" type="Button" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow"]
-margin_left = 784.0
+margin_left = 794.0
 margin_right = 912.0
 margin_bottom = 32.0
-rect_min_size = Vector2( 128, 32 )
+rect_min_size = Vector2( 118, 32 )
 text = "Config"
 
 [node name="BadgesRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox"]
@@ -287,6 +302,7 @@ align = 1
 valign = 1
 
 [node name="LeagueLabel" type="Label" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox"]
+visible = false
 margin_top = 72.0
 margin_right = 912.0
 margin_bottom = 88.0
@@ -299,6 +315,7 @@ align = 1
 valign = 1
 
 [node name="BalanceBarRow" type="HBoxContainer" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox"]
+visible = false
 margin_top = 94.0
 margin_right = 912.0
 margin_bottom = 112.0
@@ -346,6 +363,7 @@ align = 0
 valign = 1
 
 [node name="BalanceLabel" type="Label" parent="MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox"]
+visible = false
 margin_top = 118.0
 margin_right = 912.0
 margin_bottom = 134.0

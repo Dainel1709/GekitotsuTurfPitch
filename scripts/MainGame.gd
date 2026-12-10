@@ -4,10 +4,13 @@ onready var prologue_video_player = get_node_or_null("PrologueVideoPlayer")
 onready var header_card = $MarginContainer/VBoxContainer/HeaderCard
 onready var story_card = $MarginContainer/VBoxContainer/StoryCard
 onready var player_header_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/PlayerHeaderLabel
+onready var shop_button = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/ShopButton")
+onready var rpg_button = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/RpgButton")
 onready var config_button = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/ConfigButton
 onready var stats_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/StatsLabel
 onready var league_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/LeagueLabel
 onready var balance_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BalanceLabel
+onready var balance_bar_row = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BalanceBarRow")
 onready var balance_progress_bar = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BalanceBarRow/BalanceProgressBar")
 onready var badge_matchday_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeMatchday/Label")
 onready var badge_discipline_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeDiscipline/Label")
@@ -107,6 +110,10 @@ func _ready() -> void:
 		reset_button.connect("pressed", self, "_on_reset_pressed")
 	if config_button:
 		config_button.connect("pressed", self, "_on_config_pressed")
+	if shop_button:
+		shop_button.connect("pressed", self, "_open_shop_panel")
+	if rpg_button:
+		rpg_button.connect("pressed", self, "_open_rpg_panel")
 	if prologue_video_player:
 		prologue_video_player.connect("finished", self, "_on_prologue_video_finished")
 		config_button.text = "Config"
@@ -119,9 +126,14 @@ func _ready() -> void:
 		if get_tree().root.has_meta("gtp_last_match_result"):
 			_last_match_score_text = str(get_tree().root.get_meta("gtp_last_match_result"))
 			get_tree().root.remove_meta("gtp_last_match_result")
+		if get_tree().root.has_meta("gtp_skip_league_beats"):
+			_skip_next_league_beats = bool(get_tree().root.get_meta("gtp_skip_league_beats"))
+			get_tree().root.remove_meta("gtp_skip_league_beats")
 	_setup_story_manager()
 	_setup_admin_panel()
 	_setup_title_confirm_panel()
+	_setup_shop_panel()
+	_setup_rpg_panel()
 	_connect_tekken_button_fx()
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
@@ -228,6 +240,18 @@ func _input(event) -> void:
 			_setup_focus()
 		return
 
+	if shop_panel and shop_panel.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
+			get_tree().set_input_as_handled()
+			_close_shop_panel()
+		return
+
+	if rpg_panel and rpg_panel.visible:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
+			get_tree().set_input_as_handled()
+			_close_rpg_panel()
+		return
+
 	if title_confirm_panel and title_confirm_panel.visible:
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
 			get_tree().set_input_as_handled()
@@ -274,7 +298,7 @@ func _setup_story_manager() -> void:
 
 func _sync_from_save_file() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
-	var save_data = gs.load_progress() if (gs and gs.has_method("load_progress")) else {}
+	var save_data = gs.load_progress() if (gs and gs.has_method("has_save") and gs.has_save() and gs.has_method("load_progress")) else {}
 	var cur_stats = _get_persistent_stats()
 	for k in ["discipline", "combat", "money", "reputation", "matchday", "league_wins", "league_losses"]:
 		if save_data.has(k):
@@ -285,7 +309,17 @@ func get_current_rival_name(matchday: int) -> String:
 	var idx = int(max(0, matchday - 1)) % LEAGUE_RIVALS.size()
 	return LEAGUE_RIVALS[idx]
 
+func _reset_action_buttons_state() -> void:
+	if player_name_input:
+		player_name_input.visible = false
+	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button]:
+		if b:
+			b.visible = false
+	if bottom_bar:
+		bottom_bar.visible = false
+
 func update_ui() -> void:
+	_reset_action_buttons_state()
 	var gs = get_node_or_null("/root/GameSettings")
 	var meta_stats = _get_persistent_stats()
 	var matchday = int(meta_stats.get("matchday", 1))
@@ -342,7 +376,7 @@ func update_ui() -> void:
 		player_header_label.text = _clean("Canterano: %s - Club: %s" % [pname, club_text])
 
 	if stats_label:
-		stats_label.text = _clean("Disciplina: %d - Combate: %d - Reputacion: %d - Dinero: $%d" % [d_val, c_val, r_val, m_val])
+		stats_label.visible = false
 
 	if badge_matchday_lbl:
 		badge_matchday_lbl.text = "JORNADA %d/8" % min(8, matchday)
@@ -357,21 +391,18 @@ func update_ui() -> void:
 
 	if balance_progress_bar:
 		balance_progress_bar.value = clamp(50.0 + float(delta_val) * 0.8, 5.0, 95.0)
-
+	if balance_bar_row:
+		balance_bar_row.visible = false
 	if league_label:
-		league_label.text = _clean("Jornada %d de 8 - Tabla: %d (%d pts) - Goles: %d - Asist.: %d - G+A: %d (Meta Golden Boy: > 11)" % [
-			min(8, matchday), table_pos, points, goals, assists, ga_total
-		])
-
+		league_label.visible = false
 	if balance_label:
-		balance_label.visible = true
-		balance_label.text = _clean("Tendencia del Arbol: %s (Futbol: %d vs Callejon: %d)" % [branch_name, f_score, s_score])
-		if delta_val >= 10:
-			balance_label.modulate = Color(0.25, 0.95, 0.45)
-		elif delta_val <= -10:
-			balance_label.modulate = Color(1.0, 0.4, 0.25)
-		else:
-			balance_label.modulate = Color(1.0, 0.85, 0.2)
+		balance_label.visible = false
+
+	var show_hub_tools = not (current_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY", "ENDING"])
+	if shop_button:
+		shop_button.visible = show_hub_tools
+	if rpg_button:
+		rpg_button.visible = show_hub_tools
 
 	# Limpiar iconos de cantera antes de despachar la fase actual
 	_clear_choice_button_logos()
@@ -405,10 +436,8 @@ func update_ui() -> void:
 
 	# --- MODO NORMAL: LEAGUE ---
 	var rival_name = get_current_rival_name(matchday)
-	if league_label:
-		league_label.text = _clean("Jornada %d de 8 vs %s - Tabla: %d (%d pts) - Goles: %d - Asist.: %d - G+A: %d (Meta Golden Boy: > 11)" % [
-			min(8, matchday), rival_name, table_pos, points, goals, assists, ga_total
-		])
+	if player_header_label:
+		player_header_label.text = _clean("%s (%s) - J%d vs %s" % [pname, academy, min(8, matchday), rival_name])
 
 	if player_name_input:
 		player_name_input.visible = false
@@ -461,7 +490,7 @@ func update_ui() -> void:
 				_skip_next_league_beats = false
 				_start_story_beats([
 					{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s\n\n%s" % [title, prompt]},
-					{"banner": "JORNADA %d // ENCRUCIJADA (%s)" % [min(8, matchday), branch_name], "text": "(%s) %s%s" % [dyn_title, dyn_prompt, susp_note]}
+					{"banner": "JORNADA %d // ENCRUCIJADA" % min(8, matchday), "text": "%s%s" % [dyn_prompt, susp_note]}
 				], skip_b)
 	else:
 		if _post_match_night_mode:
@@ -493,7 +522,7 @@ func update_ui() -> void:
 			var skip_b_fb = _skip_next_league_beats
 			_skip_next_league_beats = false
 			_start_story_beats([
-				{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s - %s\n\n%s" % [dyn_title, branch_name, dyn_prompt]},
+				{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s\n\n%s" % [dyn_title, dyn_prompt]},
 				{"banner": "JORNADA %d // NOCHE EN EL CALLEJON" % min(8, matchday), "text": "La Encrucijada de la Cantera: dedicas el dia a entrenar con disciplina o buscas dinero y combate en el callejon?%s" % susp_txt}
 			], skip_b_fb)
 	_setup_focus()
@@ -948,7 +977,7 @@ func _on_reset_pressed() -> void:
 
 func _setup_focus() -> void:
 	var active_buttons = []
-	for btn in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, admin_button, reset_button, config_button]:
+	for btn in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, admin_button, reset_button, shop_button, rpg_button, config_button]:
 		if btn and btn.visible:
 			active_buttons.append(btn)
 
@@ -1167,7 +1196,7 @@ func _transition_to_scene(scene_path: String) -> void:
 		get_tree().change_scene(scene_path)
 
 func _connect_tekken_button_fx() -> void:
-	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button, config_button]:
+	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button, shop_button, rpg_button, config_button]:
 		if not b:
 			continue
 		if not b.is_connected("focus_entered", self, "_on_btn_focus_entered"):
@@ -1205,3 +1234,276 @@ func _reset_btn_fx(btn) -> void:
 		return
 	var tw = get_tree().create_tween()
 	tw.tween_property(btn, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+# --- Tienda de Mejoras y Ficha de Personaje RPG ---
+
+const SHOP_ITEMS = [
+	{"name": "Guia Tactica (+10 Disciplina)", "cost": 100, "discipline": 10, "combat": 0, "reputation": 0},
+	{"name": "Saco de Boxeo (+10 Combate)", "cost": 120, "discipline": 0, "combat": 10, "reputation": 0},
+	{"name": "Botas de Elite (+10 Reputacion)", "cost": 150, "discipline": 0, "combat": 0, "reputation": 10},
+	{"name": "Plan Integral (+8 Disciplina/Combate/Rep)", "cost": 280, "discipline": 8, "combat": 8, "reputation": 8}
+]
+
+var shop_panel = null
+var shop_money_label = null
+var shop_status_label = null
+var shop_item_buttons: Array = []
+var shop_close_btn = null
+
+var rpg_panel = null
+var rpg_logo_rect = null
+var rpg_title_label = null
+var rpg_stats_label = null
+var rpg_league_label = null
+var rpg_close_btn = null
+
+func _make_modal_panel(panel_name: String, w: float, h: float) -> PanelContainer:
+	var layer = get_node_or_null("HubModalLayer")
+	if not layer:
+		layer = CanvasLayer.new()
+		layer.name = "HubModalLayer"
+		layer.layer = 28
+		add_child(layer)
+
+	var p = PanelContainer.new()
+	p.name = panel_name
+	p.theme = preload("res://scenes/fonts/MenuTheme.tres")
+	p.anchor_left = 0.5
+	p.anchor_top = 0.5
+	p.anchor_right = 0.5
+	p.anchor_bottom = 0.5
+	p.margin_left = -w * 0.5
+	p.margin_top = -h * 0.5
+	p.margin_right = w * 0.5
+	p.margin_bottom = h * 0.5
+	p.visible = false
+
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.06, 0.11, 0.96)
+	sb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
+	sb.border_width_left = 3
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.corner_radius_top_left = 12
+	sb.corner_radius_bottom_right = 12
+	sb.content_margin_left = 20.0
+	sb.content_margin_right = 20.0
+	sb.content_margin_top = 16.0
+	sb.content_margin_bottom = 16.0
+	p.add_stylebox_override("panel", sb)
+	layer.add_child(p)
+	return p
+
+func _setup_shop_panel() -> void:
+	if shop_panel:
+		return
+	shop_panel = _make_modal_panel("ShopPanel", 540.0, 380.0)
+	var vbox = VBoxContainer.new()
+	vbox.add_constant_override("separation", 10)
+	vbox.alignment = BoxContainer.ALIGN_CENTER
+	shop_panel.add_child(vbox)
+
+	var title = Label.new()
+	title.text = "TIENDA DE MEJORAS"
+	title.align = Label.ALIGN_CENTER
+	title.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	title.add_color_override("font_color", Color(1.0, 0.82, 0.4))
+	vbox.add_child(title)
+
+	shop_money_label = Label.new()
+	shop_money_label.align = Label.ALIGN_CENTER
+	shop_money_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	shop_money_label.add_color_override("font_color", Color(0.3, 0.95, 0.55))
+	vbox.add_child(shop_money_label)
+
+	shop_item_buttons.clear()
+	for i in range(SHOP_ITEMS.size()):
+		var item = SHOP_ITEMS[i]
+		var btn = Button.new()
+		btn.name = "ShopItem%d" % i
+		btn.rect_min_size = Vector2(460, 38)
+		btn.text = "%s - $%d" % [item["name"], int(item["cost"])]
+		btn.connect("pressed", self, "buy_shop_item", [i])
+		vbox.add_child(btn)
+		shop_item_buttons.append(btn)
+
+	shop_status_label = Label.new()
+	shop_status_label.align = Label.ALIGN_CENTER
+	shop_status_label.autowrap = true
+	shop_status_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	shop_status_label.add_color_override("font_color", Color(0.85, 0.92, 1.0))
+	vbox.add_child(shop_status_label)
+
+	shop_close_btn = Button.new()
+	shop_close_btn.name = "ShopCloseButton"
+	shop_close_btn.text = "Cerrar"
+	shop_close_btn.rect_min_size = Vector2(180, 36)
+	shop_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	shop_close_btn.connect("pressed", self, "_close_shop_panel")
+	vbox.add_child(shop_close_btn)
+
+	var nav = []
+	for b in shop_item_buttons:
+		nav.append(b)
+	nav.append(shop_close_btn)
+	for i in range(nav.size()):
+		nav[i].focus_neighbour_top = nav[(i - 1 + nav.size()) % nav.size()].get_path()
+		nav[i].focus_neighbour_bottom = nav[(i + 1) % nav.size()].get_path()
+
+func _open_shop_panel() -> void:
+	_close_rpg_panel()
+	_setup_shop_panel()
+	if shop_status_label:
+		shop_status_label.text = ""
+	_refresh_shop_panel()
+	if shop_panel:
+		shop_panel.visible = true
+	if shop_close_btn:
+		shop_close_btn.grab_focus()
+
+func _close_shop_panel() -> void:
+	if shop_panel:
+		shop_panel.visible = false
+	_setup_focus()
+
+func _refresh_shop_panel() -> void:
+	var s = _get_persistent_stats()
+	var money = int(s.get("money", 0))
+	if shop_money_label:
+		shop_money_label.text = _clean("Dinero disponible: $%d" % money)
+	for i in range(shop_item_buttons.size()):
+		var btn = shop_item_buttons[i]
+		var cost = int(SHOP_ITEMS[i]["cost"])
+		var affordable = money >= cost
+		btn.disabled = not affordable
+		btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if affordable else Color(0.55, 0.58, 0.65, 0.75)
+
+func buy_shop_item(idx: int) -> bool:
+	if idx < 0 or idx >= SHOP_ITEMS.size():
+		return false
+	var item = SHOP_ITEMS[idx]
+	var cost = int(item["cost"])
+	var s = _get_persistent_stats()
+	var money = int(s.get("money", 0))
+	if money < cost:
+		if shop_status_label:
+			shop_status_label.text = _clean("Fondos insuficientes para %s." % item["name"])
+		return false
+
+	s["money"] = money - cost
+	s["discipline"] = int(s.get("discipline", 0)) + int(item["discipline"])
+	s["combat"] = int(s.get("combat", 0)) + int(item["combat"])
+	s["reputation"] = int(s.get("reputation", 0)) + int(item["reputation"])
+	get_tree().root.set_meta("gtp_stats", s)
+
+	if story_manager:
+		if int(item["discipline"]) > 0 and story_manager.has_method("add_sports_discipline"):
+			story_manager.add_sports_discipline(int(item["discipline"]))
+		if int(item["combat"]) > 0 and story_manager.has_method("add_combat_technique"):
+			story_manager.add_combat_technique(int(item["combat"]))
+		if int(item["reputation"]) > 0 and story_manager.has_method("add_street_reputation"):
+			story_manager.add_street_reputation(int(item["reputation"]))
+
+	_save_current_state()
+	if shop_status_label:
+		shop_status_label.text = _clean("Comprado: %s (-$%d)" % [item["name"], cost])
+	_refresh_shop_panel()
+	update_ui()
+	return true
+
+func _setup_rpg_panel() -> void:
+	if rpg_panel:
+		return
+	rpg_panel = _make_modal_panel("RpgSheetPanel", 540.0, 390.0)
+	var vbox = VBoxContainer.new()
+	vbox.add_constant_override("separation", 10)
+	vbox.alignment = BoxContainer.ALIGN_CENTER
+	rpg_panel.add_child(vbox)
+
+	var title = Label.new()
+	title.text = "FICHA DE PERSONAJE (RPG)"
+	title.align = Label.ALIGN_CENTER
+	title.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	title.add_color_override("font_color", Color(0.0, 0.831373, 1.0))
+	vbox.add_child(title)
+
+	var top_hbox = HBoxContainer.new()
+	top_hbox.alignment = BoxContainer.ALIGN_CENTER
+	top_hbox.add_constant_override("separation", 14)
+	vbox.add_child(top_hbox)
+
+	rpg_logo_rect = TextureRect.new()
+	rpg_logo_rect.rect_min_size = Vector2(64, 64)
+	rpg_logo_rect.expand = true
+	rpg_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_hbox.add_child(rpg_logo_rect)
+
+	rpg_title_label = Label.new()
+	rpg_title_label.autowrap = true
+	rpg_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rpg_title_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	rpg_title_label.add_color_override("font_color", Color(1.0, 0.82, 0.4))
+	top_hbox.add_child(rpg_title_label)
+
+	rpg_stats_label = Label.new()
+	rpg_stats_label.align = Label.ALIGN_CENTER
+	rpg_stats_label.autowrap = true
+	rpg_stats_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	rpg_stats_label.add_color_override("font_color", Color(0.94, 0.96, 1.0))
+	vbox.add_child(rpg_stats_label)
+
+	rpg_league_label = Label.new()
+	rpg_league_label.align = Label.ALIGN_CENTER
+	rpg_league_label.autowrap = true
+	rpg_league_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	rpg_league_label.add_color_override("font_color", Color(0.45, 0.92, 0.72))
+	vbox.add_child(rpg_league_label)
+
+	rpg_close_btn = Button.new()
+	rpg_close_btn.name = "RpgCloseButton"
+	rpg_close_btn.text = "Cerrar"
+	rpg_close_btn.rect_min_size = Vector2(180, 36)
+	rpg_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rpg_close_btn.connect("pressed", self, "_close_rpg_panel")
+	vbox.add_child(rpg_close_btn)
+
+func _open_rpg_panel() -> void:
+	_close_shop_panel()
+	_setup_rpg_panel()
+	_refresh_rpg_panel()
+	if rpg_panel:
+		rpg_panel.visible = true
+	if rpg_close_btn:
+		rpg_close_btn.grab_focus()
+
+func _close_rpg_panel() -> void:
+	if rpg_panel:
+		rpg_panel.visible = false
+	_setup_focus()
+
+func _refresh_rpg_panel() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	var s = _get_persistent_stats()
+	var pname = gs.player_name if gs else "Ryu"
+	var academy = gs.academy_name if gs else "Estudiantes de Merida"
+	var matchday = int(s.get("matchday", 1))
+	var d_val = int(s.get("discipline", 0))
+	var c_val = int(s.get("combat", 0))
+	var r_val = int(s.get("reputation", 0))
+	var m_val = int(s.get("money", 0))
+	var wins = int(s.get("league_wins", 0))
+	var losses = int(s.get("league_losses", 0))
+	var goals = gs.goals_scored if gs else 0
+	var assists = gs.assists if gs else 0
+	var level = 1 + int(max(0, d_val + c_val + r_val) / 30)
+
+	if rpg_logo_rect:
+		rpg_logo_rect.texture = _load_academy_logo(academy)
+		rpg_logo_rect.visible = rpg_logo_rect.texture != null
+	if rpg_title_label:
+		rpg_title_label.text = _clean("%s | Nivel %d\nClub: %s | Jornada %d/8" % [pname, level, academy, min(8, matchday)])
+	if rpg_stats_label:
+		rpg_stats_label.text = _clean("Disciplina: %d  |  Combate: %d\nReputacion: %d  |  Dinero: $%d" % [d_val, c_val, r_val, m_val])
+	if rpg_league_label:
+		rpg_league_label.text = _clean("Liga: %d V - %d D | Goles: %d | Asist.: %d | G+A: %d" % [wins, losses, goals, assists, goals + assists])

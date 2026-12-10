@@ -540,6 +540,13 @@ func _finish_fight(player_won: bool) -> void:
 	# --- Evaluar consecuencias narrativas y guardar progreso ---
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
+		if gs.story_phase == "LEAGUE":
+			cur_stats["matchday"] = int(cur_stats.get("matchday", 1)) + 1
+			if int(cur_stats["matchday"]) >= 9:
+				gs.story_phase = "POST_J8_CHOICE"
+			if get_tree() and get_tree().root:
+				get_tree().root.set_meta("gtp_stats", cur_stats)
+				get_tree().root.set_meta("gtp_skip_league_beats", true)
 		if gs.has_method("save_progress"):
 			gs.save_progress(cur_stats)
 		# Emboscada J6: si pierde y es fase AMBUSH_J6_BRAWL -> HOSPITAL_DREAM_BAD

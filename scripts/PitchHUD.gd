@@ -451,14 +451,24 @@ func hide_referee_card() -> void:
 	if goal_notice_label:
 		goal_notice_label.visible = false
 
+var _notice_gen: int = 0
+
+func _show_compact_notice(msg: String, col: Color, duration: float = 1.2) -> void:
+	if not goal_notice_label:
+		return
+	_notice_gen += 1
+	var my_gen = _notice_gen
+	goal_notice_label.text = msg
+	goal_notice_label.modulate = col
+	goal_notice_label.visible = true
+	if is_inside_tree() and get_tree():
+		yield(get_tree().create_timer(duration, true), "timeout")
+		if is_instance_valid(goal_notice_label) and _notice_gen == my_gen and not match_finished:
+			goal_notice_label.visible = false
+
 func show_duel_result(msg: String, is_player_win: bool = true) -> void:
-	if goal_notice_label:
-		goal_notice_label.text = msg
-		if is_player_win:
-			goal_notice_label.modulate = Color(0.2, 1.0, 0.3)
-		else:
-			goal_notice_label.modulate = Color(1.0, 0.3, 0.2)
-		goal_notice_label.visible = true
+	var col = Color(0.2, 1.0, 0.3) if is_player_win else Color(1.0, 0.3, 0.2)
+	_show_compact_notice(msg, col, 1.6)
 
 func _on_player_fury_changed(fury_val: float, max_val: float) -> void:
 	if fury_bar:
@@ -474,24 +484,11 @@ func _on_player_fury_changed(fury_val: float, max_val: float) -> void:
 	if fury_notice_label:
 		fury_notice_label.visible = (fury_val >= 100.0 and not match_finished)
 		if fury_val >= 100.0:
-			fury_notice_label.text = "¡FURIA 100%! Q+W (L1+R1): Duelo | Q+Tiro: Especial"
+			fury_notice_label.text = "FURIA 100%: Q+W (L1+R1) Duelo"
 			fury_notice_label.modulate = Color(1.0, 0.85, 0.1)
 
-func show_brawl_warning(msg: String = "¡ACÉRCATE A UN RIVAL PARA INICIAR DUELO!") -> void:
-	if goal_notice_label:
-		goal_notice_label.text = msg
-		goal_notice_label.modulate = Color(1.0, 0.35, 0.15)
-		goal_notice_label.visible = true
-		yield(get_tree().create_timer(1.8, true), "timeout")
-		if not match_finished and goal_notice_label.text == msg:
-			goal_notice_label.visible = false
-	elif fury_notice_label:
-		var orig = fury_notice_label.text
-		fury_notice_label.text = msg
-		fury_notice_label.visible = true
-		yield(get_tree().create_timer(1.8, true), "timeout")
-		if fury_notice_label.text == msg:
-			fury_notice_label.text = orig
+func show_brawl_warning(msg: String = "ACERCA UN RIVAL PARA DUELO") -> void:
+	_show_compact_notice(msg, Color(1.0, 0.4, 0.2), 1.3)
 
 func _update_controls_hint() -> void:
 	if controls_hint:
@@ -581,13 +578,7 @@ func _check_tactical_rotation() -> void:
 func show_tactical_notice(msg: String) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	var clean_msg: String = gs.sanitize_font_text(msg) if (gs and gs.has_method("sanitize_font_text")) else msg
-	if goal_notice_label:
-		goal_notice_label.text = clean_msg
-		goal_notice_label.modulate = Color(1.0, 0.85, 0.25)
-		goal_notice_label.visible = true
-		yield(get_tree().create_timer(2.2, true), "timeout")
-		if goal_notice_label and goal_notice_label.text == clean_msg and not match_finished:
-			goal_notice_label.visible = false
+	_show_compact_notice(clean_msg, Color(1.0, 0.85, 0.25), 1.4)
 
 var pause_resume_btn = null
 var pause_controls_btn = null
@@ -784,14 +775,8 @@ func get_match_minute() -> int:
 	var clamped_real = min(MATCH_DURATION_REAL, real_elapsed_time)
 	return int((clamped_real * 30.0) / 60.0)
 
-func show_foul_notice(msg: String = "¡FALTA RECIBIDA! +30 FURIA") -> void:
-	if goal_notice_label:
-		goal_notice_label.text = msg
-		goal_notice_label.modulate = Color(1.0, 0.8, 0.1)
-		goal_notice_label.visible = true
-		yield(get_tree().create_timer(1.2, true), "timeout")
-		if not match_finished and goal_notice_label.text == msg:
-			goal_notice_label.visible = false
+func show_foul_notice(msg: String = "FALTA (+30 FURIA)") -> void:
+	_show_compact_notice(msg, Color(1.0, 0.85, 0.2), 1.1)
 
 func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: int) -> void:
 	if match_finished:
@@ -801,14 +786,6 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 			advance_training_progress("goal", 1)
 		return
 
-	if is_rival_goal:
-		goal_notice_label.text = "¡¡¡GOOOOLAZO DEL JUGADOR!!!"
-		goal_notice_label.modulate = Color(0.2, 1.0, 0.3)
-	else:
-		goal_notice_label.text = "¡¡¡GOL DEL RIVAL EN CONTRA!!!"
-		goal_notice_label.modulate = Color(1.0, 0.3, 0.2)
-
-	goal_notice_label.visible = true
 	_update_clock_and_hud()
 
 	if goal_slide_panel and goal_slide_label and is_inside_tree():
@@ -833,9 +810,6 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 		_goal_tween.tween_callback(goal_slide_panel, "hide")
 
 	# El partido cronometrado continúa hasta los 90 minutos reglamentarios
-	yield(get_tree().create_timer(1.6), "timeout")
-	if not match_finished:
-		goal_notice_label.visible = false
 
 func _finish_match_90_minutes() -> void:
 	match_finished = true

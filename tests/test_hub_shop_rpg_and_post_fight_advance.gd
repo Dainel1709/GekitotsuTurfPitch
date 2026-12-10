@@ -1,0 +1,103 @@
+extends SceneTree
+
+# Test headless para validar:
+# 1. Limpieza de textos invasivos y botones por fase en MainGame.
+# 2. Avance directo a la siguiente jornada tras decidir pelear post-partido (y tras pelea callejera).
+# 3. Compra en Tienda descontando dinero y actualizando estadisticas.
+# 4. Apertura y actualizacion de la Ficha de Personaje (RPG).
+
+func _init() -> void:
+	print("==================================================")
+	print("[TEST] Hub Limpio, Tienda, Ficha RPG y Avance Post-Pelea")
+	print("==================================================")
+
+	var gs = root.get_node_or_null("GameSettings")
+	assert(gs != null, "GameSettings debe existir")
+	gs.reset_save()
+
+	# 1. Fase PROLOGUE_HIT: botones de tienda/RPG ocultos y textos invasivos ocultos
+	gs.story_phase = "PROLOGUE_HIT"
+	var main_scene = load("res://scenes/MainGame.tscn")
+	assert(main_scene != null, "MainGame.tscn debe cargar")
+	var main = main_scene.instance()
+	root.add_child(main)
+
+	assert(main.balance_label.visible == false, "BalanceLabel (Tendencia del Arbol) debe estar oculto")
+	assert(main.balance_bar_row.visible == false, "BalanceBarRow (FUTBOL/CALLEJON) debe estar oculto")
+	assert(main.league_label.visible == false, "LeagueLabel largo debe estar oculto")
+	assert(main.shop_button.visible == false, "ShopButton debe ocultarse en prologo")
+	assert(main.rpg_button.visible == false, "RpgButton debe ocultarse en prologo")
+	print("  -> Limpieza de textos y botones en prologo: OK")
+
+	# 2. Fase LEAGUE: Tienda y Ficha RPG visibles; retorno post-partido -> decision nocturna -> siguiente jornada
+	gs.story_phase = "LEAGUE"
+	gs.player_name = "RyuTest"
+	gs.academy_name = "Estudiantes de Merida"
+	root.set_meta("gtp_stats", {
+		"discipline": 15, "combat": 10, "money": 200, "reputation": 10,
+		"matchday": 2, "league_wins": 1, "league_losses": 0, "day": 2
+	})
+	main._post_match_night_mode = true
+	main.update_ui()
+
+	assert(main.shop_button.visible == true, "ShopButton debe ser visible en LEAGUE")
+	assert(main.rpg_button.visible == true, "RpgButton debe ser visible en LEAGUE")
+	assert(main.left_button.visible == true and "[CANTERA]" in main.left_button.text, "Debe mostrarse opcion [CANTERA] nocturna")
+	assert(main.right_button.visible == true and "[CALLEJON]" in main.right_button.text, "Debe mostrarse opcion [CALLEJON] nocturna")
+	assert(main.match_button.visible == false, "MatchButton no debe mostrarse durante decision nocturna post-partido")
+
+	# Elegir pelear en el callejon post-partido -> avanza directo a Jornada 2 lista para jugar
+	main._on_right_choice_pressed()
+	assert(main._post_match_night_mode == false, "Modo nocturno debe cerrarse tras elegir")
+	assert(main._skip_next_league_beats == true or main.match_button.visible == true, "Debe preparar el avance directo a la siguiente jornada")
+	main.update_ui()
+	assert(main.match_button.visible == true and "Jornada 2" in main.match_button.text, "Debe quedar listo para jugar la Jornada 2")
+	print("  -> Flujo nocturno post-partido y avance directo a siguiente jornada: OK")
+
+	# 3. Tienda: verificar botones affordable/disabled, comprar item 0 (-$100, +10 Disciplina)
+	main._open_shop_panel()
+	assert(main.shop_panel != null and main.shop_panel.visible == true, "ShopPanel debe abrirse")
+	assert(main.shop_item_buttons[0].disabled == false, "Item de $100 debe estar habilitado con $200+")
+	assert(main.shop_item_buttons[3].disabled == false or int(root.get_meta("gtp_stats")["money"]) < 280, "Estado disabled coherente con el dinero")
+	var money_before: int = int(root.get_meta("gtp_stats")["money"])
+	var disc_before: int = int(root.get_meta("gtp_stats")["discipline"])
+	var bought: bool = main.buy_shop_item(0)
+	assert(bought == true, "Compra del item 0 debe ser exitosa")
+	var stats_after = root.get_meta("gtp_stats")
+	assert(int(stats_after["money"]) == money_before - 100, "Dinero debe descontar $100")
+	assert(int(stats_after["discipline"]) == disc_before + 10, "Disciplina debe subir +10")
+	main._close_shop_panel()
+	assert(main.shop_panel.visible == false, "ShopPanel debe cerrarse")
+	print("  -> Tienda (compra, descuento de dinero y stats): OK")
+
+	# 4. Ficha RPG: abrir, validar contenido y cerrar
+	main._open_rpg_panel()
+	assert(main.rpg_panel != null and main.rpg_panel.visible == true, "RpgSheetPanel debe abrirse")
+	assert("RyuTest" in main.rpg_title_label.text and "Nivel" in main.rpg_title_label.text, "Ficha RPG debe mostrar nombre y nivel")
+	assert("Disciplina:" in main.rpg_stats_label.text and ("$%d" % int(stats_after["money"])) in main.rpg_stats_label.text, "Ficha RPG debe mostrar stats y dinero actualizados")
+	main._close_rpg_panel()
+	assert(main.rpg_panel.visible == false, "RpgSheetPanel debe cerrarse")
+	print("  -> Ficha de personaje RPG: OK")
+
+	# 5. FightArena: verificar que pelea callejera en J8 pasa a POST_J8_CHOICE
+	var arena_scene = load("res://scenes/FightArena.tscn")
+	assert(arena_scene != null, "FightArena.tscn debe cargar")
+	var arena = arena_scene.instance()
+	arena.is_pitch_brawl = false
+	gs.story_phase = "LEAGUE"
+	var j8_stats = root.get_meta("gtp_stats")
+	j8_stats["matchday"] = 8
+	root.set_meta("gtp_stats", j8_stats)
+	root.add_child(arena)
+	arena._finish_fight(true)
+	assert(int(root.get_meta("gtp_stats")["matchday"]) == 9, "Pelea callejera en J8 debe avanzar matchday a 9")
+	assert(gs.story_phase == "POST_J8_CHOICE", "Al superar J8 tras pelear debe pasar a POST_J8_CHOICE")
+	arena.queue_free()
+	print("  -> Avance de jornada tras FightArena y cierre J8: OK")
+
+	main.queue_free()
+	gs.reset_save()
+	print("==================================================")
+	print("TEST HUB, TIENDA, RPG Y AVANCE POST-PELEA: OK")
+	print("==================================================")
+	quit(0)
