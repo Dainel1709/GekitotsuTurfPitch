@@ -5,7 +5,7 @@ class_name FootballBall
 # Física 3D completa (X, Y, Z) para Godot 3.6 (GLES2) con anti-levitación y recuperación automática
 const MAX_BALL_HEIGHT: float = 11.5
 const BALL_RADIUS: float = 0.25
-const BOUNCINESS: float = 0.58
+const BOUNCINESS: float = 0.48
 
 export var max_vertical_velocity: float = 14.5
 export var min_vertical_velocity: float = -24.0

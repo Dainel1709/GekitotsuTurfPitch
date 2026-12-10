@@ -450,29 +450,31 @@ func _update_ball_dribble(delta: float, is_moving: bool, is_sprinting: bool) -> 
 		dot = facing_direction.dot(to_ball / dist_to_ball)
 
 	# 1. Bandera booleana is_dribbling y recepción asistida:
-	var ball_heading_towards_ryu: bool = (ball_speed > 1.0 and dist_to_ball > 0.01 and ball_ref.linear_velocity.dot(-to_ball.normalized()) > 1.2)
+	var ball_heading_towards_ryu: bool = (ball_speed > 1.0 and dist_to_ball > 0.01 and ball_ref.linear_velocity.dot(-to_ball.normalized()) > 1.0)
 	var is_receiving_pass: bool = (expecting_pass or pass_receive_timer > 0.0 or ball_heading_towards_ryu)
 	var max_allowed_speed: float = 26.0 if is_receiving_pass else 15.0
-	var effective_radius: float = 1.85 if is_receiving_pass else dribble_control_radius
+	var effective_radius: float = 1.90 if is_receiving_pass else dribble_control_radius
+	var max_ctrl_height: float = 1.45 if is_receiving_pass else 1.25
 
 	var just_started_dribble: bool = false
-	if ball_pos.y > 1.25:
+	if ball_pos.y > max_ctrl_height:
 		is_dribbling = false
 		is_ball_controlled = false
 		return
 
 	if not is_dribbling:
-		if dist_to_ball <= effective_radius and ball_speed <= max_allowed_speed and kick_cooldown <= 0.0 and not _is_rival_near_ball(ball_pos, 0.8):
+		if (dist_to_ball <= effective_radius or is_colliding_with_ball) and ball_speed <= max_allowed_speed and kick_cooldown <= 0.0 and not _is_rival_near_ball(ball_pos, 0.8):
 			if dot >= -0.25 or dist_to_ball <= 0.45 or is_receiving_pass or (is_moving and dot < 0.0):
 				is_dribbling = true
 				just_started_dribble = true
 				if is_receiving_pass:
-					# Amortiguar inmediatamente su velocidad horizontal
-					ball_ref.linear_velocity.x *= 0.25
-					ball_ref.linear_velocity.z *= 0.25
+					# Amortiguar inmediatamente su velocidad horizontal y vertical para evitar rebotes
+					ball_ref.linear_velocity.x *= 0.22
+					ball_ref.linear_velocity.z *= 0.22
+					ball_ref.linear_velocity.y = min(ball_ref.linear_velocity.y, 0.0)
 					# Colocarlo suavemente delante de los pies de Ryu sin que rebote contra su colisión física
 					var front_pos: Vector3 = player_pos + facing_direction * 0.75
-					front_pos.y = ball_ref.global_transform.origin.y
+					front_pos.y = clamp(ball_ref.global_transform.origin.y, 0.25, 0.45)
 					ball_ref.global_transform.origin = front_pos
 					ball_pos = front_pos
 					if expecting_pass or pass_receive_timer > 0.0:
@@ -852,18 +854,21 @@ func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
 	for t in teammates:
 		if t == self or not (t is Spatial) or not is_instance_valid(t):
 			continue
+		if "is_sent_off" in t and t.is_sent_off:
+			continue
 		var t_pos: Vector3 = t.global_transform.origin
 		var to_t: Vector3 = t_pos - my_pos
 		to_t.y = 0.0
 		var dist: float = to_t.length()
-		if dist < 0.5 or dist > 28.0:
+		if dist < 0.5 or dist > 38.0:
 			continue
 		var dir_to_t: Vector3 = to_t.normalized()
 		var dot: float = base_dir.dot(dir_to_t)
 		if dot < 0.35:
 			continue
 
-		var score: float = dot * 2.0 - (dist / 28.0) * 0.4
+		var role_penalty: float = 0.6 if ("role" in t and t.role == "goalkeeper") else 0.0
+		var score: float = dot * 2.2 - (dist / 38.0) * 0.35 - role_penalty
 		if score > best_score:
 			best_score = score
 			best_teammate = t
@@ -883,31 +888,55 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 	var final_dir: Vector3 = base_dir
 	var dist: float = 0.0
 	var has_assist: bool = false
+	var target_node = null
 
 	if not assist_info.empty():
 		has_assist = true
 		dist = assist_info["dist"]
-		var t_node = assist_info["node"]
+		target_node = assist_info["node"]
+		var target_pos: Vector3 = target_node.global_transform.origin
 		var target_dir: Vector3 = assist_info["dir"]
 
 		if pass_type == "through":
-			var lead_offset: Vector3 = Vector3(0, 0, -2.4)
-			if "facing_direction" in t_node and t_node.facing_direction.length_squared() > 0.01:
-				lead_offset = t_node.facing_direction.normalized() * 2.4
-			var lead_pos: Vector3 = t_node.global_transform.origin + lead_offset
+			var lead_offset: Vector3 = Vector3(0, 0, -3.5)
+			if "velocity" in target_node and target_node.velocity.length_squared() > 1.0:
+				lead_offset = target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.55, 2.8, 5.2)
+			elif "facing_direction" in target_node and target_node.facing_direction.length_squared() > 0.01:
+				lead_offset = target_node.facing_direction.normalized() * 3.6
+			var lead_pos: Vector3 = target_pos + lead_offset
+			lead_pos.x = clamp(lead_pos.x, -field_half_x + 1.5, field_half_x - 1.5)
+			lead_pos.z = clamp(lead_pos.z, -field_half_z + 1.5, field_half_z - 1.5)
 			var to_lead: Vector3 = lead_pos - global_transform.origin
 			to_lead.y = 0.0
 			if to_lead.length() > 0.5:
 				target_dir = to_lead.normalized()
 				dist = to_lead.length()
+		elif pass_type == "short" and "velocity" in target_node and target_node.velocity.length_squared() > 0.5:
+			var s_lead: Vector3 = target_pos + target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.22, 0.4, 1.6)
+			var to_s: Vector3 = s_lead - global_transform.origin
+			to_s.y = 0.0
+			if to_s.length() > 0.5:
+				target_dir = to_s.normalized()
+				dist = to_s.length()
+		elif pass_type == "lob":
+			var lob_lead: Vector3 = target_pos
+			if "velocity" in target_node and target_node.velocity.length_squared() > 0.5:
+				lob_lead += target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.35, 1.0, 2.8)
+			var to_l: Vector3 = lob_lead - global_transform.origin
+			to_l.y = 0.0
+			if to_l.length() > 0.5:
+				target_dir = to_l.normalized()
+				dist = to_l.length()
 
-		# Mezcla moderada: ~60% hacia compañero / ~40% dirección apuntada (asistencia 55%-65%)
-		final_dir = (base_dir * 0.40 + target_dir * 0.60).normalized()
+		# Alta precisión hacia el compañero/espacio respetando la orientación elegida
+		var assist_weight: float = 0.82 if pass_type == "short" else 0.78
+		final_dir = (base_dir * (1.0 - assist_weight) + target_dir * assist_weight).normalized()
 
 	return {
 		"dir": final_dir,
 		"dist": dist,
-		"assisted": has_assist
+		"assisted": has_assist,
+		"node": target_node
 	}
 
 # --- Botón X: Pase Corto Raso ---
@@ -920,25 +949,22 @@ func _execute_short_pass() -> void:
 	var pass_dir: Vector3 = assist_data["dir"]
 	var pass_impulse: Vector3 = Vector3.ZERO
 
-	var pass_speed: float = fallback_pass_force
+	var pass_speed: float = clamp(fallback_pass_force, 8.5, 12.5)
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.95 + 4.5, fallback_pass_force, 24.0)
+		pass_speed = clamp(assist_data["dist"] * 0.72 + 5.2, 8.5, 16.5)
 
-	if mechanics and mechanics.has_method("calculate_pass_force"):
-		var res = mechanics.calculate_pass_force(pass_dir.x, pass_dir.z)
-		if typeof(res) == TYPE_VECTOR3:
-			if assist_data["assisted"]:
-				var h_speed: float = max(1.0, Vector2(res.x, res.z).length())
-				var mult: float = pass_speed / h_speed
-				pass_impulse = Vector3(res.x * mult, 0.15, res.z * mult)
-			else:
-				pass_impulse = res
-		else:
-			pass_impulse = Vector3(pass_dir.x * pass_speed, 0.15, pass_dir.z * pass_speed)
-	else:
-		pass_impulse = Vector3(pass_dir.x * pass_speed, 0.15, pass_dir.z * pass_speed)
+	pass_impulse = Vector3(pass_dir.x * pass_speed, 0.12, pass_dir.z * pass_speed)
 
-	ball_ref.apply_central_impulse(pass_impulse)
+	var target_node = assist_data.get("node", null)
+	if target_node and is_instance_valid(target_node):
+		var rules = _find_match_rules()
+		if rules and rules.has_method("check_offside"):
+			rules.check_offside(self, target_node, ball_ref.global_transform.origin)
+		if target_node.has_method("on_incoming_pass"):
+			target_node.on_incoming_pass()
+
+	ball_ref.linear_velocity = pass_impulse
+	ball_ref.angular_velocity = Vector3.ZERO
 	_record_player_touch()
 	drain_stamina(4.0)
 	add_fury(8.0 * fury_gain_mult)
@@ -958,27 +984,24 @@ func _execute_lob_pass() -> void:
 	var pass_dir: Vector3 = assist_data["dir"]
 	var lob_impulse: Vector3 = Vector3.ZERO
 
-	var pass_speed: float = fallback_lob_force
-	var lob_vy: float = 7.2
+	var pass_speed: float = clamp(fallback_lob_force, 11.0, 15.5)
+	var lob_vy: float = 6.2
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.85 + 6.0, fallback_lob_force, 24.0)
-		lob_vy = clamp(6.8 + assist_data["dist"] * 0.08, 6.8, 8.2)
+		pass_speed = clamp(assist_data["dist"] * 0.65 + 5.5, 10.0, 17.5)
+		lob_vy = clamp(5.8 + assist_data["dist"] * 0.08, 5.8, 7.6)
 
-	if mechanics and mechanics.has_method("calculate_lob_pass"):
-		var res = mechanics.calculate_lob_pass(pass_dir.x, pass_dir.z)
-		if typeof(res) == TYPE_VECTOR3:
-			if assist_data["assisted"]:
-				var h_speed: float = max(1.0, Vector2(res.x, res.z).length())
-				var mult: float = pass_speed / h_speed
-				lob_impulse = Vector3(res.x * mult, lob_vy, res.z * mult)
-			else:
-				lob_impulse = res
-		else:
-			lob_impulse = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
-	else:
-		lob_impulse = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
+	lob_impulse = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
 
-	ball_ref.apply_central_impulse(lob_impulse)
+	var target_node = assist_data.get("node", null)
+	if target_node and is_instance_valid(target_node):
+		var rules = _find_match_rules()
+		if rules and rules.has_method("check_offside"):
+			rules.check_offside(self, target_node, ball_ref.global_transform.origin)
+		if target_node.has_method("on_incoming_pass"):
+			target_node.on_incoming_pass()
+
+	ball_ref.linear_velocity = lob_impulse
+	ball_ref.angular_velocity = Vector3.ZERO
 	_record_player_touch()
 	drain_stamina(6.0)
 	add_fury(10.0 * fury_gain_mult)
@@ -998,25 +1021,23 @@ func _execute_through_pass() -> void:
 	var pass_dir: Vector3 = assist_data["dir"]
 	var through_impulse: Vector3 = Vector3.ZERO
 
-	var pass_speed: float = fallback_through_force
+	var pass_speed: float = clamp(fallback_through_force, 12.0, 16.0)
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 1.05 + 5.5, fallback_through_force, 28.0)
+		pass_speed = clamp(assist_data["dist"] * 0.78 + 6.0, 11.0, 19.5)
 
-	if mechanics and mechanics.has_method("calculate_through_pass"):
-		var res = mechanics.calculate_through_pass(pass_dir.x, pass_dir.z)
-		if typeof(res) == TYPE_VECTOR3:
-			if assist_data["assisted"]:
-				var h_speed: float = max(1.0, Vector2(res.x, res.z).length())
-				var mult: float = pass_speed / h_speed
-				through_impulse = Vector3(res.x * mult, 0.45, res.z * mult)
-			else:
-				through_impulse = res
-		else:
-			through_impulse = Vector3(pass_dir.x * pass_speed, 0.45, pass_dir.z * pass_speed)
-	else:
-		through_impulse = Vector3(pass_dir.x * pass_speed, 0.45, pass_dir.z * pass_speed)
+	through_impulse = Vector3(pass_dir.x * pass_speed, 0.25, pass_dir.z * pass_speed)
 
-	ball_ref.apply_central_impulse(through_impulse)
+	var target_node = assist_data.get("node", null)
+	if target_node and is_instance_valid(target_node):
+		var rules = _find_match_rules()
+		if rules and rules.has_method("check_offside"):
+			rules.check_offside(self, target_node, ball_ref.global_transform.origin)
+		if target_node.has_method("on_incoming_pass"):
+			target_node.on_incoming_pass()
+
+	ball_ref.linear_velocity = through_impulse
+	ball_ref.angular_velocity = Vector3.ZERO
+	_record_player_touch()
 	drain_stamina(7.0)
 	add_fury(12.0 * fury_gain_mult)
 	kick_cooldown = 0.25

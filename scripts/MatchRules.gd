@@ -126,12 +126,17 @@ func record_touch(actor: Node, is_player_team: bool) -> void:
 	last_touch_team = team
 	last_touch_actor = actor
 
-	if pending_offside_target != null and is_instance_valid(pending_offside_target) and actor == pending_offside_target:
-		var spot = Vector3(clamp(pending_offside_pos.x, -32.5, 32.5), 0.25, clamp(pending_offside_pos.z, -51.0, 51.0))
-		var def_team = pending_offside_team
-		pending_offside_target = null
-		pending_offside_timer = 0.0
-		_trigger_set_piece("offside", def_team, spot, "FUERA DE JUEGO - TIRO LIBRE INDIRECTO")
+	if pending_offside_target != null and is_instance_valid(pending_offside_target):
+		if actor == pending_offside_target:
+			var spot = Vector3(clamp(pending_offside_pos.x, -32.5, 32.5), 0.25, clamp(pending_offside_pos.z, -51.0, 51.0))
+			var def_team = pending_offside_team
+			pending_offside_target = null
+			pending_offside_timer = 0.0
+			_trigger_set_piece("offside", def_team, spot, "FUERA DE JUEGO - TIRO LIBRE INDIRECTO")
+		else:
+			# Otro jugador intervino primero: limpiar fuera de juego pendiente
+			pending_offside_target = null
+			pending_offside_timer = 0.0
 
 func _get_set_piece_banner(rule_type: String, team: int) -> String:
 	var team_str = "EQUIPO ALIADO" if team == 1 else "RIVAL"
@@ -222,16 +227,18 @@ func check_offside(passer: Node, receiver: Node, ball_pos: Vector3) -> bool:
 	var is_offside: bool = false
 
 	if passer_ally:
-		# Aliado ataca hacia Norte (-Z). Campo rival es z < 0.0
-		if rec_pos.z < -0.2 and rec_pos.z < ball_pos.z:
-			# Segundo defensor más cercano a la línea de meta Norte (-28): índice 1 en orden ascendente
+		# Aliado ataca hacia Norte (-Z). Campo rival es z < 0.0.
+		# Solo hay fuera de juego si el pase es hacia adelante (receptor más adelantado que el balón) y en campo rival
+		if rec_pos.z < -0.15 and rec_pos.z < ball_pos.z - 0.15:
+			# Segundo defensor más cercano a la línea de meta Norte (-52.5): índice 1 en orden ascendente
 			var second_last_z: float = opp_z_list[1]
 			if rec_pos.z < second_last_z - 0.15:
 				is_offside = true
 	else:
-		# Rival ataca hacia Sur (+Z). Campo rival es z > 0.0
-		if rec_pos.z > 0.2 and rec_pos.z > ball_pos.z:
-			# Segundo defensor más cercano a la línea de meta Sur (+28): penúltimo en orden ascendente
+		# Rival ataca hacia Sur (+Z). Campo rival es z > 0.0.
+		# Solo hay fuera de juego si el pase es hacia adelante (receptor más adelantado que el balón) y en campo rival
+		if rec_pos.z > 0.15 and rec_pos.z > ball_pos.z + 0.15:
+			# Segundo defensor más cercano a la línea de meta Sur (+52.5): penúltimo en orden ascendente
 			var second_last_z: float = opp_z_list[opp_z_list.size() - 2]
 			if rec_pos.z > second_last_z + 0.15:
 				is_offside = true
@@ -314,9 +321,9 @@ func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: St
 	active_restart_taker = _find_restart_taker(pending_restart_team, pending_restart_type)
 
 	var pause_duration: float = SET_PIECE_PAUSE_TIME
-	if rule_type == "throw_in" and active_restart_taker and active_restart_taker is Spatial and is_instance_valid(active_restart_taker):
+	if (rule_type == "throw_in" or rule_type == "goal_kick") and active_restart_taker and active_restart_taker is Spatial and is_instance_valid(active_restart_taker):
 		var dist_to_spot = active_restart_taker.global_transform.origin.distance_to(_get_taker_target_pos())
-		pause_duration = clamp(0.85 + dist_to_spot / 12.0, 1.2, 2.4)
+		pause_duration = clamp(1.0 + dist_to_spot / 10.0, 1.35, 2.5)
 	set_piece_pause_timer = pause_duration
 	stoppage_timer = pause_duration
 
@@ -376,29 +383,131 @@ func _position_players_for_restart() -> void:
 	if not tree:
 		return
 
-	var taker = active_restart_taker
-	# Desacelerar suavemente a todos los jugadores y alejar rivales >= 5.5 m del punto de saque (sin teletransporte brusco)
-	var min_dist: float = 5.5
+	# Desacelerar suavemente a todos los jugadores; el desplazamiento hacia sus puestos
+	# tácticos de saque ocurre de forma fluida cada frame en FootballAI durante STOPPAGE.
 	for grp in ["teammates", "opponents", "player"]:
 		for n in tree.get_nodes_in_group(grp):
 			if not (n is Spatial) or not is_instance_valid(n):
 				continue
 			if "is_sent_off" in n and n.is_sent_off:
 				continue
-			if n != taker:
-				var n_team = 1 if _is_ally(n) else -1
-				if n_team != pending_restart_team:
-					var diff = n.global_transform.origin - pending_restart_spot
-					diff.y = 0.0
-					if diff.length() < min_dist:
-						var push_dir = diff.normalized() if diff.length() > 0.01 else Vector3(0, 0, -pending_restart_team)
-						var new_pos = pending_restart_spot + push_dir * min_dist
-						new_pos.x = clamp(new_pos.x, -33.0, 33.0)
-						new_pos.z = clamp(new_pos.z, -51.5, 51.5)
-						new_pos.y = 0.8
-						n.global_transform.origin = new_pos
 			if "velocity" in n:
-				n.velocity = Vector3.ZERO
+				n.velocity *= 0.35
+
+func get_set_piece_target_for_actor(actor: Node) -> Vector3:
+	if not actor or not (actor is Spatial) or not is_instance_valid(actor):
+		return Vector3.ZERO
+
+	if actor == active_restart_taker:
+		return _get_taker_target_pos()
+
+	var actor_team: int = 1 if _is_ally(actor) else -1
+	var slot: String = actor.tactical_slot if "tactical_slot" in actor else ""
+	var role_name: String = actor.role if "role" in actor else ""
+	var is_gk: bool = (role_name == "goalkeeper" or slot == "GK")
+	var atk_dir: float = -1.0 if actor_team == 1 else 1.0
+
+	if is_gk:
+		var gk_z: float = 49.5 if actor_team == 1 else -49.5
+		var gk_x: float = clamp(pending_restart_spot.x * 0.12, -3.2, 3.2)
+		return Vector3(gk_x, 0.8, gk_z)
+
+	var base_home: Vector3 = actor.home_position if ("home_position" in actor and actor.home_position != Vector3.ZERO) else actor.global_transform.origin
+	var target: Vector3 = base_home
+
+	if pending_restart_type == "throw_in":
+		var side_sign: float = 1.0 if pending_restart_spot.x >= 0.0 else -1.0
+		var spot_z: float = pending_restart_spot.z
+		if actor_team == pending_restart_team:
+			# Equipo que saca de banda: apoyos en banda/centro y cobertura atrás
+			if slot in ["CAM", "LCM", "RCM", "CM"]:
+				target = Vector3(side_sign * 21.0, 0.8, clamp(spot_z + atk_dir * 4.0, -48.0, 48.0))
+			elif slot in ["LW", "RW", "LM", "RM"]:
+				var same_side: bool = (sign(base_home.x) == side_sign)
+				if same_side:
+					target = Vector3(side_sign * 26.5, 0.8, clamp(spot_z + atk_dir * 10.0, -49.0, 49.0))
+				else:
+					target = Vector3(-side_sign * 18.0, 0.8, clamp(spot_z + atk_dir * 6.0, -46.0, 46.0))
+			elif slot in ["ST", "LST", "RST"]:
+				target = Vector3(side_sign * 13.0, 0.8, clamp(spot_z + atk_dir * 12.0, -48.0, 48.0))
+			elif slot in ["LDM", "RDM", "CDM"]:
+				var dm_x: float = side_sign * 11.0 if sign(base_home.x) == side_sign else -side_sign * 6.0
+				target = Vector3(dm_x, 0.8, clamp(spot_z - atk_dir * 6.0, -46.0, 46.0))
+			else:
+				# Defensas en cobertura escalonada detrás de la línea del balón
+				target = Vector3(clamp(base_home.x * 0.85 + side_sign * 5.0, -28.0, 28.0), 0.8, clamp(spot_z - atk_dir * 15.0, -46.0, 46.0))
+		else:
+			# Equipo rival: bascular hacia la banda del saque, cerrando líneas sin invadir los 5.5m
+			if slot in ["LW", "RW", "LM", "RM", "CAM"]:
+				target = Vector3(side_sign * 22.0, 0.8, clamp(spot_z + atk_dir * 3.0, -47.0, 47.0))
+			elif slot in ["LDM", "RDM", "CDM", "LCM", "RCM", "CM"]:
+				target = Vector3(side_sign * 14.0, 0.8, clamp(spot_z - atk_dir * 4.0, -46.0, 46.0))
+			elif slot in ["ST", "LST", "RST"]:
+				target = Vector3(side_sign * 8.0, 0.8, clamp(spot_z + atk_dir * 10.0, -45.0, 45.0))
+			else:
+				target = Vector3(clamp(base_home.x * 0.78 + side_sign * 6.0, -27.0, 27.0), 0.8, clamp(spot_z - atk_dir * 14.0, -46.0, 46.0))
+	elif pending_restart_type == "goal_kick":
+		var own_half_sign: float = 1.0 if actor_team == 1 else -1.0
+		if actor_team == pending_restart_team:
+			# Equipo que saca de meta: salida abierta con centrales, laterales y opciones en medio/arriba
+			if slot in ["LCB", "RCB", "CB"]:
+				var cb_x: float = -16.5 if (slot == "LCB" or base_home.x < 0.0) else 16.5
+				target = Vector3(cb_x, 0.8, own_half_sign * 39.0)
+			elif slot in ["LB", "RB", "LWB", "RWB"]:
+				var fb_x: float = -27.5 if (slot in ["LB", "LWB"] or base_home.x < 0.0) else 27.5
+				target = Vector3(fb_x, 0.8, own_half_sign * 26.0)
+			elif slot in ["LDM", "RDM", "CDM", "LCM", "RCM", "CM"]:
+				var mid_x: float = -9.5 if base_home.x < 0.0 else 9.5
+				target = Vector3(mid_x, 0.8, own_half_sign * 20.0)
+			elif slot == "CAM":
+				target = Vector3(0.0, 0.8, own_half_sign * 6.0)
+			elif slot in ["LW", "RW", "LM", "RM"]:
+				var w_x: float = -25.0 if (slot in ["LW", "LM"] or base_home.x < 0.0) else 25.0
+				target = Vector3(w_x, 0.8, -own_half_sign * 4.0)
+			else:
+				target = Vector3(clamp(base_home.x * 0.7, -10.0, 10.0), 0.8, -own_half_sign * 8.0)
+		else:
+			# Equipo rival: esperar fuera del área grande en bloque medio-alto
+			if slot in ["ST", "LST", "RST"]:
+				target = Vector3(clamp(base_home.x, -12.0, 12.0), 0.8, -own_half_sign * 31.0)
+			elif slot in ["LW", "RW", "LM", "RM", "CAM"]:
+				target = Vector3(clamp(base_home.x * 0.9, -24.0, 24.0), 0.8, -own_half_sign * 23.0)
+			elif slot in ["LDM", "RDM", "CDM", "LCM", "RCM", "CM"]:
+				target = Vector3(clamp(base_home.x * 0.85, -16.0, 16.0), 0.8, -own_half_sign * 10.0)
+			else:
+				target = Vector3(clamp(base_home.x * 0.85, -24.0, 24.0), 0.8, own_half_sign * 10.0)
+	elif pending_restart_type == "corner":
+		var box_z: float = pending_restart_spot.z
+		var box_sign: float = -1.0 if box_z < 0.0 else 1.0
+		if actor_team == pending_restart_team:
+			if slot in ["ST", "LST", "RST", "CAM"]:
+				target = Vector3(clamp(base_home.x * 0.35, -6.5, 6.5), 0.8, box_sign * 44.0)
+			elif slot in ["LW", "RW", "LM", "RM"]:
+				target = Vector3(clamp(-sign(pending_restart_spot.x) * 10.0, -14.0, 14.0), 0.8, box_sign * 41.0)
+			elif slot in ["LDM", "RDM", "LCM", "RCM", "CM"]:
+				target = Vector3(clamp(base_home.x * 0.6, -12.0, 12.0), 0.8, box_sign * 31.0)
+			else:
+				target = Vector3(clamp(base_home.x * 0.7, -18.0, 18.0), 0.8, box_sign * 12.0)
+		else:
+			if slot in ["LCB", "RCB", "CB", "LDM", "RDM"]:
+				target = Vector3(clamp(base_home.x * 0.45, -7.5, 7.5), 0.8, box_sign * 46.0)
+			elif slot in ["LB", "RB", "LWB", "RWB"]:
+				target = Vector3(clamp(base_home.x * 0.6, -12.0, 12.0), 0.8, box_sign * 43.0)
+			else:
+				target = Vector3(clamp(base_home.x * 0.6, -16.0, 16.0), 0.8, box_sign * 32.0)
+
+	# Asegurar distancia mínima reglamentaria para el equipo que defiende el saque
+	if actor_team != pending_restart_team:
+		var diff: Vector3 = target - pending_restart_spot
+		diff.y = 0.0
+		if diff.length() < 6.0:
+			var push_dir: Vector3 = diff.normalized() if diff.length() > 0.01 else Vector3(0.0, 0.0, -pending_restart_team)
+			target = pending_restart_spot + push_dir * 6.0
+
+	target.x = clamp(target.x, -32.8, 32.8)
+	target.z = clamp(target.z, -50.8, 50.8)
+	target.y = 0.8
+	return target
 
 func execute_player_restart(aim_dir: Vector3) -> bool:
 	if state != MatchState.STOPPAGE or not awaiting_player_restart:
@@ -442,11 +551,13 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 		impulse_speed = 23.0
 		vy = 0.9
 	elif pending_restart_type == "corner":
+		throw_in_no_offside_timer = 1.8
 		var box_z: float = -42.0 if pending_restart_team == 1 else 42.0
 		target_dir = (Vector3(rand_range(-6.0, 6.0), 0.5, box_z) - pending_restart_spot).normalized()
 		impulse_speed = 18.5
 		vy = 2.6
 	elif pending_restart_type == "goal_kick":
+		throw_in_no_offside_timer = 1.8
 		var mid_z: float = -10.0 if pending_restart_team == 1 else 10.0
 		target_dir = (Vector3(rand_range(-12.0, 12.0), 0.4, mid_z) - pending_restart_spot).normalized()
 		impulse_speed = 21.0
@@ -470,7 +581,7 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 
 	var impulse = Vector3(target_dir.x * impulse_speed, vy, target_dir.z * impulse_speed)
 	ball_ref.linear_velocity = impulse
-	ball_ref.apply_central_impulse(impulse)
+	ball_ref.angular_velocity = Vector3.ZERO
 	last_touch_team = pending_restart_team
 	last_touch_actor = taker
 
