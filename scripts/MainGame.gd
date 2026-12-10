@@ -8,7 +8,16 @@ onready var config_button = $MarginContainer/VBoxContainer/HeaderCard/HeaderMarg
 onready var stats_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/StatsLabel
 onready var league_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/LeagueLabel
 onready var balance_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BalanceLabel
-onready var description_label = $MarginContainer/VBoxContainer/StoryCard/StoryMargin/DescriptionLabel
+onready var balance_progress_bar = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BalanceBarRow/BalanceProgressBar")
+onready var badge_matchday_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeMatchday/Label")
+onready var badge_discipline_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeDiscipline/Label")
+onready var badge_combat_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeCombat/Label")
+onready var badge_reputation_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeReputation/Label")
+onready var badge_money_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeMoney/Label")
+onready var scene_banner_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/SceneBannerLabel")
+onready var description_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/DescriptionLabel")
+onready var continue_beat_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/ContinueBeatLabel")
+onready var transition_flash = get_node_or_null("TransitionFlash")
 
 onready var action_vbox = $MarginContainer/VBoxContainer/ActionVBox
 onready var player_name_input = $MarginContainer/VBoxContainer/ActionVBox/PlayerNameInput
@@ -26,6 +35,16 @@ onready var reset_button = $MarginContainer/VBoxContainer/BottomBar/ResetButton
 
 var story_manager = null
 var admin_panel = null
+
+# --- Sistema de Viñetas Cinematográficas ---
+var _story_beats: Array = []
+var _beat_index: int = 0
+var _beats_completed: bool = true
+var _typewriter_tween = null
+var _blink_tween = null
+var _btn_base_x: Dictionary = {}
+var _is_transitioning_scene: bool = false
+var _pending_visibility: Dictionary = {}
 
 const LEAGUE_RIVALS = [
 	"Barrio Norte FC",
@@ -78,6 +97,7 @@ func _ready() -> void:
 	_setup_story_manager()
 	_setup_admin_panel()
 	_setup_title_confirm_panel()
+	_connect_tekken_button_fx()
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
 		so.connect("settings_closed", self, "_setup_focus")
@@ -187,6 +207,11 @@ func _input(event) -> void:
 	elif event.is_action_pressed("ui_cancel") or is_esc:
 		get_tree().set_input_as_handled()
 		_show_title_confirm()
+	elif not _beats_completed:
+		var is_accept = event.is_action_pressed("ui_accept") or event.is_action_pressed("psp_cross") or (event is InputEventKey and event.pressed and not event.echo and (event.scancode == KEY_Z or event.scancode == KEY_ENTER))
+		if is_accept:
+			get_tree().set_input_as_handled()
+			advance_story_beat()
 
 func _setup_admin_panel() -> void:
 	var admin_script = load("res://scripts/AdminStoryTree.gd")
@@ -284,6 +309,20 @@ func update_ui() -> void:
 	if stats_label:
 		stats_label.text = "Disciplina: %d - Combate: %d - Reputacion: %d - Dinero: $%d" % [d_val, c_val, r_val, m_val]
 
+	if badge_matchday_lbl:
+		badge_matchday_lbl.text = "JORNADA %d/8" % min(8, matchday)
+	if badge_discipline_lbl:
+		badge_discipline_lbl.text = "DISCIPLINA: %d" % d_val
+	if badge_combat_lbl:
+		badge_combat_lbl.text = "COMBATE: %d" % c_val
+	if badge_reputation_lbl:
+		badge_reputation_lbl.text = "REPUTACIÓN: %d" % r_val
+	if badge_money_lbl:
+		badge_money_lbl.text = "DINERO: $%d" % m_val
+
+	if balance_progress_bar:
+		balance_progress_bar.value = clamp(50.0 + float(delta_val) * 0.8, 5.0, 95.0)
+
 	if league_label:
 		league_label.text = "Jornada %d de 8 - Tabla: %d (%d pts) - Goles: %d - Asist.: %d - G+A: %d (Meta Golden Boy: > 11)" % [
 			min(8, matchday), table_pos, points, goals, assists, ga_total
@@ -346,52 +385,57 @@ func update_ui() -> void:
 		var prompt = story_manager.get_current_prompt() if story_manager.has_method("get_current_prompt") else ""
 		var is_over = story_manager.is_career_over() if story_manager.has_method("is_career_over") else false
 
-		if description_label:
-			description_label.text = "(%s)\n%s\n\n(%s) %s" % [title, prompt, dyn_title, dyn_prompt]
-
 		if is_over:
 			if left_button:
 				left_button.visible = false
 			if right_button:
 				right_button.visible = false
 			var ending = story_manager.get_ending_summary() if story_manager.has_method("get_ending_summary") else ""
-			if description_label:
-				description_label.text += "\n\n*** FIN DEL CAMINO! ***\n" + ending
+			_show_bottom_bar(true, matchday <= 8, true, false, true, true)
+			_start_story_beats([
+				{"banner": "FIN DEL CAMINO", "text": "*** FIN DEL CAMINO! ***\n" + ending}
+			], true)
 		else:
 			if left_button:
 				left_button.visible = true
-				var left_text = story_manager.get_discipline_option_text() if story_manager.has_method("get_discipline_option_text") else ""
-				left_button.text = left_text if left_text != "" else "Entrenar en el Club (+Disciplina)"
+				left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
 			if right_button:
 				right_button.visible = true
-				var right_text = story_manager.get_street_option_text() if story_manager.has_method("get_street_option_text") else ""
-				right_button.text = right_text if right_text != "" else "Pelea en el Callejon (+Reputacion, +Dinero)"
+				right_button.text = "[CALLEJÓN] Pelea clandestina (+Combate, +$)"
+			_show_bottom_bar(true, matchday <= 8, true, false, true, true)
+			if gs and gs.suspended_next_match and matchday <= 8 and match_button:
+				match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
+			elif match_button:
+				match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
+
+			var susp_note = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sanción antes del siguiente partido." if (gs and gs.suspended_next_match and matchday <= 8) else ""
+			_start_story_beats([
+				{"banner": "JORNADA %d // CANTERA DE DÍA" % min(8, matchday), "text": "%s\n\n%s" % [title, prompt]},
+				{"banner": "JORNADA %d // ENCRUCIJADA (%s)" % [min(8, matchday), branch_name], "text": "(%s) %s%s" % [dyn_title, dyn_prompt, susp_note]}
+			], false)
 	else:
-		if description_label:
-			description_label.text = "(%s - %s)\n%s\n\n(La Encrucijada de la Cantera) Dedicas el dia a entrenar con disciplina o buscas dinero rapido en el callejon?" % [dyn_title, branch_name, dyn_prompt]
 		if left_button:
 			left_button.visible = true
-			left_button.text = "Quedarse a entrenar (+15 Disciplina, -$5)"
+			left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
 		if right_button:
 			right_button.visible = true
-			right_button.text = "Aceptar pelea clandestina (+20 Reputacion, +$500, +5 Combate)"
-
-	if gs and gs.suspended_next_match and matchday <= 8:
-		if description_label:
-			description_label.text += "\n\n(SUSPENSION - 1 JORNADA DE SANCION)\n%s cumple sancion tras recibir una tarjeta roja. No puedes disputar la Jornada %d; cumple la suspension para continuar." % [pname, matchday]
-		if match_button:
+			right_button.text = "[CALLEJÓN] Pelea clandestina (+5 Combate, +$500)"
+		_show_bottom_bar(true, matchday <= 8, true, false, true, true)
+		if gs and gs.suspended_next_match and matchday <= 8 and match_button:
 			match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
-	elif match_button:
-		match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
+		elif match_button:
+			match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
 
-	_show_bottom_bar(true, matchday <= 8, true, false, true, true)
+		var susp_txt = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sanción para continuar." if (gs and gs.suspended_next_match and matchday <= 8) else ""
+		_start_story_beats([
+			{"banner": "JORNADA %d // CANTERA DE DÍA" % min(8, matchday), "text": "%s — %s\n\n%s" % [dyn_title, branch_name, dyn_prompt]},
+			{"banner": "JORNADA %d // NOCHE EN EL CALLEJÓN" % min(8, matchday), "text": "La Encrucijada de la Cantera: ¿dedicas el día a entrenar con disciplina o buscas dinero y combate en el callejón?%s" % susp_txt}
+		], false)
 	_setup_focus()
 
 # --- Pantallas del Flujo Narrativo ---
 
 func _show_create_player_screen(gs) -> void:
-	if description_label:
-		description_label.text = "(NUEVA CARRERA - CREACION DEL CANTERANO)\n\nAntes de que el balon cambie tu vida, escribe el nombre de tu personaje. Tu historia se dividira durante 8 jornadas entre la disciplina del futbol y la ley del callejon."
 	if player_name_input:
 		player_name_input.visible = true
 		if gs and gs.player_name != "":
@@ -404,6 +448,9 @@ func _show_create_player_screen(gs) -> void:
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "ACTO I — CREACIÓN DEL CANTERANO", "text": "Antes de que el balón cambie tu vida, escribe el nombre de tu personaje.\nTu historia se dividirá durante 8 jornadas entre la disciplina del fútbol y la ley del callejón."}
+	], true)
 	_setup_focus()
 
 func _update_prologue_video_layer(is_prologue: bool) -> void:
@@ -432,8 +479,6 @@ func _on_prologue_video_finished() -> void:
 
 func _show_prologue_hit_screen(gs) -> void:
 	var pname = gs.player_name if gs else "Ryu"
-	if description_label:
-		description_label.text = "(PROLOGO - EL BALONAZO FORTUITO)\n\nMientras %s camina por el callejon, un balon perdido sale disparado de una cancha cercana. Sin pensarlo, lo controlas con el pecho y lo devuelves de volea directo al angulo.\n\nUn ojeador juvenil queda impresionado y te invita a probarte en una cantera profesional." % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
@@ -444,6 +489,10 @@ func _show_prologue_hit_screen(gs) -> void:
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "ACTO I — EL BALONAZO", "text": "Mientras %s camina por el callejón nocturno, un balón perdido sale disparado desde una cancha cercana." % pname},
+		{"banner": "ACTO I — EL OJEADOR DE CANTERA", "text": "Sin pensarlo, lo controlas con el pecho y lo devuelves de volea directo al ángulo. Un ojeador juvenil queda impresionado y te invita a probarte en una cantera profesional."}
+	], false)
 	_setup_focus()
 
 func _load_academy_logo(club_name: String):
@@ -469,8 +518,6 @@ func _clear_choice_button_logos() -> void:
 
 func _show_select_academy_screen(gs) -> void:
 	var pname = gs.player_name if gs else "Ryu"
-	if description_label:
-		description_label.text = "(ELECCION DE CANTERA)\n\nTres clubes han visto potencial en %s. Elige la academia donde disputaras las 8 jornadas de liga:" % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
@@ -486,6 +533,9 @@ func _show_select_academy_screen(gs) -> void:
 		third_academy_button.text = "3. %s" % ACADEMIES[2]
 		_set_choice_button_logo(third_academy_button, ACADEMIES[2])
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "ACTO I — ELECCIÓN DE CANTERA", "text": "Tres clubes han visto potencial en %s. Elige la academia donde disputarás las 8 jornadas de liga:\nEstudiantes (+15 Disciplina) | Barcelona (+15 Reputación) | Real Madrid (+15 Combate)" % pname}
+	], true)
 	_setup_focus()
 
 func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
@@ -505,56 +555,52 @@ func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
 
 	if league_label:
 		league_label.text = "*** FIN DE LA HISTORIA (%s) ***" % end_id
-	if description_label:
-		description_label.text = "(%s)\n\n%s\n\n=== RESUMEN FINAL DE CARRERA ===\nClub: %s | Liga: %d V / %d D\nGoles: %d | Asistencias: %d | Combate: %d | Disciplina: %d | Reputacion: %d | Dinero: $%d" % [
-			end_title, end_desc, academy, wins, losses, goals, assists, combat, discipline, reputation, money
-		]
-
-	if player_name_input:
-		player_name_input.visible = false
-	if left_button:
-		left_button.visible = false
-	if right_button:
-		right_button.visible = false
-	if third_academy_button:
-		third_academy_button.visible = false
-
 	_show_bottom_bar(true, false, false, false, true, true)
 	if reset_button:
 		reset_button.text = "Iniciar Nueva Carrera"
+	var end_summary_txt = "(%s)\n\n%s\n\n=== RESUMEN FINAL DE CARRERA ===\nClub: %s | Liga: %d V / %d D\nGoles: %d | Asistencias: %d | Combate: %d | Disciplina: %d | Reputacion: %d | Dinero: $%d" % [
+		end_title, end_desc, academy, wins, losses, goals, assists, combat, discipline, reputation, money
+	]
+	_start_story_beats([
+		{"banner": "EPÍLOGO — %s" % end_id, "text": end_summary_txt}
+	], true)
 	_setup_focus()
 
 func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
 	var pname = gs.player_name if gs else "Ryu"
-	if description_label:
-		description_label.text = "(EL PROMOTOR DE LAS SOMBRAS - JORNADA 4)\n\nTras el 4 partido, un promotor clandestino intercepta a %s:\n\"Tienes dinamita en los punos. Deja el futbol y firma como peleador profesional.\"" % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Rechazar y seguir en la cantera"
+		left_button.text = "[CANTERA] Rechazar y seguir en el club"
 	if right_button:
 		right_button.visible = true
-		right_button.text = "Aceptar contrato de peleador (Dejar futbol)"
+		right_button.text = "[CALLEJÓN] Firmar como peleador profesional"
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "JORNADA 4 // SOMBRAS DEL RING", "text": "Tras el pitido final del 4.º partido, un promotor clandestino intercepta a %s en el túnel de salida." % pname},
+		{"banner": "JORNADA 4 // OFERTA CLANDESTINA", "text": "\"Tienes dinamita en los puños. Deja el fútbol hoy mismo y firma como peleador profesional.\""}
+	], false)
 	_setup_focus()
 
 func _show_ambush_j6_screen(gs, _meta_stats: Dictionary) -> void:
 	var pname = gs.player_name if gs else "Ryu"
-	if description_label:
-		description_label.text = "(EMBOSCADA NOCTURNA - JORNADA 6)\n\nDe camino a casa tras el 6 partido, %s es rodeado por pandilleros rivales. Tu baja disciplina te deja sin respaldo del club." % pname
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Enfrentar la Emboscada Nocturna!"
+		left_button.text = "[CALLEJÓN] ¡Enfrentar la Emboscada Nocturna!"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "JORNADA 6 // SIN RESPALDO", "text": "De camino a casa tras el 6.º partido, las farolas del callejón se apagan de golpe."},
+		{"banner": "JORNADA 6 // EMBOSCADA NOCTURNA", "text": "%s es rodeado por pandilleros rivales. Tu baja disciplina te deja sin respaldo del club." % pname}
+	], false)
 	_setup_focus()
 
 func _show_post_j8_screen(gs, meta_stats: Dictionary) -> void:
@@ -562,37 +608,42 @@ func _show_post_j8_screen(gs, meta_stats: Dictionary) -> void:
 	var s_score = gs.street_score if gs else 0
 	var f_score = gs.football_score if gs else 0
 	var pname = gs.player_name if gs else "Ryu"
-	if description_label:
-		if combat >= 25 or s_score > f_score:
-			description_label.text = "(EL CRUCE DE CAMINOS FINAL - JORNADA 8)\n\n%s completa las 8 jornadas. A la salida del estadio te retan a una ultima pelea (Combate: %d). Si ganas podras vivir del ring profesional, o puedes ignorarlos y esperar el veredicto de la liga." % [pname, combat]
-		else:
-			description_label.text = "(EL CRUCE DE CAMINOS FINAL - JORNADA 8)\n\n%s completa las 8 jornadas. Un grupo te reta a la salida del vestuario. Aceptas la pelea o esperas el cierre de la liga?" % pname
+	var second_txt = ""
+	if combat >= 25 or s_score > f_score:
+		second_txt = "A la salida del estadio te retan a una última pelea (Combate: %d). Si ganas podrás vivir del ring profesional, o puedes ignorarlos y esperar el veredicto de la liga." % combat
+	else:
+		second_txt = "Un grupo te cierra el paso a la salida del vestuario. ¿Aceptas la pelea final o esperas el cierre oficial de la liga?"
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Ignorar la pelea (Esperar resultados de liga)"
+		left_button.text = "[CANTERA] Ignorar pelea (Veredicto de Liga)"
 	if right_button:
 		right_button.visible = true
-		right_button.text = "Aceptar la pelea final"
+		right_button.text = "[CALLEJÓN] Aceptar la pelea final"
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "JORNADA 8 // CIERRE DE TEMPORADA", "text": "%s completa las 8 jornadas de liga. Todo el esfuerzo de la temporada converge esta noche." % pname},
+		{"banner": "ENCRUCIJADA FINAL", "text": second_txt}
+	], false)
 	_setup_focus()
 
 func _show_final_brawl_screen(_gs, _meta_stats: Dictionary) -> void:
-	if description_label:
-		description_label.text = "(LA PELEA DEFINITIVA - JORNADA 8)\n\nTu destino esta en juego! Si caes derrotado aqui, las consecuencias seran irreversibles."
 	if player_name_input:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "PELEAR! (Pelea Final)"
+		left_button.text = "[CALLEJÓN] ¡PELEAR! (Combate Final)"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
+	_start_story_beats([
+		{"banner": "LA PELEA DEFINITIVA", "text": "¡Tu destino está en juego! Si caes derrotado aquí, las consecuencias serán irreversibles."}
+	], false)
 	_setup_focus()
 
 func _show_bottom_bar(show_bar: bool, show_match: bool, show_fight: bool, _show_ctrl: bool, show_admin: bool, show_reset: bool) -> void:
@@ -763,16 +814,16 @@ func _on_match_pressed() -> void:
 		print("[MainGame] Suspensión cumplida en Jornada %d. Avanzando a Jornada %d." % [missed_md, s["matchday"]])
 		update_ui()
 		return
-	get_tree().change_scene("res://scenes/FootballPitch.tscn")
+	_transition_to_scene("res://scenes/FootballPitch.tscn")
 
 func _on_training_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		gs.pitch_mode = "TRAINING"
-	get_tree().change_scene("res://scenes/FootballPitch.tscn")
+	_transition_to_scene("res://scenes/FootballPitch.tscn")
 
 func _on_fight_pressed() -> void:
-	get_tree().change_scene("res://scenes/FightArena.tscn")
+	_transition_to_scene("res://scenes/FightArena.tscn")
 
 func _on_admin_pressed() -> void:
 	_toggle_admin_panel()
@@ -828,3 +879,151 @@ func _setup_focus() -> void:
 				break
 		if not has_any_focus:
 			active_buttons[0].grab_focus()
+
+# --- Motor de Viñetas Cinematográficas y Efectos Tekken 8 ---
+
+func _start_story_beats(beats: Array, immediate_choices: bool = false) -> void:
+	_story_beats = beats
+	_beat_index = 0
+	_pending_visibility.clear()
+
+	if _story_beats.empty():
+		_beats_completed = true
+		if continue_beat_label:
+			continue_beat_label.visible = false
+		return
+
+	if immediate_choices or _story_beats.size() <= 1:
+		_beats_completed = true
+		if continue_beat_label:
+			continue_beat_label.visible = false
+		_show_current_beat(false)
+		_cascade_show_decisions()
+	else:
+		_beats_completed = false
+		# Guardar visibilidad deseada de los botones de decisión y ocultarlos durante las viñetas
+		for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button]:
+			if b:
+				_pending_visibility[b] = b.visible
+				b.visible = false
+		if continue_beat_label:
+			continue_beat_label.visible = true
+			_start_continue_blink()
+		_show_current_beat(false)
+
+func _show_current_beat(with_cut_flash: bool = true) -> void:
+	if _beat_index < 0 or _beat_index >= _story_beats.size():
+		return
+	var beat = _story_beats[_beat_index]
+	if scene_banner_label:
+		scene_banner_label.text = str(beat.get("banner", "HISTORIA"))
+	if description_label:
+		description_label.text = str(beat.get("text", ""))
+		if is_inside_tree():
+			if _typewriter_tween and _typewriter_tween.is_valid():
+				_typewriter_tween.kill()
+			description_label.percent_visible = 0.0
+			_typewriter_tween = get_tree().create_tween()
+			_typewriter_tween.tween_property(description_label, "percent_visible", 1.0, 0.45).set_trans(Tween.TRANS_LINEAR)
+		else:
+			description_label.percent_visible = 1.0
+
+	if with_cut_flash and transition_flash and is_inside_tree():
+		transition_flash.color = Color(0.02, 0.03, 0.06, 0.55)
+		var ftw = get_tree().create_tween()
+		ftw.tween_property(transition_flash, "color:a", 0.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func advance_story_beat() -> void:
+	if _beats_completed:
+		return
+	# Si el texto aún se está escribiendo, completarlo al instante
+	if description_label and description_label.percent_visible < 0.99:
+		if _typewriter_tween and _typewriter_tween.is_valid():
+			_typewriter_tween.kill()
+		description_label.percent_visible = 1.0
+		return
+
+	if _beat_index < _story_beats.size() - 1:
+		_beat_index += 1
+		_show_current_beat(true)
+	else:
+		_beats_completed = true
+		if continue_beat_label:
+			continue_beat_label.visible = false
+		if _blink_tween and _blink_tween.is_valid():
+			_blink_tween.kill()
+		for b in _pending_visibility.keys():
+			if b and is_instance_valid(b):
+				b.visible = bool(_pending_visibility[b])
+		_pending_visibility.clear()
+		_cascade_show_decisions()
+		_setup_focus()
+
+func _cascade_show_decisions() -> void:
+	if not is_inside_tree():
+		return
+	var delay: float = 0.0
+	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button]:
+		if b and b.visible:
+			b.modulate.a = 0.0
+			var tw = get_tree().create_tween()
+			tw.tween_interval(delay)
+			tw.tween_property(b, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			delay += 0.05
+
+func _start_continue_blink() -> void:
+	if not continue_beat_label or not is_inside_tree():
+		return
+	if _blink_tween and _blink_tween.is_valid():
+		_blink_tween.kill()
+	continue_beat_label.modulate.a = 1.0
+	_blink_tween = get_tree().create_tween().set_loops()
+	_blink_tween.tween_property(continue_beat_label, "modulate:a", 0.25, 0.45)
+	_blink_tween.tween_property(continue_beat_label, "modulate:a", 1.0, 0.45)
+
+func _transition_to_scene(scene_path: String) -> void:
+	if _is_transitioning_scene:
+		return
+	_is_transitioning_scene = true
+	if transition_flash and is_inside_tree():
+		transition_flash.color = Color(1.0, 0.85, 0.4, 0.65)
+		var tw = get_tree().create_tween()
+		tw.tween_property(transition_flash, "color", Color(0.02, 0.03, 0.06, 1.0), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		yield(tw, "finished")
+	if is_inside_tree():
+		get_tree().change_scene(scene_path)
+
+func _connect_tekken_button_fx() -> void:
+	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button, config_button]:
+		if not b:
+			continue
+		if not b.is_connected("focus_entered", self, "_on_btn_focus_entered"):
+			b.connect("focus_entered", self, "_on_btn_focus_entered", [b])
+		if not b.is_connected("focus_exited", self, "_on_btn_focus_exited"):
+			b.connect("focus_exited", self, "_on_btn_focus_exited", [b])
+		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):
+			b.connect("mouse_entered", self, "_on_btn_mouse_entered", [b])
+
+func _on_btn_mouse_entered(btn) -> void:
+	if btn and btn.visible and not btn.disabled:
+		btn.grab_focus()
+
+func _on_btn_focus_entered(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		_btn_base_x[bid] = btn.rect_position.x
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.tween_property(btn, "rect_position:x", base_x + 14.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _on_btn_focus_exited(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		return
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.tween_property(btn, "rect_position:x", base_x, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

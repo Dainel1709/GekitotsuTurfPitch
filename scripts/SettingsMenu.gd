@@ -12,6 +12,8 @@ onready var sfx_slider = $ModalRoot/CenterContainer/PanelContainer/MarginContain
 onready var fullscreen_check = $ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/FullscreenCheck
 onready var save_close_button = $ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/SaveCloseButton
 
+var _btn_base_x: Dictionary = {}
+
 func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
 	if modal_root:
@@ -29,6 +31,7 @@ func _ready() -> void:
 		save_close_button.connect("pressed", self, "close_and_save")
 
 	_setup_focus_neighbours()
+	_connect_tekken_button_fx()
 	_sync_ui_from_settings()
 
 func _input(event) -> void:
@@ -136,3 +139,40 @@ func _setup_focus_neighbours() -> void:
 		var cur = controls[i]
 		cur.focus_neighbour_top = controls[(i - 1 + count) % count].get_path()
 		cur.focus_neighbour_bottom = controls[(i + 1) % count].get_path()
+
+func _connect_tekken_button_fx() -> void:
+	for b in [scheme_button, fullscreen_check, save_close_button]:
+		if not b:
+			continue
+		if not b.is_connected("focus_entered", self, "_on_btn_focus_entered"):
+			b.connect("focus_entered", self, "_on_btn_focus_entered", [b])
+		if not b.is_connected("focus_exited", self, "_on_btn_focus_exited"):
+			b.connect("focus_exited", self, "_on_btn_focus_exited", [b])
+		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):
+			b.connect("mouse_entered", self, "_on_btn_mouse_entered", [b])
+
+func _on_btn_mouse_entered(btn) -> void:
+	if btn and btn.visible and not btn.disabled:
+		btn.grab_focus()
+
+func _on_btn_focus_entered(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		_btn_base_x[bid] = btn.rect_position.x
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(btn, "rect_position:x", base_x + 14.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _on_btn_focus_exited(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		return
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(btn, "rect_position:x", base_x, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

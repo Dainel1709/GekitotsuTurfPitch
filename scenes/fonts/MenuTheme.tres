@@ -1,7 +1,63 @@
-[gd_resource type="Theme" load_steps=3 format=2]
+[gd_resource type="Theme" load_steps=7 format=2]
 
 [ext_resource path="res://scenes/fonts/MenuFont.tres" type="DynamicFont" id=1]
 [ext_resource path="res://scenes/fonts/ButtonRussoFont.tres" type="DynamicFont" id=2]
+
+[sub_resource type="StyleBoxFlat" id=1]
+content_margin_left = 18.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color( 0.03, 0.05, 0.09, 0.88 )
+border_width_left = 6
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color( 0, 0.831373, 1, 0.85 )
+corner_radius_top_left = 16
+corner_radius_bottom_right = 16
+
+[sub_resource type="StyleBoxFlat" id=2]
+content_margin_left = 18.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color( 0.07, 0.11, 0.19, 0.96 )
+border_width_left = 6
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color( 1, 0.819608, 0.4, 1 )
+corner_radius_top_left = 16
+corner_radius_bottom_right = 16
+
+[sub_resource type="StyleBoxFlat" id=3]
+content_margin_left = 18.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color( 0.16, 0.04, 0.07, 0.96 )
+border_width_left = 6
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 1
+border_color = Color( 1, 0.164706, 0.235294, 1 )
+corner_radius_top_left = 16
+corner_radius_bottom_right = 16
+
+[sub_resource type="StyleBoxFlat" id=4]
+content_margin_left = 18.0
+content_margin_right = 16.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+bg_color = Color( 0.03, 0.04, 0.07, 0.55 )
+border_width_left = 6
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color( 0.35, 0.4, 0.48, 0.45 )
+corner_radius_top_left = 16
+corner_radius_bottom_right = 16
 
 [resource]
 default_font = ExtResource( 1 )
@@ -11,6 +67,11 @@ Button/colors/font_color_focus = Color( 1, 0.819608, 0.4, 1 )
 Button/colors/font_color_hover = Color( 1, 0.819608, 0.4, 1 )
 Button/colors/font_color_pressed = Color( 1, 0.819608, 0.4, 1 )
 Button/fonts/font = ExtResource( 2 )
+Button/styles/disabled = SubResource( 4 )
+Button/styles/focus = SubResource( 2 )
+Button/styles/hover = SubResource( 2 )
+Button/styles/normal = SubResource( 1 )
+Button/styles/pressed = SubResource( 3 )
 CheckButton/colors/font_color = Color( 0.960784, 0.968627, 0.980392, 1 )
 CheckButton/colors/font_color_focus = Color( 1, 0.819608, 0.4, 1 )
 CheckButton/colors/font_color_hover = Color( 1, 0.819608, 0.4, 1 )

@@ -4,8 +4,11 @@ onready var start_button = $CenterContainer/CardPanel/MarginContainer/VBoxContai
 onready var continue_button = $CenterContainer/CardPanel/MarginContainer/VBoxContainer/ContinueButton
 onready var admin_button = $CenterContainer/CardPanel/MarginContainer/VBoxContainer/AdminButton
 onready var config_button = $ConfigButton if has_node("ConfigButton") else null
+onready var bg_texture = $Background/TextureRect if has_node("Background/TextureRect") else null
 
 var admin_overlay = null
+var _btn_base_x: Dictionary = {}
+var _bg_tween = null
 
 func _ready() -> void:
 	if start_button:
@@ -18,6 +21,7 @@ func _ready() -> void:
 	if config_button:
 		config_button.connect("pressed", self, "_on_ConfigButton_pressed")
 
+	_connect_tekken_button_fx()
 	_refresh_continue_state()
 	_setup_admin_overlay()
 	_setup_focus()
@@ -123,3 +127,52 @@ func _setup_focus() -> void:
 
 	if count > 0:
 		btns[0].grab_focus()
+
+func _connect_tekken_button_fx() -> void:
+	var all_btns = [start_button, continue_button, admin_button, config_button]
+	for i in range(all_btns.size()):
+		var b = all_btns[i]
+		if not b:
+			continue
+		if not b.is_connected("focus_entered", self, "_on_btn_focus_entered"):
+			b.connect("focus_entered", self, "_on_btn_focus_entered", [b, i])
+		if not b.is_connected("focus_exited", self, "_on_btn_focus_exited"):
+			b.connect("focus_exited", self, "_on_btn_focus_exited", [b])
+		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):
+			b.connect("mouse_entered", self, "_on_btn_mouse_entered", [b])
+
+func _on_btn_mouse_entered(btn) -> void:
+	if btn and btn.visible and not btn.disabled:
+		btn.grab_focus()
+
+func _on_btn_focus_entered(btn, idx: int) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		_btn_base_x[bid] = btn.rect_position.x
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.tween_property(btn, "rect_position:x", base_x + 14.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_animate_bg_camera_shift(idx)
+
+func _on_btn_focus_exited(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	var bid = btn.get_instance_id()
+	if not _btn_base_x.has(bid):
+		return
+	var base_x: float = float(_btn_base_x[bid])
+	var tw = get_tree().create_tween()
+	tw.tween_property(btn, "rect_position:x", base_x, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _animate_bg_camera_shift(idx: int) -> void:
+	if not bg_texture or not is_inside_tree():
+		return
+	var offset_x: float = clamp((float(idx) - 1.5) * -10.0, -18.0, 18.0)
+	var zoom_scale: float = 1.06 + float(idx % 3) * 0.015
+	if _bg_tween and _bg_tween.is_valid():
+		_bg_tween.kill()
+	_bg_tween = get_tree().create_tween().set_parallel(true)
+	_bg_tween.tween_property(bg_texture, "rect_position:x", offset_x, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_bg_tween.tween_property(bg_texture, "rect_scale", Vector2(zoom_scale, zoom_scale), 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
