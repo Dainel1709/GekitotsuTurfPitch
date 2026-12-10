@@ -4,6 +4,7 @@ class_name Player
 
 signal fury_changed(new_fury, max_fury)
 signal special_shot_executed()
+signal training_pass_executed(assisted)
 
 # Referencia a la clase backend de C++ (FootballMechanics en GDExtension / GDNative)
 var mechanics = null
@@ -897,6 +898,7 @@ func _execute_short_pass() -> void:
 	kick_cooldown = 0.25
 	is_dribbling = false
 	is_ball_controlled = false
+	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
 	print("[PPSSPP] Botón X (Cruz): Pase corto ejecutado -> ", pass_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
 
 # --- Botón O: Centro / Pase Bombeado ---
@@ -936,6 +938,7 @@ func _execute_lob_pass() -> void:
 	kick_cooldown = 0.25
 	is_dribbling = false
 	is_ball_controlled = false
+	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
 	print("[PPSSPP] Botón O (Círculo): Pase bombeado / Centro ejecutado -> ", lob_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
 
 # --- Botón Δ: Pase en Profundidad / al Hueco ---
@@ -972,6 +975,7 @@ func _execute_through_pass() -> void:
 	kick_cooldown = 0.25
 	is_dribbling = false
 	is_ball_controlled = false
+	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
 	print("[PPSSPP] Botón Δ (Triángulo): Pase en profundidad ejecutado -> ", through_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
 
 # --- Botón □: Disparo / Remate a Portería ---

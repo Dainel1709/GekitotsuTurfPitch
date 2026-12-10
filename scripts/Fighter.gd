@@ -184,6 +184,11 @@ var dodge_timer:          float   = 0.0
 var dodge_direction:      int     = 0
 var ai_timer:             float   = 0.0
 var ai_jump_timer:        float   = 0.0
+var ai_hits_taken_streak: int     = 0
+var ai_guard_timer:       float   = 0.0
+var ai_evade_cooldown:    float   = 0.0
+var ai_aggression:        float   = 1.0
+var whiff_recovery_timer: float   = 0.0
 var punch_visual_timer:   float   = 0.0
 
 # Salto / suelo
@@ -564,6 +569,12 @@ func _physics_process(delta: float) -> void:
 	if kick_cooldown_timer > 0.0:
 		kick_cooldown_timer -= delta
 
+	if whiff_recovery_timer > 0.0:
+		whiff_recovery_timer -= delta
+
+	if ai_evade_cooldown > 0.0:
+		ai_evade_cooldown -= delta
+
 	if combo_window_timer > 0.0:
 		combo_window_timer -= delta
 		if combo_window_timer <= 0.0:
@@ -832,10 +843,44 @@ func _process_ai(delta: float) -> void:
 	if ai_jump_timer > 0.0:
 		ai_jump_timer -= delta
 
+	# Guardia reactiva si recibió cadena de 3+ golpes
+	if ai_guard_timer > 0.0:
+		ai_guard_timer -= delta
+		is_blocking = true
+		velocity.x = 0.0
+		return
+	else:
+		is_blocking = false
+
+	if ai_hits_taken_streak >= 3 and not is_jumping:
+		ai_hits_taken_streak = 0
+		ai_guard_timer = 0.55
+		is_blocking = true
+		velocity.x = 0.0
+		return
+
 	var dist:            float = abs(opponent.global_position.x - global_position.x)
 	var dir_to_opponent: float = sign(opponent.global_position.x - global_position.x)
 	if dir_to_opponent != 0.0:
 		_set_facing(int(dir_to_opponent))
+
+	# Esquive atrás o salto evasivo si el rival carga golpe pesado o Furia al 100%
+	var opp_threatening: bool = ("fury" in opponent and opponent.fury >= 100.0) or ("heavy_cooldown_timer" in opponent and opponent.heavy_cooldown_timer > 0.85)
+	if opp_threatening and dist <= punch_range * 1.45 and ai_evade_cooldown <= 0.0 and not is_jumping and global_position.y >= ground_y - 4.0:
+		ai_evade_cooldown = 1.6
+		if randf() < 0.55 and dir_to_opponent != 0.0:
+			dodge_direction = -int(dir_to_opponent)
+			dodge_timer = dodge_duration
+			return
+		else:
+			velocity.y = jump_force
+			is_jumping = true
+			return
+
+	# Castigar si el rival falló un golpe fuerte o especial (whiff)
+	if "whiff_recovery_timer" in opponent and opponent.whiff_recovery_timer > 0.0 and dist <= punch_range * 1.35 and can_punch and not is_jumping:
+		_execute_heavy_attack()
+		return
 
 	if dist > punch_range * 0.85:
 		# Lejos: avanzar
@@ -852,7 +897,8 @@ func _process_ai(delta: float) -> void:
 		# Cerca: detenerse y atacar
 		velocity.x  = 0.0
 		ai_timer   += delta
-		if ai_timer >= ai_punch_interval:
+		var eff_interval: float = ai_punch_interval / max(0.5, ai_aggression)
+		if ai_timer >= eff_interval:
 			ai_timer = 0.0
 			if can_punch:
 				if is_jumping:
@@ -992,6 +1038,7 @@ func _execute_heavy_attack() -> void:
 			opponent.hitstop_timer = stop
 		emit_signal("shake_requested", 8.0)
 	else:
+		whiff_recovery_timer = 0.40
 		print("[%s] ¡Golpe Pesado falló al aire!" % fighter_name)
 
 # ---------------------------------------------------------------------------
@@ -1133,6 +1180,7 @@ func _execute_special_attack() -> void:
 			opponent.hitstop_timer = stop
 		emit_signal("shake_requested", 12.0)
 	else:
+		whiff_recovery_timer = 0.45
 		print("[%s] Gekitotsu Breaker falló al aire." % fighter_name)
 
 # ---------------------------------------------------------------------------
@@ -1201,6 +1249,7 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 			push_dir = -facing_direction
 
 	if is_blocking:
+		ai_hits_taken_streak = 0
 		var effective: float = amount * block_dmg_factor
 		current_health = max(0.0, current_health - effective)
 		health         = current_health
@@ -1220,6 +1269,8 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 		return
 
 	# Sin guardia:
+	if is_ai:
+		ai_hits_taken_streak += 1
 	var effective: float = amount
 	current_health = max(0.0, current_health - effective)
 	health         = current_health

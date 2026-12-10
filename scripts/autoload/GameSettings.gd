@@ -40,6 +40,7 @@ const SAVE_PATH: String = "user://savegame.json"
 #   "MID_J4_OFFER", "AMBUSH_J6_BRAWL", "POST_J8_CHOICE", "FINAL_BRAWL", "ENDING"
 var story_phase: String = "LEAGUE"
 var ending_id: String = ""
+var pitch_mode: String = "MATCH" # "MATCH" (11v11 oficial) o "TRAINING" (entrenamiento)
 var red_cards_total: int = 0
 var suspended_next_match: bool = false
 var player_name: String = "Ryu"
@@ -206,6 +207,7 @@ func reset_save() -> void:
 		dir.remove(SAVE_PATH)
 	story_phase = "LEAGUE"
 	ending_id = ""
+	pitch_mode = "MATCH"
 	red_cards_total = 0
 	suspended_next_match = false
 	player_name = "Ryu"

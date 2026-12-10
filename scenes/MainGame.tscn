@@ -262,16 +262,25 @@ custom_constants/separation = 10
 alignment = 1
 
 [node name="MatchButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
-margin_left = 257.0
-margin_right = 397.0
+margin_left = 172.0
+margin_right = 322.0
 margin_bottom = 38.0
-rect_min_size = Vector2( 140, 38 )
+rect_min_size = Vector2( 150, 38 )
+text = "Partido de Liga"
+
+[node name="TrainingButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
+margin_left = 332.0
+margin_right = 542.0
+margin_bottom = 38.0
+rect_min_size = Vector2( 210, 38 )
+text = "Entrenamiento de Fútbol"
 
 [node name="FightButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
-margin_left = 407.0
-margin_right = 547.0
+margin_left = 552.0
+margin_right = 702.0
 margin_bottom = 38.0
-rect_min_size = Vector2( 140, 38 )
+rect_min_size = Vector2( 150, 38 )
+text = "Pelea Callejera"
 
 [node name="AdminButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
 visible = false

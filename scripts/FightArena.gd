@@ -28,10 +28,12 @@ var pause_exit_btn = null
 var shake_intensity: float = 0.0
 var shake_decay: float = 18.0
 var _combo_hide_timer: float = 0.0
+var _rival_outfit_color: Color = Color(0.72, 0.08, 0.08, 1.0)
 
 func _ready() -> void:
 	# Paso 1: Asegurar que ambos nodos tienen Fighter.gd antes de acceder a sus propiedades
 	_setup_fighters()
+	_configure_rival_variety()
 
 	# Vincular referencias cruzadas entre luchadores
 	player.opponent = rival
@@ -309,11 +311,60 @@ func _on_player_fury_changed(new_fury: float, _max_fury: float) -> void:
 func _update_fury_ui(fury_val: float) -> void:
 	if player_fury_label:
 		if fury_val >= 100.0:
-			player_fury_label.text = "¡FURIA LISTA! (A+X / Z+S)"
+			player_fury_label.text = "¡FURIA LISTA! (A+X / □+○)"
 			player_fury_label.modulate = Color(1.0, 0.35, 0.1)
 		else:
 			player_fury_label.text = "Furia: %d%%" % int(fury_val)
 			player_fury_label.modulate = Color(0.9, 0.8, 0.3)
+
+func _configure_rival_variety() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	var phase = gs.story_phase if gs else "LEAGUE"
+	var matchday = 1
+	if get_tree() and get_tree().root and get_tree().root.has_meta("gtp_stats"):
+		matchday = int(get_tree().root.get_meta("gtp_stats").get("matchday", 1))
+	elif gs and gs.has_method("load_progress"):
+		matchday = int(gs.load_progress().get("matchday", 1))
+
+	if is_pitch_brawl:
+		rival.fighter_name = "Rival de Cancha"
+		rival.max_health = 110.0
+		if "ai_aggression" in rival:
+			rival.ai_aggression = 1.05
+		_rival_outfit_color = Color(0.75, 0.12, 0.12, 1.0)
+	elif phase == "AMBUSH_J6_BRAWL":
+		rival.fighter_name = "Líder de Pandilla (J6)"
+		rival.max_health = 130.0
+		if "ai_aggression" in rival:
+			rival.ai_aggression = 1.25
+		_rival_outfit_color = Color(0.45, 0.12, 0.65, 1.0)
+	elif phase == "FINAL_BRAWL":
+		rival.fighter_name = "Campeón Clandestino (J8)"
+		rival.max_health = 145.0
+		if "ai_aggression" in rival:
+			rival.ai_aggression = 1.40
+		_rival_outfit_color = Color(0.85, 0.62, 0.10, 1.0)
+	else:
+		var street_names = [
+			"Pandillero Novato", "Matón del Barrio", "Boxeador Callejero",
+			"Sombra del Asfalto", "Peleador del Ring", "Guardián Nocturno",
+			"As del Callejón", "Retador Élite"
+		]
+		var street_colors = [
+			Color(0.72, 0.08, 0.08, 1.0), Color(0.18, 0.45, 0.18, 1.0),
+			Color(0.55, 0.25, 0.10, 1.0), Color(0.32, 0.16, 0.52, 1.0),
+			Color(0.75, 0.15, 0.35, 1.0), Color(0.14, 0.35, 0.55, 1.0),
+			Color(0.65, 0.45, 0.10, 1.0), Color(0.80, 0.12, 0.12, 1.0)
+		]
+		var idx = int(clamp(matchday - 1, 0, street_names.size() - 1))
+		rival.fighter_name = street_names[idx]
+		rival.max_health = clamp(100.0 + float(matchday - 1) * 6.0, 100.0, 145.0)
+		if "ai_aggression" in rival:
+			rival.ai_aggression = 0.95 + float(matchday - 1) * 0.05
+		_rival_outfit_color = street_colors[idx]
+
+	rival.current_health = rival.max_health
+	rival.health = rival.max_health
 
 func _setup_fighters() -> void:
 	# Carga defensiva: si un nodo llega sin el script de Fighter.gd, lo asigna ahora
@@ -452,9 +503,11 @@ func _finish_fight(player_won: bool) -> void:
 	cur_stats["day"] += 1
 	get_tree().root.set_meta("gtp_stats", cur_stats)
 
-	# --- Evaluar consecuencias narrativas de la pelea callejera ---
+	# --- Evaluar consecuencias narrativas y guardar progreso ---
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
+		if gs.has_method("save_progress"):
+			gs.save_progress(cur_stats)
 		# Emboscada J6: si pierde y es fase AMBUSH_J6_BRAWL -> HOSPITAL_DREAM_BAD
 		if gs.story_phase == "AMBUSH_J6_BRAWL" and not player_won:
 			gs.set_story_ending("ENDING", "HOSPITAL_DREAM_BAD")
@@ -500,9 +553,9 @@ func _apply_rival_model_materials() -> void:
 	if not rival_vp:
 		return  # Rival sin modelo 3D (modo test)
 
-	# Material de uniforme rojo para el cuerpo (jersey)
+	# Material de uniforme del Rival según jornada/contexto
 	var body_mat = SpatialMaterial.new()
-	body_mat.albedo_color = Color(0.72, 0.08, 0.08, 1.0)   # Rojo oscuro
+	body_mat.albedo_color = _rival_outfit_color
 	body_mat.roughness    = 0.75
 
 	# Material oscuro para pantalón

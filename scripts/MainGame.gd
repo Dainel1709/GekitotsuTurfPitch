@@ -19,6 +19,7 @@ onready var third_academy_button = $MarginContainer/VBoxContainer/ActionVBox/Cho
 
 onready var bottom_bar = $MarginContainer/VBoxContainer/BottomBar
 onready var match_button = $MarginContainer/VBoxContainer/BottomBar/MatchButton
+onready var training_button = $MarginContainer/VBoxContainer/BottomBar/TrainingButton if has_node("MarginContainer/VBoxContainer/BottomBar/TrainingButton") else null
 onready var fight_button = $MarginContainer/VBoxContainer/BottomBar/FightButton
 onready var admin_button = $MarginContainer/VBoxContainer/BottomBar/AdminButton
 onready var reset_button = $MarginContainer/VBoxContainer/BottomBar/ResetButton
@@ -58,6 +59,8 @@ func _ready() -> void:
 		third_academy_button.connect("pressed", self, "_on_third_academy_pressed")
 	if match_button:
 		match_button.connect("pressed", self, "_on_match_pressed")
+	if training_button:
+		training_button.connect("pressed", self, "_on_training_pressed")
 	if fight_button:
 		fight_button.connect("pressed", self, "_on_fight_pressed")
 	if admin_button:
@@ -490,10 +493,22 @@ func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
 	var end_title = gs.get_ending_title(end_id) if gs and gs.has_method("get_ending_title") else "Final"
 	var end_desc = gs.get_ending_description(end_id) if gs and gs.has_method("get_ending_description") else ""
 
+	var goals = gs.goals_scored if gs else 0
+	var assists = gs.assists if gs else 0
+	var wins = int(meta_stats.get("league_wins", 0))
+	var losses = int(meta_stats.get("league_losses", 0))
+	var combat = int(meta_stats.get("combat", 0))
+	var discipline = int(meta_stats.get("discipline", 0))
+	var reputation = int(meta_stats.get("reputation", 0))
+	var money = int(meta_stats.get("money", 0))
+	var academy = gs.academy_name if gs else "Cantera"
+
 	if league_label:
 		league_label.text = "*** FIN DE LA HISTORIA (%s) ***" % end_id
 	if description_label:
-		description_label.text = "(%s)\n\n%s\n\n*** FIN DEL CAMINO! ***" % [end_title, end_desc]
+		description_label.text = "(%s)\n\n%s\n\n=== RESUMEN FINAL DE CARRERA ===\nClub: %s | Liga: %d V / %d D\nGoles: %d | Asistencias: %d | Combate: %d | Disciplina: %d | Reputacion: %d | Dinero: $%d" % [
+			end_title, end_desc, academy, wins, losses, goals, assists, combat, discipline, reputation, money
+		]
 
 	if player_name_input:
 		player_name_input.visible = false
@@ -505,6 +520,8 @@ func _show_ending_screen(gs, meta_stats: Dictionary) -> void:
 		third_academy_button.visible = false
 
 	_show_bottom_bar(true, false, false, false, true, true)
+	if reset_button:
+		reset_button.text = "Iniciar Nueva Carrera"
 	_setup_focus()
 
 func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
@@ -584,6 +601,9 @@ func _show_bottom_bar(show_bar: bool, show_match: bool, show_fight: bool, _show_
 	if match_button:
 		match_button.visible = show_match
 		match_button.text = "Partido de Liga"
+	if training_button:
+		training_button.visible = show_match
+		training_button.text = "Entrenamiento de Fútbol"
 	if fight_button:
 		fight_button.visible = show_fight
 		fight_button.text = "Pelea Callejera"
@@ -704,14 +724,34 @@ func _on_third_academy_pressed() -> void:
 
 func _select_academy(club_name: String) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
+	var s = _get_persistent_stats()
+	if club_name == ACADEMIES[0]:
+		# Estudiantes de Mérida: +15 Disciplina
+		s["discipline"] = int(s.get("discipline", 0)) + 15
+		if story_manager and story_manager.has_method("add_sports_discipline"):
+			story_manager.add_sports_discipline(15)
+	elif club_name == ACADEMIES[1]:
+		# FC Barcelona Juvenil: +15 Reputación
+		s["reputation"] = int(s.get("reputation", 0)) + 15
+		if story_manager and story_manager.has_method("add_street_reputation"):
+			story_manager.add_street_reputation(15)
+	elif club_name == ACADEMIES[2]:
+		# Real Madrid Castilla: +15 Combate
+		s["combat"] = int(s.get("combat", 0)) + 15
+		if story_manager and story_manager.has_method("add_combat_technique"):
+			story_manager.add_combat_technique(15)
+
+	get_tree().root.set_meta("gtp_stats", s)
 	if gs:
 		gs.academy_name = club_name
 		gs.story_phase = "LEAGUE"
-		gs.save_progress({})
+		gs.save_progress(s)
 	update_ui()
 
 func _on_match_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
+	if gs:
+		gs.pitch_mode = "MATCH"
 	if gs and gs.suspended_next_match:
 		var s = _get_persistent_stats()
 		var missed_md = int(s.get("matchday", 1))
@@ -723,6 +763,12 @@ func _on_match_pressed() -> void:
 		print("[MainGame] Suspensión cumplida en Jornada %d. Avanzando a Jornada %d." % [missed_md, s["matchday"]])
 		update_ui()
 		return
+	get_tree().change_scene("res://scenes/FootballPitch.tscn")
+
+func _on_training_pressed() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs:
+		gs.pitch_mode = "TRAINING"
 	get_tree().change_scene("res://scenes/FootballPitch.tscn")
 
 func _on_fight_pressed() -> void:
@@ -762,7 +808,7 @@ func _on_reset_pressed() -> void:
 
 func _setup_focus() -> void:
 	var active_buttons = []
-	for btn in [left_button, right_button, third_academy_button, match_button, fight_button, admin_button, reset_button, config_button]:
+	for btn in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, admin_button, reset_button, config_button]:
 		if btn and btn.visible:
 			active_buttons.append(btn)
 

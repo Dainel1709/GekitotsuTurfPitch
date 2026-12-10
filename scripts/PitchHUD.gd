@@ -31,11 +31,56 @@ var flash_rect: ColorRect = null
 var card_panel: PanelContainer = null
 var card_label: Label = null
 
+# --- Modo Entrenamiento (pitch_mode == "TRAINING") ---
+var is_training_mode: bool = false
+var training_stage: int = 1
+var training_stage_timer: float = 30.0
+var training_passes: int = 0
+var training_goals: int = 0
+var training_dribbles: int = 0
+var _training_beaten_opponents: Dictionary = {}
+
 func _ready() -> void:
 	add_to_group("pitch_hud")
 	pause_mode = Node.PAUSE_MODE_PROCESS
+	var gs = get_node_or_null("/root/GameSettings")
+	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")
 	_ensure_cinematic_nodes()
 	_resolve_mechanics()
+
+	# Conectar con las porterías para capturar goles
+	var rival_goal = get_node_or_null("../RivalGoalArea")
+	var player_goal = get_node_or_null("../PlayerGoalArea")
+	if rival_goal and not rival_goal.is_connected("goal_scored", self, "_on_goal_scored"):
+		rival_goal.connect("goal_scored", self, "_on_goal_scored")
+	if player_goal and not player_goal.is_connected("goal_scored", self, "_on_goal_scored"):
+		player_goal.connect("goal_scored", self, "_on_goal_scored")
+
+	if goal_notice_label:
+		goal_notice_label.visible = false
+	if pause_panel:
+		pause_panel.visible = false
+		_ensure_pause_config_button()
+
+	var so = get_node_or_null("/root/SettingsOverlay")
+	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_update_controls_hint"):
+		so.connect("settings_closed", self, "_update_controls_hint")
+
+	_update_tactic_display()
+	_update_clock_and_hud()
+	_update_controls_hint()
+
+	var players = get_tree().get_nodes_in_group("player")
+	for p in players:
+		if p.has_signal("fury_changed") and not p.is_connected("fury_changed", self, "_on_player_fury_changed"):
+			p.connect("fury_changed", self, "_on_player_fury_changed")
+		if is_training_mode and p.has_signal("training_pass_executed") and not p.is_connected("training_pass_executed", self, "_on_training_pass_executed"):
+			p.connect("training_pass_executed", self, "_on_training_pass_executed")
+		if "fury" in p:
+			_on_player_fury_changed(p.fury, p.max_fury if "max_fury" in p else 100.0)
+
+	if is_training_mode:
+		_start_training_stage(1)
 
 func _ensure_cinematic_nodes() -> void:
 	var hud_ctrl = get_node_or_null("HUDControl")
@@ -120,35 +165,6 @@ func show_duel_result(msg: String, is_player_win: bool = true) -> void:
 			goal_notice_label.modulate = Color(1.0, 0.3, 0.2)
 		goal_notice_label.visible = true
 
-	# Conectar con las porterías para capturar goles durante los 90 minutos
-	var rival_goal = get_node_or_null("../RivalGoalArea")
-	var player_goal = get_node_or_null("../PlayerGoalArea")
-	
-	if rival_goal:
-		rival_goal.connect("goal_scored", self, "_on_goal_scored")
-	if player_goal:
-		player_goal.connect("goal_scored", self, "_on_goal_scored")
-		
-	goal_notice_label.visible = false
-	if pause_panel:
-		pause_panel.visible = false
-		_ensure_pause_config_button()
-
-	var so = get_node_or_null("/root/SettingsOverlay")
-	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_update_controls_hint"):
-		so.connect("settings_closed", self, "_update_controls_hint")
-
-	_update_tactic_display()
-	_update_clock_and_hud()
-	_update_controls_hint()
-
-	var players = get_tree().get_nodes_in_group("player")
-	for p in players:
-		if p.has_signal("fury_changed") and not p.is_connected("fury_changed", self, "_on_player_fury_changed"):
-			p.connect("fury_changed", self, "_on_player_fury_changed")
-		if "fury" in p:
-			_on_player_fury_changed(p.fury, p.max_fury if "max_fury" in p else 100.0)
-
 func _on_player_fury_changed(fury_val: float, max_val: float) -> void:
 	if fury_bar:
 		fury_bar.max_value = max_val
@@ -213,6 +229,10 @@ func _process(delta: float) -> void:
 
 	# Si el juego está pausado o el partido terminó, no avanzar el cronómetro
 	if get_tree().paused or match_finished:
+		return
+
+	if is_training_mode:
+		_process_training(delta)
 		return
 
 	# 2. Botón SELECT: Alternar Táctica rápida
@@ -456,6 +476,10 @@ func show_foul_notice(msg: String = "¡FALTA RECIBIDA! +30 FURIA") -> void:
 func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: int) -> void:
 	if match_finished:
 		return
+	if is_training_mode:
+		if is_rival_goal and training_stage == 2:
+			advance_training_progress("goal", 1)
+		return
 
 	if is_rival_goal:
 		goal_notice_label.text = "¡¡¡GOOOOLAZO DEL JUGADOR!!!"
@@ -671,3 +695,140 @@ func _evaluate_early_branches_after_match(cur_stats: Dictionary) -> void:
 		gs.save_progress({})
 		print("[PitchHUD] *** BIFURCACIÓN J8: POST_J8_CHOICE ***")
 		return
+
+# --- Modo Entrenamientos de Fútbol (3 Ejercicios Rápidos) ---
+func _start_training_stage(stage: int) -> void:
+	training_stage = stage
+	training_stage_timer = 30.0
+	_training_beaten_opponents.clear()
+	_update_training_hud()
+	if goal_notice_label:
+		if stage == 1:
+			goal_notice_label.text = "EJERCICIO 1: PRECISIÓN DE PASES (Meta: 5 pases)"
+		elif stage == 2:
+			goal_notice_label.text = "EJERCICIO 2: DEFINICIÓN A PUERTA (Meta: 3 goles)"
+		elif stage == 3:
+			goal_notice_label.text = "EJERCICIO 3: REGATE Y DUELO FÍSICO (Meta: 2 defensores)"
+		goal_notice_label.modulate = Color(0.35, 0.9, 1.0)
+		goal_notice_label.visible = true
+
+func _process_training(delta: float) -> void:
+	training_stage_timer -= delta
+
+	# En Ejercicio 3: detectar regate en sprint cerca de defensores sin perder el balón
+	if training_stage == 3:
+		var players = get_tree().get_nodes_in_group("player")
+		if players.size() > 0:
+			var p = players[0]
+			var is_sp = ("is_sprinting" in p and p.is_sprinting)
+			var has_ctrl = ("is_dribbling" in p and p.is_dribbling) or ("is_ball_controlled" in p and p.is_ball_controlled)
+			if is_sp and has_ctrl:
+				for opp in get_tree().get_nodes_in_group("opponents"):
+					if opp is Spatial:
+						var oid = opp.get_instance_id()
+						if not _training_beaten_opponents.has(oid):
+							if p.global_transform.origin.distance_to(opp.global_transform.origin) <= 3.5:
+								_training_beaten_opponents[oid] = true
+								advance_training_progress("dribble", 1)
+								break
+
+	if training_stage_timer <= 0.0 and not match_finished:
+		if training_stage < 3:
+			_start_training_stage(training_stage + 1)
+		else:
+			finish_training_session(training_dribbles >= 2)
+		return
+
+	_update_training_hud()
+
+func _on_training_pass_executed(_assisted: bool) -> void:
+	if is_training_mode and training_stage == 1 and not match_finished:
+		advance_training_progress("pass", 1)
+
+func advance_training_progress(kind: String, amount: int = 1) -> void:
+	if not is_training_mode or match_finished:
+		return
+	if kind == "pass" and training_stage == 1:
+		training_passes += amount
+		_update_training_hud()
+		if training_passes >= 5:
+			_start_training_stage(2)
+	elif kind == "goal" and training_stage == 2:
+		training_goals += amount
+		_update_training_hud()
+		if training_goals >= 3:
+			_start_training_stage(3)
+	elif kind == "dribble" and training_stage == 3:
+		training_dribbles += amount
+		_update_training_hud()
+		if training_dribbles >= 2:
+			finish_training_session(true)
+
+func _update_training_hud() -> void:
+	if clock_label:
+		clock_label.text = "ENTRENAMIENTO %d/3 (%02ds)" % [training_stage, int(ceil(max(0.0, training_stage_timer)))]
+	if score_label:
+		if training_stage == 1:
+			score_label.text = "EJERCICIO 1: PASES [ %d / 5 ]" % min(5, training_passes)
+		elif training_stage == 2:
+			score_label.text = "EJERCICIO 2: DEFINICIÓN [ %d / 3 ]" % min(3, training_goals)
+		else:
+			score_label.text = "EJERCICIO 3: REGATE FÍSICO [ %d / 2 ]" % min(2, training_dribbles)
+	if tactic_label:
+		if training_stage == 1:
+			tactic_label.text = "Pasa a compañeros con Z / S / Q"
+		elif training_stage == 2:
+			tactic_label.text = "Remata a portería con X / A"
+		else:
+			tactic_label.text = "Conduce en Sprint (W / R1) y supera 2 defensores"
+
+func finish_training_session(completed_physical: bool = false) -> void:
+	if match_finished:
+		return
+	match_finished = true
+
+	var disc_gain: int = 4
+	var rep_gain: int = 2
+	var comb_gain: int = 2 if (completed_physical or training_dribbles >= 2) else 0
+
+	# Actualizar backend C++
+	if ClassDB.class_exists("GekitotsuStoryManager"):
+		var sm = null
+		if ClassDB.has_method("can_instantiate") and ClassDB.can_instantiate("GekitotsuStoryManager"):
+			sm = ClassDB.instantiate("GekitotsuStoryManager")
+		elif ClassDB.has_method("can_instance") and ClassDB.can_instance("GekitotsuStoryManager"):
+			sm = ClassDB.instance("GekitotsuStoryManager")
+		if sm:
+			if sm.has_method("add_sports_discipline"):
+				sm.add_sports_discipline(disc_gain)
+			if sm.has_method("add_street_reputation"):
+				sm.add_street_reputation(rep_gain)
+			if comb_gain > 0 and sm.has_method("add_combat_technique"):
+				sm.add_combat_technique(comb_gain)
+
+	# Actualizar metadatos y guardado sin avanzar jornada de liga ni tarjetas rojas
+	var cur_stats = get_tree().root.get_meta("gtp_stats") if get_tree().root.has_meta("gtp_stats") else {
+		"discipline": 0, "combat": 0, "money": 0, "reputation": 0, "day": 1, "matchday": 1, "league_wins": 0, "league_losses": 0
+	}
+	cur_stats["discipline"] = int(cur_stats.get("discipline", 0)) + disc_gain
+	cur_stats["reputation"] = int(cur_stats.get("reputation", 0)) + rep_gain
+	if comb_gain > 0:
+		cur_stats["combat"] = int(cur_stats.get("combat", 0)) + comb_gain
+	get_tree().root.set_meta("gtp_stats", cur_stats)
+
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs:
+		gs.pitch_mode = "MATCH"
+		if gs.has_method("save_progress"):
+			gs.save_progress(cur_stats)
+
+	if goal_notice_label:
+		goal_notice_label.text = "¡ENTRENAMIENTO COMPLETADO!\n+%d Disciplina | +%d Reputación%s" % [
+			disc_gain, rep_gain, (" | +%d Combate" % comb_gain) if comb_gain > 0 else ""
+		]
+		goal_notice_label.modulate = Color(0.2, 1.0, 0.35)
+		goal_notice_label.visible = true
+
+	yield(get_tree().create_timer(2.2, true), "timeout")
+	get_tree().paused = false
+	get_tree().change_scene("res://scenes/MainGame.tscn")

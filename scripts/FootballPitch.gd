@@ -13,9 +13,12 @@ var mat_rival_gk: SpatialMaterial = null
 var current_rival_formation: String = "4-4-2"
 var rival_formations: Array = ["4-4-2", "5-2-3", "4-3-3", "5-3-2"]
 var current_rival_formation_idx: int = 0
+var is_training_mode: bool = false
 
 func _ready() -> void:
 	add_to_group("football_pitch")
+	var gs = get_node_or_null("/root/GameSettings")
+	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")
 	_setup_stadium_model()
 	_init_shared_resources()
 	ensure_11v11_roster()
@@ -43,6 +46,12 @@ func ensure_referee_and_rules() -> void:
 			ref_node.set_script(ref_script)
 			ref_node.global_transform.origin = Vector3(-6.0, 0.8, 0.0)
 			add_child(ref_node)
+	if is_training_mode:
+		for r in get_tree().get_nodes_in_group("referee"):
+			r.set_process(false)
+			r.set_physics_process(false)
+			if r is Spatial:
+				r.visible = false
 
 	var rules_nodes = get_tree().get_nodes_in_group("match_rules")
 	if rules_nodes.empty():
