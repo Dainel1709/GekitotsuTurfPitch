@@ -468,12 +468,10 @@ mouse_filter = 2
 theme = ExtResource( 9 )
 
 [node name="ScorePanel" type="PanelContainer" parent="PitchHUD/HUDControl"]
-anchor_left = 0.5
-anchor_right = 0.5
-margin_left = -260.0
-margin_top = 48.0
-margin_right = 260.0
-margin_bottom = 152.0
+margin_left = 18.0
+margin_top = 14.0
+margin_right = 312.0
+margin_bottom = 114.0
 
 [node name="VBox" type="VBoxContainer" parent="PitchHUD/HUDControl/ScorePanel"]
 margin_left = 7.0
@@ -645,19 +643,6 @@ custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 10 )
 text = "¡¡¡GOOOOL!!!"
-align = 1
-valign = 1
-
-[node name="ControlsHint" type="Label" parent="PitchHUD/HUDControl"]
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-margin_top = -42.0
-custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
-custom_constants/shadow_offset_x = 1
-custom_constants/shadow_offset_y = 2
-custom_fonts/font = ExtResource( 10 )
-text = "PPSSPP: Cruz: Pase corto | O: Centro | Δ: Pase al hueco | □: Disparo | R: Sprint | L: Pedir balón/Control | SELECT: Táctica | F: Frenar rivales y compañero (Test)"
 align = 1
 valign = 1
 

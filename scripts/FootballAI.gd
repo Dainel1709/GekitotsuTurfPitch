@@ -558,14 +558,15 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			carrier_is_ally = carrier.is_in_group("player") or ("is_player_team" in carrier and carrier.is_player_team)
 
 		if carrier and carrier != self and carrier_is_ally != is_player_team and dist <= 1.35 and possession_cooldown <= 0.0:
-			# Posible falta si entra con demasiada fuerza por detrás
+			# Posible falta excepcional solo por entrada fuerte directamente por detrás
 			if tackle_cooldown <= 0.0 and "facing_direction" in carrier:
 				var dot_behind = facing_direction.dot(carrier.facing_direction)
-				if dot_behind > 0.65 and randf() < 0.18:
-					tackle_cooldown = 2.0
+				if dot_behind > 0.82 and randf() < 0.04:
+					tackle_cooldown = 4.0
 					var rules = _find_match_rules()
 					if rules and rules.has_method("report_foul"):
-						rules.report_foul(self, carrier, my_pos, 1.0, true)
+						var ai_sev: float = 1.0 if randf() < 0.25 else 0.6
+						rules.report_foul(self, carrier, my_pos, ai_sev, true)
 						return
 
 			if "is_dribbling" in carrier:

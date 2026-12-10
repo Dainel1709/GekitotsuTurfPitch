@@ -5,7 +5,8 @@ onready var score_label: Label = $HUDControl/ScorePanel/VBox/ScoreLabel
 onready var tactic_label: Label = $HUDControl/ScorePanel/VBox/TacticLabel
 onready var pause_panel: PanelContainer = $HUDControl/PausePanel
 onready var goal_notice_label: Label = $HUDControl/GoalNoticeLabel
-onready var controls_hint: Label = $HUDControl/ControlsHint
+onready var controls_hint: Label = get_node_or_null("HUDControl/ControlsHint")
+onready var score_panel: PanelContainer = get_node_or_null("HUDControl/ScorePanel")
 onready var fury_bar: ProgressBar = $HUDControl/ScorePanel/VBox/FuryContainer/FuryBar if has_node("HUDControl/ScorePanel/VBox/FuryContainer/FuryBar") else null
 onready var fury_label: Label = $HUDControl/ScorePanel/VBox/FuryContainer/FuryLabel if has_node("HUDControl/ScorePanel/VBox/FuryContainer/FuryLabel") else null
 onready var fury_notice_label: Label = $HUDControl/FuryNoticeLabel if has_node("HUDControl/FuryNoticeLabel") else null
@@ -30,6 +31,16 @@ var prev_btn_select: bool = false
 var flash_rect: ColorRect = null
 var card_panel: PanelContainer = null
 var card_label: Label = null
+var laliga_row: HBoxContainer = null
+var laliga_clock_lbl: Label = null
+var laliga_can_goals_lbl: Label = null
+var laliga_riv_goals_lbl: Label = null
+var goal_slide_panel: PanelContainer = null
+var goal_slide_label: Label = null
+var card_slide_panel: PanelContainer = null
+var card_slide_label: Label = null
+var _goal_tween = null
+var _card_tween = null
 
 # --- Modo Entrenamiento (pitch_mode == "TRAINING") ---
 var is_training_mode: bool = false
@@ -45,7 +56,10 @@ func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
 	var gs = get_node_or_null("/root/GameSettings")
 	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")
+	if controls_hint:
+		controls_hint.visible = false
 	_ensure_cinematic_nodes()
+	_build_laliga_scoreboard()
 	_resolve_mechanics()
 
 	# Conectar con las porterías para capturar goles
@@ -81,6 +95,185 @@ func _ready() -> void:
 
 	if is_training_mode:
 		_start_training_stage(1)
+
+func _build_laliga_scoreboard() -> void:
+	if not score_panel:
+		return
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.07, 0.12, 0.90)
+	sb.border_width_left = 4
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_color = Color(1.0, 0.25, 0.28, 0.95)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_bottom_right = 8
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	score_panel.add_stylebox_override("panel", sb)
+	_sync_scoreboard_offset()
+
+	var vbox = score_panel.get_node_or_null("VBox")
+	if not vbox:
+		return
+	var body_font = preload("res://scenes/fonts/BodyGamesFont.tres")
+	var title_font = preload("res://scenes/fonts/MenuSubtitleFont.tres")
+
+	if not laliga_row:
+		laliga_row = HBoxContainer.new()
+		laliga_row.name = "LaLigaRow"
+		laliga_row.add_constant_override("separation", 6)
+		laliga_row.alignment = BoxContainer.ALIGN_CENTER
+		vbox.add_child(laliga_row)
+		vbox.move_child(laliga_row, 0)
+
+		var clk_box = PanelContainer.new()
+		var clk_sb = StyleBoxFlat.new()
+		clk_sb.bg_color = Color(0.88, 0.18, 0.24, 0.95)
+		clk_sb.corner_radius_top_left = 4
+		clk_sb.corner_radius_bottom_right = 4
+		clk_sb.content_margin_left = 6.0
+		clk_sb.content_margin_right = 6.0
+		clk_sb.content_margin_top = 2.0
+		clk_sb.content_margin_bottom = 2.0
+		clk_box.add_stylebox_override("panel", clk_sb)
+		laliga_row.add_child(clk_box)
+
+		laliga_clock_lbl = Label.new()
+		laliga_clock_lbl.text = "00:00"
+		laliga_clock_lbl.add_font_override("font", body_font)
+		laliga_clock_lbl.add_color_override("font_color", Color(1, 1, 1, 1))
+		clk_box.add_child(laliga_clock_lbl)
+
+		var can_bar = ColorRect.new()
+		can_bar.rect_min_size = Vector2(4, 22)
+		can_bar.color = Color(0.0, 0.831373, 1.0, 1.0)
+		laliga_row.add_child(can_bar)
+
+		var can_tag = Label.new()
+		can_tag.text = "CAN"
+		can_tag.add_font_override("font", body_font)
+		can_tag.add_color_override("font_color", Color(0.75, 0.93, 1.0, 1.0))
+		laliga_row.add_child(can_tag)
+
+		var can_box = PanelContainer.new()
+		var goal_sb = StyleBoxFlat.new()
+		goal_sb.bg_color = Color(0.12, 0.16, 0.24, 0.98)
+		goal_sb.border_width_bottom = 2
+		goal_sb.border_color = Color(1.0, 0.82, 0.35, 0.85)
+		goal_sb.corner_radius_top_left = 4
+		goal_sb.corner_radius_bottom_right = 4
+		goal_sb.content_margin_left = 8.0
+		goal_sb.content_margin_right = 8.0
+		can_box.add_stylebox_override("panel", goal_sb)
+		laliga_row.add_child(can_box)
+
+		laliga_can_goals_lbl = Label.new()
+		laliga_can_goals_lbl.text = "0"
+		laliga_can_goals_lbl.add_font_override("font", title_font)
+		laliga_can_goals_lbl.add_color_override("font_color", Color(1, 1, 1, 1))
+		can_box.add_child(laliga_can_goals_lbl)
+
+		var dash = Label.new()
+		dash.text = "-"
+		dash.add_font_override("font", body_font)
+		dash.add_color_override("font_color", Color(0.75, 0.8, 0.9, 1.0))
+		laliga_row.add_child(dash)
+
+		var riv_box = PanelContainer.new()
+		riv_box.add_stylebox_override("panel", goal_sb.duplicate())
+		laliga_row.add_child(riv_box)
+
+		laliga_riv_goals_lbl = Label.new()
+		laliga_riv_goals_lbl.text = "0"
+		laliga_riv_goals_lbl.add_font_override("font", title_font)
+		laliga_riv_goals_lbl.add_color_override("font_color", Color(1, 1, 1, 1))
+		riv_box.add_child(laliga_riv_goals_lbl)
+
+		var riv_tag = Label.new()
+		riv_tag.text = "RIV"
+		riv_tag.add_font_override("font", body_font)
+		riv_tag.add_color_override("font_color", Color(1.0, 0.72, 0.76, 1.0))
+		laliga_row.add_child(riv_tag)
+
+		var riv_bar = ColorRect.new()
+		riv_bar.rect_min_size = Vector2(4, 22)
+		riv_bar.color = Color(1.0, 0.164706, 0.235294, 1.0)
+		laliga_row.add_child(riv_bar)
+
+	if clock_label:
+		clock_label.visible = is_training_mode
+	if score_label:
+		score_label.visible = is_training_mode
+	if laliga_row:
+		laliga_row.visible = not is_training_mode
+
+	var hud_ctrl = get_node_or_null("HUDControl")
+	if hud_ctrl and not goal_slide_panel:
+		goal_slide_panel = PanelContainer.new()
+		goal_slide_panel.name = "LaLigaGoalBanner"
+		goal_slide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		goal_slide_panel.visible = false
+		goal_slide_panel.margin_left = 18.0
+		goal_slide_panel.margin_top = 138.0
+		goal_slide_panel.margin_right = 312.0
+		goal_slide_panel.margin_bottom = 176.0
+		var gsb = StyleBoxFlat.new()
+		gsb.bg_color = Color(0.06, 0.1, 0.18, 0.94)
+		gsb.border_width_left = 5
+		gsb.border_color = Color(0.0, 0.831373, 1.0, 1.0)
+		gsb.corner_radius_top_left = 6
+		gsb.corner_radius_bottom_right = 6
+		gsb.content_margin_left = 12.0
+		gsb.content_margin_right = 12.0
+		goal_slide_panel.add_stylebox_override("panel", gsb)
+		hud_ctrl.add_child(goal_slide_panel)
+
+		goal_slide_label = Label.new()
+		goal_slide_label.align = Label.ALIGN_CENTER
+		goal_slide_label.valign = Label.VALIGN_CENTER
+		goal_slide_label.add_font_override("font", title_font)
+		goal_slide_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+		goal_slide_label.add_constant_override("shadow_offset_x", 1)
+		goal_slide_label.add_constant_override("shadow_offset_y", 2)
+		goal_slide_panel.add_child(goal_slide_label)
+
+	if hud_ctrl and not card_slide_panel:
+		card_slide_panel = PanelContainer.new()
+		card_slide_panel.name = "LaLigaCardSlide"
+		card_slide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_slide_panel.visible = false
+		card_slide_panel.margin_left = 324.0
+		card_slide_panel.margin_top = 48.0
+		card_slide_panel.margin_right = 450.0
+		card_slide_panel.margin_bottom = 82.0
+		var csb = StyleBoxFlat.new()
+		csb.bg_color = Color(0.08, 0.09, 0.13, 0.94)
+		csb.border_width_left = 8
+		csb.border_color = Color(1.0, 0.85, 0.1, 1.0)
+		csb.corner_radius_top_left = 4
+		csb.corner_radius_bottom_right = 4
+		csb.content_margin_left = 8.0
+		csb.content_margin_right = 8.0
+		card_slide_panel.add_stylebox_override("panel", csb)
+		hud_ctrl.add_child(card_slide_panel)
+
+		card_slide_label = Label.new()
+		card_slide_label.align = Label.ALIGN_CENTER
+		card_slide_label.valign = Label.VALIGN_CENTER
+		card_slide_label.add_font_override("font", body_font)
+		card_slide_panel.add_child(card_slide_label)
+
+func _sync_scoreboard_offset() -> void:
+	if not score_panel:
+		return
+	var stats_hud = get_node_or_null("/root/PlayerStatsHUD")
+	var top_y: float = 48.0 if (stats_hud and stats_hud.visible) else 14.0
+	score_panel.margin_top = top_y
+	if card_slide_panel:
+		card_slide_panel.margin_top = top_y
 
 func _ensure_cinematic_nodes() -> void:
 	var hud_ctrl = get_node_or_null("HUDControl")
@@ -118,8 +311,60 @@ func _ensure_cinematic_nodes() -> void:
 		card_panel.add_child(card_label)
 		hud_ctrl.add_child(card_panel)
 
+var _brawl_slash_left: ColorRect = null
+var _brawl_slash_right: ColorRect = null
+var _brawl_curtain_lbl: Label = null
+
+func _ensure_brawl_curtain() -> void:
+	var hud_ctrl = get_node_or_null("HUDControl")
+	if not hud_ctrl:
+		return
+	if not _brawl_slash_left:
+		_brawl_slash_left = ColorRect.new()
+		_brawl_slash_left.name = "BrawlSlashLeft"
+		_brawl_slash_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_slash_left.color = Color(0.0, 0.83, 1.0, 0.0)
+		_brawl_slash_left.anchor_right = 0.55
+		_brawl_slash_left.anchor_bottom = 1.0
+		_brawl_slash_left.rect_rotation = -6.0
+		_brawl_slash_left.visible = false
+		hud_ctrl.add_child(_brawl_slash_left)
+	if not _brawl_slash_right:
+		_brawl_slash_right = ColorRect.new()
+		_brawl_slash_right.name = "BrawlSlashRight"
+		_brawl_slash_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_slash_right.color = Color(1.0, 0.16, 0.24, 0.0)
+		_brawl_slash_right.anchor_left = 0.45
+		_brawl_slash_right.anchor_right = 1.0
+		_brawl_slash_right.anchor_bottom = 1.0
+		_brawl_slash_right.rect_rotation = -6.0
+		_brawl_slash_right.visible = false
+		hud_ctrl.add_child(_brawl_slash_right)
+	if not _brawl_curtain_lbl:
+		_brawl_curtain_lbl = Label.new()
+		_brawl_curtain_lbl.name = "BrawlCurtainLabel"
+		_brawl_curtain_lbl.anchor_left = 0.5
+		_brawl_curtain_lbl.anchor_top = 0.5
+		_brawl_curtain_lbl.anchor_right = 0.5
+		_brawl_curtain_lbl.anchor_bottom = 0.5
+		_brawl_curtain_lbl.margin_left = -320.0
+		_brawl_curtain_lbl.margin_top = -30.0
+		_brawl_curtain_lbl.margin_right = 320.0
+		_brawl_curtain_lbl.margin_bottom = 30.0
+		_brawl_curtain_lbl.align = Label.ALIGN_CENTER
+		_brawl_curtain_lbl.valign = Label.VALIGN_CENTER
+		_brawl_curtain_lbl.text = "¡DUELO EN EL CÉSPED!"
+		_brawl_curtain_lbl.add_font_override("font", preload("res://scenes/fonts/MenuTitleFont.tres"))
+		_brawl_curtain_lbl.add_color_override("font_color", Color(1.0, 0.85, 0.2, 1.0))
+		_brawl_curtain_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+		_brawl_curtain_lbl.add_constant_override("shadow_offset_x", 2)
+		_brawl_curtain_lbl.add_constant_override("shadow_offset_y", 3)
+		_brawl_curtain_lbl.visible = false
+		hud_ctrl.add_child(_brawl_curtain_lbl)
+
 func play_brawl_transition(banner_text: String = "¡CHISPA EN EL CÉSPED! ¡DUELO 1 VS 1!") -> void:
 	_ensure_cinematic_nodes()
+	_ensure_brawl_curtain()
 	if flash_rect:
 		flash_rect.color = Color(1.0, 1.0, 0.9, 0.75)
 		flash_rect.visible = true
@@ -127,13 +372,70 @@ func play_brawl_transition(banner_text: String = "¡CHISPA EN EL CÉSPED! ¡DUEL
 		goal_notice_label.text = banner_text
 		goal_notice_label.modulate = Color(1.0, 0.85, 0.1)
 		goal_notice_label.visible = true
+	if _brawl_slash_left and _brawl_slash_right and _brawl_curtain_lbl and is_inside_tree():
+		_brawl_slash_left.visible = true
+		_brawl_slash_right.visible = true
+		_brawl_curtain_lbl.visible = true
+		_brawl_slash_left.color.a = 0.65
+		_brawl_slash_right.color.a = 0.65
+		_brawl_curtain_lbl.modulate.a = 1.0
+		var tw = get_tree().create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(_brawl_slash_left, "color:a", 0.0, 0.35)
+		tw.tween_property(_brawl_slash_right, "color:a", 0.0, 0.35)
+		tw.tween_property(_brawl_curtain_lbl, "modulate:a", 0.0, 0.40)
+		tw.set_parallel(false)
+		tw.tween_callback(_brawl_slash_left, "hide")
+		tw.tween_callback(_brawl_slash_right, "hide")
+		tw.tween_callback(_brawl_curtain_lbl, "hide")
 	yield(get_tree().create_timer(0.18, true), "timeout")
 	if flash_rect:
 		flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
 
+func play_brawl_exit_transition() -> void:
+	_ensure_brawl_curtain()
+	if _brawl_slash_left and _brawl_slash_right and is_inside_tree():
+		_brawl_slash_left.visible = true
+		_brawl_slash_right.visible = true
+		_brawl_slash_left.color.a = 0.45
+		_brawl_slash_right.color.a = 0.45
+		var tw = get_tree().create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(_brawl_slash_left, "color:a", 0.0, 0.30)
+		tw.tween_property(_brawl_slash_right, "color:a", 0.0, 0.30)
+		tw.set_parallel(false)
+		tw.tween_callback(_brawl_slash_left, "hide")
+		tw.tween_callback(_brawl_slash_right, "hide")
+
 func show_referee_card(card_type: String, msg: String) -> void:
 	_ensure_cinematic_nodes()
-	if card_panel and card_label:
+	if card_slide_panel and card_slide_label:
+		var csb = card_slide_panel.get_stylebox("panel")
+		if card_type == "yellow":
+			card_slide_label.text = "AMARILLA"
+			card_slide_label.add_color_override("font_color", Color(1.0, 0.9, 0.2))
+			if csb is StyleBoxFlat:
+				csb.border_color = Color(1.0, 0.85, 0.1, 1.0)
+		else:
+			card_slide_label.text = "ROJA"
+			card_slide_label.add_color_override("font_color", Color(1.0, 0.35, 0.35))
+			if csb is StyleBoxFlat:
+				csb.border_color = Color(1.0, 0.16, 0.22, 1.0)
+		card_slide_panel.visible = true
+		if is_inside_tree():
+			if _card_tween and _card_tween.is_valid():
+				_card_tween.kill()
+			card_slide_panel.modulate.a = 0.0
+			card_slide_panel.margin_left = 304.0
+			_card_tween = get_tree().create_tween()
+			_card_tween.set_parallel(true)
+			_card_tween.tween_property(card_slide_panel, "modulate:a", 1.0, 0.20)
+			_card_tween.tween_property(card_slide_panel, "margin_left", 324.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_card_tween.set_parallel(false)
+			_card_tween.tween_interval(1.6)
+			_card_tween.tween_property(card_slide_panel, "modulate:a", 0.0, 0.30)
+			_card_tween.tween_callback(card_slide_panel, "hide")
+	elif card_panel and card_label:
 		card_panel.visible = true
 		card_label.text = msg
 		if card_type == "yellow":
@@ -142,13 +444,6 @@ func show_referee_card(card_type: String, msg: String) -> void:
 		else:
 			card_panel.self_modulate = Color(1.0, 0.15, 0.15, 0.95)
 			card_label.modulate = Color(1.0, 1.0, 1.0)
-	elif goal_notice_label:
-		goal_notice_label.text = msg
-		if card_type == "yellow":
-			goal_notice_label.modulate = Color(1.0, 0.9, 0.1)
-		else:
-			goal_notice_label.modulate = Color(1.0, 0.2, 0.2)
-		goal_notice_label.visible = true
 
 func hide_referee_card() -> void:
 	if card_panel:
@@ -208,6 +503,7 @@ func _update_controls_hint() -> void:
 			controls_hint.text = "PES: Cruz: Pase corto | □: Disparo | L+□: Tiro Especial | Δ: Pase al hueco | O: Centro | R: Sprint | L: Manual"
 
 func _process(delta: float) -> void:
+	_sync_scoreboard_offset()
 	# Actualización continua de barra y texto de Furia en cada frame
 	var players = get_tree().get_nodes_in_group("player")
 	if players.size() > 0:
@@ -297,6 +593,8 @@ var pause_resume_btn = null
 var pause_controls_btn = null
 var pause_restart_btn = null
 var pause_exit_btn = null
+var pause_diagram_panel = null
+const DIAGRAM_BUILDER = preload("res://scripts/ControlsDiagramBuilder.gd")
 
 func _ensure_pause_config_button() -> void:
 	if not pause_panel:
@@ -352,6 +650,18 @@ func _ensure_pause_config_button() -> void:
 		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
 		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
 
+	var old_details = target_container.get_node_or_null("PauseDetails")
+	if old_details:
+		old_details.visible = false
+	pause_panel.margin_left = -360.0
+	pause_panel.margin_right = 360.0
+	pause_panel.margin_top = -230.0
+	pause_panel.margin_bottom = 230.0
+	var gs = get_node_or_null("/root/GameSettings")
+	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
+	pause_diagram_panel = DIAGRAM_BUILDER.build_diagram_panel("FOOTBALL", is_pes)
+	target_container.add_child(pause_diagram_panel)
+
 	_update_pause_controls_text()
 
 func _update_pause_controls_text() -> void:
@@ -360,6 +670,8 @@ func _update_pause_controls_text() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
 	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clásico (FIFA)"
+	if pause_diagram_panel:
+		DIAGRAM_BUILDER.update_diagram_panel(pause_diagram_panel, "FOOTBALL", is_pes)
 
 func _on_pause_resume_pressed() -> void:
 	if get_tree().paused:
@@ -425,6 +737,8 @@ func _update_clock_and_hud() -> void:
 
 	if clock_label:
 		clock_label.text = "%02d:%02d" % [match_min, match_sec]
+	if laliga_clock_lbl:
+		laliga_clock_lbl.text = "%02d:%02d" % [match_min, match_sec]
 
 	var p_score: int = 0
 	var opp_score: int = 0
@@ -441,6 +755,10 @@ func _update_clock_and_hud() -> void:
 
 	if score_label:
 		score_label.text = "MARCADOR: JUGADOR  [ %d ]  -  [ %d ]  RIVAL" % [p_score, opp_score]
+	if laliga_can_goals_lbl:
+		laliga_can_goals_lbl.text = str(p_score)
+	if laliga_riv_goals_lbl:
+		laliga_riv_goals_lbl.text = str(opp_score)
 
 func get_player_score() -> int:
 	if mechanics and mechanics.has_method("get_player_score"):
@@ -493,8 +811,29 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 	goal_notice_label.visible = true
 	_update_clock_and_hud()
 
+	if goal_slide_panel and goal_slide_label and is_inside_tree():
+		var gsb = goal_slide_panel.get_stylebox("panel")
+		var team_col = Color(0.0, 0.831373, 1.0, 1.0) if is_rival_goal else Color(1.0, 0.164706, 0.235294, 1.0)
+		goal_slide_label.text = "¡GOOOOL! CANTERANO" if is_rival_goal else "¡GOOOOL! RIVAL"
+		goal_slide_label.add_color_override("font_color", team_col)
+		if gsb is StyleBoxFlat:
+			gsb.border_color = team_col
+		goal_slide_panel.visible = true
+		if _goal_tween and _goal_tween.is_valid():
+			_goal_tween.kill()
+		goal_slide_panel.modulate.a = 0.0
+		goal_slide_panel.margin_left = -40.0
+		_goal_tween = get_tree().create_tween()
+		_goal_tween.set_parallel(true)
+		_goal_tween.tween_property(goal_slide_panel, "modulate:a", 1.0, 0.22)
+		_goal_tween.tween_property(goal_slide_panel, "margin_left", 18.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_goal_tween.set_parallel(false)
+		_goal_tween.tween_interval(1.6)
+		_goal_tween.tween_property(goal_slide_panel, "modulate:a", 0.0, 0.28)
+		_goal_tween.tween_callback(goal_slide_panel, "hide")
+
 	# El partido cronometrado continúa hasta los 90 minutos reglamentarios
-	yield(get_tree().create_timer(1.8), "timeout")
+	yield(get_tree().create_timer(1.6), "timeout")
 	if not match_finished:
 		goal_notice_label.visible = false
 
@@ -581,6 +920,8 @@ func _finish_match_90_minutes() -> void:
 	cur_stats["matchday"] = cur_stats.get("matchday", 1) + 1
 	cur_stats["day"] = cur_stats.get("day", 1) + 1
 	get_tree().root.set_meta("gtp_stats", cur_stats)
+	get_tree().root.set_meta("gtp_post_match_night", true)
+	get_tree().root.set_meta("gtp_last_match_result", "%d - %d" % [p_score, opp_score])
 
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs and gs.has_method("save_progress"):
@@ -623,6 +964,8 @@ func finish_match_disqualification() -> void:
 	cur_stats["matchday"] = cur_stats.get("matchday", 1) + 1
 	cur_stats["day"] = cur_stats.get("day", 1) + 1
 	get_tree().root.set_meta("gtp_stats", cur_stats)
+	get_tree().root.set_meta("gtp_post_match_night", true)
+	get_tree().root.set_meta("gtp_last_match_result", "Descalificacion")
 
 	# --- Incrementar tarjetas rojas acumuladas ---
 	# Regla de carrera: 1 Roja = 1 Jornada de Suspensión; >= 2 Rojas (o disciplina <= 0) = EXPELLED_EARLY

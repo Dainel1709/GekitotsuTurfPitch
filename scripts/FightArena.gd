@@ -25,6 +25,7 @@ var pause_resume_btn = null
 var pause_controls_btn = null
 var pause_restart_btn = null
 var pause_exit_btn = null
+var pause_diagram_panel = null
 var shake_intensity: float = 0.0
 var shake_decay: float = 18.0
 var _combo_hide_timer: float = 0.0
@@ -185,10 +186,10 @@ func _setup_pause_menu() -> void:
 	pause_panel.anchor_top = 0.5
 	pause_panel.anchor_right = 0.5
 	pause_panel.anchor_bottom = 0.5
-	pause_panel.margin_left = -160.0
-	pause_panel.margin_top = -120.0
-	pause_panel.margin_right = 160.0
-	pause_panel.margin_bottom = 120.0
+	pause_panel.margin_left = -390.0
+	pause_panel.margin_top = -250.0
+	pause_panel.margin_right = 390.0
+	pause_panel.margin_bottom = 250.0
 	pause_panel.visible = false
 	ui_layer.add_child(pause_panel)
 
@@ -237,6 +238,13 @@ func _setup_pause_menu() -> void:
 		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
 		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
 
+	var diagram_builder = load("res://scripts/ControlsDiagramBuilder.gd")
+	if diagram_builder:
+		var gs = get_node_or_null("/root/GameSettings")
+		var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
+		pause_diagram_panel = diagram_builder.build_diagram_panel("FIGHT", is_pes)
+		vbox.add_child(pause_diagram_panel)
+
 	_update_arena_controls_label()
 
 func _update_arena_controls_label() -> void:
@@ -271,6 +279,11 @@ func _on_arena_controls_pressed() -> void:
 	if gs and gs.has_method("toggle_control_scheme"):
 		gs.toggle_control_scheme()
 	_update_arena_controls_label()
+	if pause_diagram_panel:
+		var diagram_builder = load("res://scripts/ControlsDiagramBuilder.gd")
+		if diagram_builder:
+			var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
+			diagram_builder.update_diagram_panel(pause_diagram_panel, "FIGHT", is_pes)
 
 func _on_arena_restart_pressed() -> void:
 	is_arena_paused = false
@@ -479,6 +492,23 @@ func _finish_fight(player_won: bool) -> void:
 			else:
 				cur_stats["discipline"] = max(0, cur_stats.get("discipline", 0) - 12)
 			get_tree().root.set_meta("gtp_stats", cur_stats)
+
+		# Transición limpia de salida del duelo en cancha antes de volver al partido
+		var exit_layer = get_node_or_null("CanvasLayer")
+		if exit_layer and is_inside_tree():
+			var flash = ColorRect.new()
+			flash.anchor_left = 0.0
+			flash.anchor_top = 0.0
+			flash.anchor_right = 1.0
+			flash.anchor_bottom = 1.0
+			flash.color = Color(0.05, 0.12, 0.28, 0.0)
+			flash.pause_mode = Node.PAUSE_MODE_PROCESS
+			flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			exit_layer.add_child(flash)
+			var tw = get_tree().create_tween()
+			tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+			tw.tween_property(flash, "color:a", 0.85, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			yield(tw, "finished")
 
 		emit_signal("brawl_finished", player_won)
 		# Retorno exacto al partido: ¡NO cambiar de escena a MainGame.tscn!

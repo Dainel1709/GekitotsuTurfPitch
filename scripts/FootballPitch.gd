@@ -192,17 +192,17 @@ func apply_ally_formation_4213() -> void:
 			gk.formation_name = "4-2-1-3"
 			gk.global_transform.origin = Vector3(0.0, 0.8, 26.8)
 
-	# 3. 9 Compañeros IA en 4-2-1-3 (todos en campo Sur, Z >= 0.0)
+	# 3. 9 Compañeros IA en 4-2-1-3 (todos en campo Sur, Z >= 0.0, ancho 68m)
 	var slots = [
-		{"slot": "LB", "pos": Vector3(-13.0, 0.8, 19.5)},
-		{"slot": "LCB", "pos": Vector3(-4.8, 0.8, 20.5)},
-		{"slot": "RCB", "pos": Vector3(4.8, 0.8, 20.5)},
-		{"slot": "RB", "pos": Vector3(13.0, 0.8, 19.5)},
-		{"slot": "LDM", "pos": Vector3(-5.2, 0.8, 12.5)},
-		{"slot": "RDM", "pos": Vector3(5.2, 0.8, 12.5)},
+		{"slot": "LB", "pos": Vector3(-24.0, 0.8, 19.5)},
+		{"slot": "LCB", "pos": Vector3(-8.5, 0.8, 21.0)},
+		{"slot": "RCB", "pos": Vector3(8.5, 0.8, 21.0)},
+		{"slot": "RB", "pos": Vector3(24.0, 0.8, 19.5)},
+		{"slot": "LDM", "pos": Vector3(-9.5, 0.8, 12.5)},
+		{"slot": "RDM", "pos": Vector3(9.5, 0.8, 12.5)},
 		{"slot": "CAM", "pos": Vector3(0.0, 0.8, 6.5)},
-		{"slot": "LW", "pos": Vector3(-12.5, 0.8, 2.0)},
-		{"slot": "RW", "pos": Vector3(12.5, 0.8, 2.0)}
+		{"slot": "LW", "pos": Vector3(-22.5, 0.8, 2.2)},
+		{"slot": "RW", "pos": Vector3(22.5, 0.8, 2.2)}
 	]
 	var teammates = get_tree().get_nodes_in_group("teammates")
 	for i in range(min(teammates.size(), slots.size())):
@@ -228,55 +228,55 @@ func set_rival_formation(form_name: String) -> void:
 			gk.formation_name = form_name
 			gk.global_transform.origin = Vector3(0.0, 0.8, -26.8)
 
-	# Todas las posiciones rivales en campo Norte (Z <= -1.5) para respetar saque inicial
+	# Todas las posiciones rivales en campo Norte (Z <= -1.5, ancho 68m) para respetar saque inicial
 	var formation_slots = {
 		"4-4-2": [
-			{"slot": "LB", "pos": Vector3(-13.0, 0.8, -19.0)},
-			{"slot": "LCB", "pos": Vector3(-4.5, 0.8, -20.0)},
-			{"slot": "RCB", "pos": Vector3(4.5, 0.8, -20.0)},
-			{"slot": "RB", "pos": Vector3(13.0, 0.8, -19.0)},
-			{"slot": "LM", "pos": Vector3(-12.5, 0.8, -10.0)},
-			{"slot": "LCM", "pos": Vector3(-4.0, 0.8, -10.5)},
-			{"slot": "RCM", "pos": Vector3(4.0, 0.8, -10.5)},
-			{"slot": "RM", "pos": Vector3(12.5, 0.8, -10.0)},
-			{"slot": "LST", "pos": Vector3(-4.0, 0.8, -2.5)},
-			{"slot": "RST", "pos": Vector3(4.0, 0.8, -2.5)}
+			{"slot": "LB", "pos": Vector3(-24.0, 0.8, -19.5)},
+			{"slot": "LCB", "pos": Vector3(-8.5, 0.8, -21.0)},
+			{"slot": "RCB", "pos": Vector3(8.5, 0.8, -21.0)},
+			{"slot": "RB", "pos": Vector3(24.0, 0.8, -19.5)},
+			{"slot": "LM", "pos": Vector3(-22.5, 0.8, -10.5)},
+			{"slot": "LCM", "pos": Vector3(-8.0, 0.8, -11.0)},
+			{"slot": "RCM", "pos": Vector3(8.0, 0.8, -11.0)},
+			{"slot": "RM", "pos": Vector3(22.5, 0.8, -10.5)},
+			{"slot": "LST", "pos": Vector3(-6.5, 0.8, -2.5)},
+			{"slot": "RST", "pos": Vector3(6.5, 0.8, -2.5)}
 		],
 		"5-2-3": [
-			{"slot": "LWB", "pos": Vector3(-14.0, 0.8, -17.0)},
-			{"slot": "LCB", "pos": Vector3(-7.0, 0.8, -20.0)},
-			{"slot": "CB", "pos": Vector3(0.0, 0.8, -21.0)},
-			{"slot": "RCB", "pos": Vector3(7.0, 0.8, -20.0)},
-			{"slot": "RWB", "pos": Vector3(14.0, 0.8, -17.0)},
-			{"slot": "LCM", "pos": Vector3(-4.5, 0.8, -10.0)},
-			{"slot": "RCM", "pos": Vector3(4.5, 0.8, -10.0)},
-			{"slot": "LW", "pos": Vector3(-12.0, 0.8, -3.5)},
+			{"slot": "LWB", "pos": Vector3(-25.0, 0.8, -17.5)},
+			{"slot": "LCB", "pos": Vector3(-11.5, 0.8, -20.5)},
+			{"slot": "CB", "pos": Vector3(0.0, 0.8, -21.5)},
+			{"slot": "RCB", "pos": Vector3(11.5, 0.8, -20.5)},
+			{"slot": "RWB", "pos": Vector3(25.0, 0.8, -17.5)},
+			{"slot": "LCM", "pos": Vector3(-8.0, 0.8, -10.5)},
+			{"slot": "RCM", "pos": Vector3(8.0, 0.8, -10.5)},
+			{"slot": "LW", "pos": Vector3(-22.0, 0.8, -3.5)},
 			{"slot": "ST", "pos": Vector3(0.0, 0.8, -4.0)},
-			{"slot": "RW", "pos": Vector3(12.0, 0.8, -3.5)}
+			{"slot": "RW", "pos": Vector3(22.0, 0.8, -3.5)}
 		],
 		"4-3-3": [
-			{"slot": "LB", "pos": Vector3(-13.0, 0.8, -19.0)},
-			{"slot": "LCB", "pos": Vector3(-4.5, 0.8, -20.0)},
-			{"slot": "RCB", "pos": Vector3(4.5, 0.8, -20.0)},
-			{"slot": "RB", "pos": Vector3(13.0, 0.8, -19.0)},
-			{"slot": "LCM", "pos": Vector3(-6.0, 0.8, -10.0)},
-			{"slot": "CM", "pos": Vector3(0.0, 0.8, -11.5)},
-			{"slot": "RCM", "pos": Vector3(6.0, 0.8, -10.0)},
-			{"slot": "LW", "pos": Vector3(-12.0, 0.8, -3.5)},
+			{"slot": "LB", "pos": Vector3(-24.0, 0.8, -19.5)},
+			{"slot": "LCB", "pos": Vector3(-8.5, 0.8, -21.0)},
+			{"slot": "RCB", "pos": Vector3(8.5, 0.8, -21.0)},
+			{"slot": "RB", "pos": Vector3(24.0, 0.8, -19.5)},
+			{"slot": "LCM", "pos": Vector3(-10.5, 0.8, -10.5)},
+			{"slot": "CM", "pos": Vector3(0.0, 0.8, -12.0)},
+			{"slot": "RCM", "pos": Vector3(10.5, 0.8, -10.5)},
+			{"slot": "LW", "pos": Vector3(-22.0, 0.8, -3.5)},
 			{"slot": "ST", "pos": Vector3(0.0, 0.8, -4.0)},
-			{"slot": "RW", "pos": Vector3(12.0, 0.8, -3.5)}
+			{"slot": "RW", "pos": Vector3(22.0, 0.8, -3.5)}
 		],
 		"5-3-2": [
-			{"slot": "LWB", "pos": Vector3(-14.0, 0.8, -17.0)},
-			{"slot": "LCB", "pos": Vector3(-7.0, 0.8, -20.0)},
-			{"slot": "CB", "pos": Vector3(0.0, 0.8, -21.0)},
-			{"slot": "RCB", "pos": Vector3(7.0, 0.8, -20.0)},
-			{"slot": "RWB", "pos": Vector3(14.0, 0.8, -17.0)},
-			{"slot": "LCM", "pos": Vector3(-6.0, 0.8, -10.0)},
-			{"slot": "CM", "pos": Vector3(0.0, 0.8, -11.0)},
-			{"slot": "RCM", "pos": Vector3(6.0, 0.8, -10.0)},
-			{"slot": "LST", "pos": Vector3(-4.0, 0.8, -2.5)},
-			{"slot": "RST", "pos": Vector3(4.0, 0.8, -2.5)}
+			{"slot": "LWB", "pos": Vector3(-25.0, 0.8, -17.5)},
+			{"slot": "LCB", "pos": Vector3(-11.5, 0.8, -20.5)},
+			{"slot": "CB", "pos": Vector3(0.0, 0.8, -21.5)},
+			{"slot": "RCB", "pos": Vector3(11.5, 0.8, -20.5)},
+			{"slot": "RWB", "pos": Vector3(25.0, 0.8, -17.5)},
+			{"slot": "LCM", "pos": Vector3(-10.5, 0.8, -10.5)},
+			{"slot": "CM", "pos": Vector3(0.0, 0.8, -11.5)},
+			{"slot": "RCM", "pos": Vector3(10.5, 0.8, -10.5)},
+			{"slot": "LST", "pos": Vector3(-6.5, 0.8, -2.5)},
+			{"slot": "RST", "pos": Vector3(6.5, 0.8, -2.5)}
 		]
 	}
 

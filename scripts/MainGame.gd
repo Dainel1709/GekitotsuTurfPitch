@@ -54,6 +54,9 @@ var _btn_base_y: Dictionary = {}
 var _is_transitioning_scene: bool = false
 var _pending_visibility: Dictionary = {}
 var _pending_bottom_bar_visible: bool = false
+var _post_match_night_mode: bool = false
+var _skip_next_league_beats: bool = false
+var _last_match_score_text: String = ""
 
 func _clean(txt: String) -> String:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -109,6 +112,13 @@ func _ready() -> void:
 		config_button.text = "Config"
 
 	_sync_from_save_file()
+	if get_tree() and get_tree().root:
+		if get_tree().root.has_meta("gtp_post_match_night"):
+			_post_match_night_mode = bool(get_tree().root.get_meta("gtp_post_match_night"))
+			get_tree().root.remove_meta("gtp_post_match_night")
+		if get_tree().root.has_meta("gtp_last_match_result"):
+			_last_match_score_text = str(get_tree().root.get_meta("gtp_last_match_result"))
+			get_tree().root.remove_meta("gtp_last_match_result")
 	_setup_story_manager()
 	_setup_admin_panel()
 	_setup_title_confirm_panel()
@@ -355,7 +365,7 @@ func update_ui() -> void:
 
 	if balance_label:
 		balance_label.visible = true
-		balance_label.text = _clean("Tendencia del Arbol: %s (Delta: %+d | F: %d vs C: %d)" % [branch_name, delta_val, f_score, s_score])
+		balance_label.text = _clean("Tendencia del Arbol: %s (Futbol: %d vs Callejon: %d)" % [branch_name, f_score, s_score])
 		if delta_val >= 10:
 			balance_label.modulate = Color(0.25, 0.95, 0.45)
 		elif delta_val <= -10:
@@ -421,41 +431,71 @@ func update_ui() -> void:
 				{"banner": "FIN DEL CAMINO", "text": "*** FIN DEL CAMINO! ***\n" + ending}
 			], true)
 		else:
+			if _post_match_night_mode:
+				if left_button:
+					left_button.visible = true
+					left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
+				if right_button:
+					right_button.visible = true
+					right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
+				_show_bottom_bar(false, false, false, false, false, false)
+				var score_note = (" (%s)" % _last_match_score_text) if _last_match_score_text != "" else ""
+				_start_story_beats([
+					{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note}
+				], true)
+			else:
+				if left_button:
+					left_button.visible = true
+					left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
+				if right_button:
+					right_button.visible = true
+					right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
+				_show_bottom_bar(true, matchday <= 8, true, false, true, false)
+				if gs and gs.suspended_next_match and matchday <= 8 and match_button:
+					match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
+				elif match_button:
+					match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
+
+				var susp_note = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sancion antes del siguiente partido." if (gs and gs.suspended_next_match and matchday <= 8) else ""
+				var skip_b = _skip_next_league_beats
+				_skip_next_league_beats = false
+				_start_story_beats([
+					{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s\n\n%s" % [title, prompt]},
+					{"banner": "JORNADA %d // ENCRUCIJADA (%s)" % [min(8, matchday), branch_name], "text": "(%s) %s%s" % [dyn_title, dyn_prompt, susp_note]}
+				], skip_b)
+	else:
+		if _post_match_night_mode:
 			if left_button:
 				left_button.visible = true
-				left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
+				left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
 			if right_button:
 				right_button.visible = true
-				right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
+				right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
+			_show_bottom_bar(false, false, false, false, false, false)
+			var score_note_fb = (" (%s)" % _last_match_score_text) if _last_match_score_text != "" else ""
+			_start_story_beats([
+				{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note_fb}
+			], true)
+		else:
+			if left_button:
+				left_button.visible = true
+				left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
+			if right_button:
+				right_button.visible = true
+				right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
 			_show_bottom_bar(true, matchday <= 8, true, false, true, false)
 			if gs and gs.suspended_next_match and matchday <= 8 and match_button:
 				match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
 			elif match_button:
 				match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
 
-			var susp_note = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sancion antes del siguiente partido." if (gs and gs.suspended_next_match and matchday <= 8) else ""
+			var susp_txt = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sancion para continuar." if (gs and gs.suspended_next_match and matchday <= 8) else ""
+			var skip_b_fb = _skip_next_league_beats
+			_skip_next_league_beats = false
 			_start_story_beats([
-				{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s\n\n%s" % [title, prompt]},
-				{"banner": "JORNADA %d // ENCRUCIJADA (%s)" % [min(8, matchday), branch_name], "text": "(%s) %s%s" % [dyn_title, dyn_prompt, susp_note]}
-			], false)
-	else:
-		if left_button:
-			left_button.visible = true
-			left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
-		if right_button:
-			right_button.visible = true
-			right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
-		_show_bottom_bar(true, matchday <= 8, true, false, true, false)
-		if gs and gs.suspended_next_match and matchday <= 8 and match_button:
-			match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
-		elif match_button:
-			match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
-
-		var susp_txt = "\n\n(SUSPENSION - 1 JORNADA DE SANCION) Cumple tu sancion para continuar." if (gs and gs.suspended_next_match and matchday <= 8) else ""
-		_start_story_beats([
-			{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s - %s\n\n%s" % [dyn_title, branch_name, dyn_prompt]},
-			{"banner": "JORNADA %d // NOCHE EN EL CALLEJON" % min(8, matchday), "text": "La Encrucijada de la Cantera: dedicas el dia a entrenar con disciplina o buscas dinero y combate en el callejon?%s" % susp_txt}
-		], false)
+				{"banner": "JORNADA %d // CANTERA DE DIA" % min(8, matchday), "text": "%s - %s\n\n%s" % [dyn_title, branch_name, dyn_prompt]},
+				{"banner": "JORNADA %d // NOCHE EN EL CALLEJON" % min(8, matchday), "text": "La Encrucijada de la Cantera: dedicas el dia a entrenar con disciplina o buscas dinero y combate en el callejon?%s" % susp_txt}
+			], skip_b_fb)
 	_setup_focus()
 
 # --- Pantallas del Flujo Narrativo ---
@@ -763,6 +803,9 @@ func _on_left_choice_pressed() -> void:
 		s["day"] += 1
 		get_tree().root.set_meta("gtp_stats", s)
 	_save_current_state()
+	if _post_match_night_mode:
+		_finish_night_decision("Entrenaste en silencio bajo los focos de la cantera (+15 Disciplina). Amanece una nueva jornada lista para jugar.")
+		return
 	update_ui()
 
 func _on_right_choice_pressed() -> void:
@@ -795,6 +838,24 @@ func _on_right_choice_pressed() -> void:
 		s["day"] += 1
 		get_tree().root.set_meta("gtp_stats", s)
 	_save_current_state()
+	if _post_match_night_mode:
+		_finish_night_decision("Cerraste la noche imponiendo respeto en el callejon (+5 Combate, +20 Reputacion, +$500). Amanece una nueva jornada lista para jugar.")
+		return
+	update_ui()
+
+func _finish_night_decision(summary_text: String) -> void:
+	_post_match_night_mode = false
+	_skip_next_league_beats = true
+	if left_button:
+		left_button.visible = false
+	if right_button:
+		right_button.visible = false
+	_show_bottom_bar(false, false, false, false, false, false)
+	if description_label:
+		description_label.text = _clean(summary_text)
+		description_label.percent_visible = 1.0
+	if is_inside_tree() and get_tree():
+		yield(get_tree().create_timer(1.0, true), "timeout")
 	update_ui()
 
 func _on_third_academy_pressed() -> void:

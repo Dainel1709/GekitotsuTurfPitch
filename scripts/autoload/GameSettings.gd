@@ -298,17 +298,17 @@ func rebalance_story_tree(combate: int, disciplina: int, reputacion: int, goals:
 		active_branch_id = "ELITE_FOOTBALL"
 		active_branch_name = "Rama Élite Deportiva"
 		dynamic_event_title = "Ojeadores en la Grada (J%d)" % matchday
-		dynamic_event_prompt = "Los visores del primer equipo siguen cada pase tuyo. Tu perfil futbolístico domina el árbol (Delta +%d): el Golden Boy está al alcance si mantienes la disciplina y sumas G+A." % balance_delta
+		dynamic_event_prompt = "Los visores del primer equipo siguen cada pase tuyo. Tu perfil futbolístico domina el camino: el Golden Boy está al alcance si mantienes la disciplina y sumas G+A."
 	elif balance_delta <= -10:
 		active_branch_id = "STREET_BRAWLER"
 		active_branch_name = "Rama Submundo Callejero"
 		dynamic_event_title = "Presión del Submundo (J%d)" % matchday
-		dynamic_event_prompt = "Tu fama en el callejón supera al césped (Delta %d). Promotores clandestinos y pandillas rivales te buscan tras cada partido; las emboscadas y ofertas de pelea acechan." % balance_delta
+		dynamic_event_prompt = "Tu fama en el callejón supera al césped. Promotores clandestinos y pandillas rivales te buscan tras cada partido; las emboscadas y ofertas de pelea acechan."
 	else:
 		active_branch_id = "DUAL_LIFE"
 		active_branch_name = "Rama Doble Vida"
 		dynamic_event_title = "Dilema de Doble Vida (J%d)" % matchday
-		dynamic_event_prompt = "Caminas sobre la cuerda floja entre la cantera y el asfalto (Delta %+d). Un paso hacia el club o hacia el callejón inclinará tu destino definitivo." % balance_delta
+		dynamic_event_prompt = "Caminas sobre la cuerda floja entre la cantera y el asfalto. Un paso hacia el club o hacia el callejón inclinará tu destino definitivo."
 
 	return active_branch_id
 

@@ -260,12 +260,13 @@ func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float 
 
 	# Tarjeta según gravedad y reincidencia
 	var card_result: String = "none"
-	if referee_ref and referee_ref.has_method("issue_card") and severity >= 0.9:
-		card_result = referee_ref.issue_card(fouler, severity >= 1.8)
-		if card_result == "red":
-			_handle_red_card(fouler)
-		elif card_result == "yellow":
-			_show_hud_card("yellow", "¡TARJETA AMARILLA! Falta sancionada por el árbitro")
+	if referee_ref and referee_ref.has_method("issue_card"):
+		if severity >= 1.0:
+			card_result = referee_ref.issue_card(fouler, severity >= 2.2)
+			if card_result == "red":
+				_handle_red_card(fouler)
+			elif card_result == "yellow":
+				_show_hud_card("yellow", "¡TARJETA AMARILLA! Falta sancionada por el árbitro")
 
 	# ¿Dentro del área penal del infractor?
 	var in_penalty_box: bool = false
@@ -304,8 +305,6 @@ func _handle_red_card(actor: Node) -> void:
 
 func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: String) -> void:
 	state = MatchState.STOPPAGE
-	set_piece_pause_timer = SET_PIECE_PAUSE_TIME
-	stoppage_timer = SET_PIECE_PAUSE_TIME
 	restart_cooldown = 1.8
 	awaiting_player_restart = false
 	player_restart_timeout = 0.0
@@ -314,8 +313,15 @@ func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: St
 	pending_restart_spot = spot
 	active_restart_taker = _find_restart_taker(pending_restart_team, pending_restart_type)
 
+	var pause_duration: float = SET_PIECE_PAUSE_TIME
+	if rule_type == "throw_in" and active_restart_taker and active_restart_taker is Spatial and is_instance_valid(active_restart_taker):
+		var dist_to_spot = active_restart_taker.global_transform.origin.distance_to(_get_taker_target_pos())
+		pause_duration = clamp(0.85 + dist_to_spot / 12.0, 1.2, 2.4)
+	set_piece_pause_timer = pause_duration
+	stoppage_timer = pause_duration
+
 	if referee_ref and referee_ref.has_method("trigger_whistle_flash"):
-		referee_ref.trigger_whistle_flash(SET_PIECE_PAUSE_TIME)
+		referee_ref.trigger_whistle_flash(pause_duration)
 	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
 		referee_ref.is_stopped_for_set_piece = true
 
@@ -512,18 +518,29 @@ func _find_restart_taker(team: int, rule_type: String) -> Node:
 	var grp = "teammates" if team == 1 else "opponents"
 	if rule_type == "throw_in":
 		var want_left: bool = pending_restart_spot.x < 0.0
-		var target_slots = ["LB", "LWB"] if want_left else ["RB", "RWB"]
+		var primary_slots = ["LB", "LWB"] if want_left else ["RB", "RWB"]
 		for m in tree.get_nodes_in_group(grp):
 			if m is Spatial and is_instance_valid(m):
+				if ("role" in m and m.role == "goalkeeper") or ("tactical_slot" in m and m.tactical_slot == "GK"):
+					continue
 				if "is_sent_off" in m and m.is_sent_off:
 					continue
-				if "tactical_slot" in m and m.tactical_slot in target_slots:
+				if "tactical_slot" in m and m.tactical_slot in primary_slots:
+					return m
+		var fallback_slots = ["LW", "LM", "LCM", "LDM"] if want_left else ["RW", "RM", "RCM", "RDM"]
+		for m in tree.get_nodes_in_group(grp):
+			if m is Spatial and is_instance_valid(m):
+				if ("role" in m and m.role == "goalkeeper") or ("tactical_slot" in m and m.tactical_slot == "GK"):
+					continue
+				if "is_sent_off" in m and m.is_sent_off:
+					continue
+				if "tactical_slot" in m and m.tactical_slot in fallback_slots:
 					return m
 	var best: Node = null
 	var best_dist: float = 999999.0
 	for m in tree.get_nodes_in_group(grp):
 		if m is Spatial and is_instance_valid(m):
-			if "role" in m and m.role == "goalkeeper":
+			if ("role" in m and m.role == "goalkeeper") or ("tactical_slot" in m and m.tactical_slot == "GK"):
 				continue
 			if "is_sent_off" in m and m.is_sent_off:
 				continue

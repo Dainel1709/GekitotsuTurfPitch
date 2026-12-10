@@ -756,7 +756,8 @@ func _execute_tackle() -> void:
 		if "facing_direction" in carrier and facing_direction.dot(carrier.facing_direction) > 0.7 and randf() < 0.25:
 			var rules = _find_match_rules()
 			if rules and rules.has_method("report_foul"):
-				var foul_res = rules.report_foul(self, carrier, my_pos, 1.0, true)
+				var sev: float = 1.0 if randf() < 0.35 else 0.6
+				var foul_res = rules.report_foul(self, carrier, my_pos, sev, true)
 				if foul_res.get("called", false):
 					tackle_cooldown = 0.65
 					return
@@ -1567,8 +1568,10 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	fury = 0.0
 	emit_signal("fury_changed", fury, max_fury)
 
-	# 4. Mostrar resultado del duelo en PitchHUD
+	# 4. Mostrar resultado del duelo en PitchHUD y cortinilla de salida
 	var hud = _find_pitch_hud()
+	if hud and hud.has_method("play_brawl_exit_transition"):
+		hud.play_brawl_exit_transition()
 	if hud and hud.has_method("show_duel_result"):
 		var result_msg = "¡RIVAL NOQUEADO EN EL CÉSPED!" if player_won else "¡RYU ATURDIDO!"
 		hud.show_duel_result(result_msg, player_won)
