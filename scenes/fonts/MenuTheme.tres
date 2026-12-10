@@ -1,6 +1,18 @@
-[gd_resource type="Theme" load_steps=2 format=2]
+[gd_resource type="Theme" load_steps=3 format=2]
 
 [ext_resource path="res://scenes/fonts/MenuFont.tres" type="DynamicFont" id=1]
+[ext_resource path="res://scenes/fonts/ButtonRussoFont.tres" type="DynamicFont" id=2]
 
 [resource]
 default_font = ExtResource( 1 )
+Button/colors/font_color = Color( 0.960784, 0.968627, 0.980392, 1 )
+Button/colors/font_color_disabled = Color( 0.55, 0.58, 0.65, 0.65 )
+Button/colors/font_color_focus = Color( 1, 0.819608, 0.4, 1 )
+Button/colors/font_color_hover = Color( 1, 0.819608, 0.4, 1 )
+Button/colors/font_color_pressed = Color( 1, 0.819608, 0.4, 1 )
+Button/fonts/font = ExtResource( 2 )
+CheckButton/colors/font_color = Color( 0.960784, 0.968627, 0.980392, 1 )
+CheckButton/colors/font_color_focus = Color( 1, 0.819608, 0.4, 1 )
+CheckButton/colors/font_color_hover = Color( 1, 0.819608, 0.4, 1 )
+CheckButton/colors/font_color_pressed = Color( 1, 0.819608, 0.4, 1 )
+CheckButton/fonts/font = ExtResource( 2 )

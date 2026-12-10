@@ -105,6 +105,10 @@ func _ready() -> void:
 	info_label.align = Label.ALIGN_CENTER
 	info_label.autowrap = true
 	info_label.modulate = Color(0.8, 0.9, 1.0)
+	info_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	info_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+	info_label.add_constant_override("shadow_offset_x", 1)
+	info_label.add_constant_override("shadow_offset_y", 2)
 	add_child(info_label)
 
 	# Visor de Balanceo DeSiGNAR en vivo
@@ -117,6 +121,10 @@ func _ready() -> void:
 	balance_viewer_label.align = Label.ALIGN_CENTER
 	balance_viewer_label.autowrap = true
 	balance_viewer_label.modulate = Color(1.0, 0.9, 0.35)
+	balance_viewer_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	balance_viewer_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+	balance_viewer_label.add_constant_override("shadow_offset_x", 1)
+	balance_viewer_label.add_constant_override("shadow_offset_y", 2)
 	add_child(balance_viewer_label)
 
 	# Barra superior fija de ajuste rápido y acciones
@@ -487,6 +495,10 @@ func _create_node_card(node_id: String, pos: Vector2, size: Vector2, title_txt: 
 	lbl_desc.text = desc_txt
 	lbl_desc.modulate = Color(0.85, 0.9, 0.95) if is_favored else Color(0.45, 0.48, 0.54)
 	lbl_desc.clip_text = true
+	lbl_desc.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl_desc.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+	lbl_desc.add_constant_override("shadow_offset_x", 1)
+	lbl_desc.add_constant_override("shadow_offset_y", 2)
 	vbox.add_child(lbl_desc)
 
 	var btn = Button.new()

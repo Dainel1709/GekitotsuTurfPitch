@@ -1,9 +1,11 @@
-[gd_scene load_steps=8 format=2]
+[gd_scene load_steps=10 format=2]
 
 [ext_resource path="res://scripts/TitleScreen.gd" type="Script" id=1]
 [ext_resource path="res://assets/textures/backgrounds/title_screen_bg.png" type="Texture" id=2]
-[ext_resource path="res://scenes/fonts/MenuSubtitleFont.tres" type="DynamicFont" id=3]
-[ext_resource path="res://scenes/fonts/MenuFont.tres" type="DynamicFont" id=4]
+[ext_resource path="res://scenes/fonts/TitleGamerockFont.tres" type="DynamicFont" id=3]
+[ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=4]
+[ext_resource path="res://scenes/fonts/ButtonRussoFont.tres" type="DynamicFont" id=5]
+[ext_resource path="res://scenes/fonts/MenuTheme.tres" type="Theme" id=6]
 
 [sub_resource type="StyleBoxFlat" id=4]
 bg_color = Color( 0.0392157, 0.0627451, 0.109804, 0.568627 )
@@ -35,6 +37,7 @@ corner_radius_bottom_left = 6
 [node name="TitleScreen" type="Control"]
 anchor_right = 1.0
 anchor_bottom = 1.0
+theme = ExtResource( 6 )
 script = ExtResource( 1 )
 
 [node name="Background" type="ColorRect" parent="."]
@@ -86,7 +89,10 @@ alignment = 1
 margin_right = 608.0
 margin_bottom = 24.0
 rect_min_size = Vector2( 0, 18 )
-custom_colors/font_color = Color( 1, 0.88, 0.25, 1 )
+custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.75 )
+custom_constants/shadow_offset_x = 2
+custom_constants/shadow_offset_y = 3
 custom_fonts/font = ExtResource( 3 )
 text = "GEKITOTSU TURF PITCH"
 align = 1
@@ -97,6 +103,9 @@ margin_top = 42.0
 margin_right = 608.0
 margin_bottom = 61.0
 custom_colors/font_color = Color( 0.35, 0.88, 1, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 4 )
 text = "Futbol de Cantera de Dia — Asfalto y Combate de Noche"
 align = 1
@@ -108,6 +117,9 @@ margin_right = 608.0
 margin_bottom = 147.0
 rect_min_size = Vector2( 0, 68 )
 custom_colors/font_color = Color( 0.88, 0.91, 0.96, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 4 )
 text = "Un balonazo fortuito en la calle te abre las puertas de una cantera juvenil por 8 jornadas decisivas. Forja tu camino en la cancha o en el callejon: cada decision y estadística equilibra tu destino hacia la gloria profesional o un despertar inesperado."
 align = 1
@@ -121,7 +133,7 @@ margin_right = 464.0
 margin_bottom = 211.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
-custom_fonts/font = ExtResource( 3 )
+custom_fonts/font = ExtResource( 5 )
 text = "Iniciar Nueva Carrera"
 
 [node name="ContinueButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
@@ -131,7 +143,7 @@ margin_right = 464.0
 margin_bottom = 275.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
-custom_fonts/font = ExtResource( 3 )
+custom_fonts/font = ExtResource( 5 )
 text = "Continuar Carrera Guardada"
 
 [node name="AdminButton" type="Button" parent="CenterContainer/CardPanel/MarginContainer/VBoxContainer"]
@@ -142,16 +154,18 @@ margin_right = 462.0
 margin_bottom = 328.0
 rect_min_size = Vector2( 320, 46 )
 size_flags_horizontal = 4
+custom_fonts/font = ExtResource( 5 )
 text = "ADMIN: Árbol de Historia (F12)"
 
 [node name="ConfigButton" type="Button" parent="."]
 anchor_left = 1.0
 anchor_right = 1.0
-margin_left = -111.0
+margin_left = -141.0
 margin_top = 14.0
 margin_right = -16.0
-margin_bottom = 42.0
-rect_min_size = Vector2( 95, 28 )
+margin_bottom = 48.0
+rect_min_size = Vector2( 125, 34 )
+custom_fonts/font = ExtResource( 5 )
 custom_styles/hover = SubResource( 3 )
 custom_styles/pressed = SubResource( 3 )
 custom_styles/focus = SubResource( 3 )

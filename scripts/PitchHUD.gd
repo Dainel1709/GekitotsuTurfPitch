@@ -66,6 +66,10 @@ func _ensure_cinematic_nodes() -> void:
 		card_label.align = Label.ALIGN_CENTER
 		card_label.valign = Label.VALIGN_CENTER
 		card_label.autowrap = true
+		card_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+		card_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+		card_label.add_constant_override("shadow_offset_x", 1)
+		card_label.add_constant_override("shadow_offset_y", 2)
 		card_panel.add_child(card_label)
 		hud_ctrl.add_child(card_panel)
 
@@ -279,6 +283,7 @@ func _ensure_pause_config_button() -> void:
 		_update_pause_controls_text()
 		return
 	pause_panel.set_meta("pause_menu_built", true)
+	pause_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
 
 	var target_container = pause_panel.get_node_or_null("VBox")
 	if not target_container:

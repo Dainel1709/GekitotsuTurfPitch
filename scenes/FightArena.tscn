@@ -1,8 +1,9 @@
-[gd_scene load_steps=9 format=2]
+[gd_scene load_steps=10 format=2]
 
 [ext_resource path="res://scripts/FightArena.gd" type="Script" id=1]
 [ext_resource path="res://scripts/Fighter.gd" type="Script" id=2]
 [ext_resource path="res://assets/models/playerfutblue.glb" type="PackedScene" id=3]
+[ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=4]
 
 [sub_resource type="RectangleShape2D" id=1]
 extents = Vector2( 512, 30 )
@@ -352,6 +353,10 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 margin_top = -40.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "Flechas: Moverse | Arriba: Saltar | A/Z: Combo | X/S: Fuerte | C: Patada | A+X: Furia | Q: Guardia | W: Esquive"
 align = 1
 valign = 1

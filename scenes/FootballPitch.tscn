@@ -1,4 +1,4 @@
-[gd_scene load_steps=48 format=2]
+[gd_scene load_steps=50 format=2]
 
 [ext_resource path="res://scripts/Player.gd" type="Script" id=1]
 [ext_resource path="res://scenes/FootballBall.tscn" type="PackedScene" id=2]
@@ -8,6 +8,8 @@
 [ext_resource path="res://scripts/PitchCamera.gd" type="Script" id=6]
 [ext_resource path="res://scripts/FootballPitch.gd" type="Script" id=7]
 [ext_resource path="res://assets/models/estadioproyect.glb" type="PackedScene" id=8]
+[ext_resource path="res://scenes/fonts/MenuTheme.tres" type="Theme" id=9]
+[ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=10]
 
 [sub_resource type="PlaneMesh" id=25]
 size = Vector2( 220, 260 )
@@ -539,6 +541,10 @@ margin_top = -15.0
 margin_right = 250.0
 margin_bottom = 15.0
 rect_pivot_offset = Vector2( 250, 15 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "¡FURIA 100%! Q+W (L1+R1): Duelo | Q+Tiro: Especial"
 align = 1
 valign = 1
@@ -553,6 +559,7 @@ margin_left = -250.0
 margin_top = -140.0
 margin_right = 250.0
 margin_bottom = 140.0
+theme = ExtResource( 9 )
 
 [node name="PauseBox" type="VBoxContainer" parent="PitchHUD/HUDControl/PausePanel"]
 margin_left = 7.0
@@ -573,6 +580,10 @@ align = 1
 margin_top = 48.0
 margin_right = 486.0
 margin_bottom = 215.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "Controles estilo PPSSPP:
 • Movimiento: Cruceta analógica / D-Pad (WASD / Flechas)
 • Botón X (Cruz / J / Enter): Pase corto raso
@@ -589,6 +600,10 @@ align = 1
 margin_top = 227.0
 margin_right = 486.0
 margin_bottom = 241.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "Presiona START o Esc para volver a la acción"
 align = 1
 
@@ -604,6 +619,10 @@ margin_right = 350.0
 margin_bottom = 40.0
 rect_scale = Vector2( 1.2, 1.2 )
 rect_pivot_offset = Vector2( 350, 40 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "¡¡¡GOOOOL!!!"
 align = 1
 valign = 1
@@ -613,6 +632,10 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 margin_top = -42.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "PPSSPP: Cruz: Pase corto | O: Centro | Δ: Pase al hueco | □: Disparo | R: Sprint | L: Pedir balón/Control | SELECT: Táctica | F: Frenar rivales y compañero (Test)"
 align = 1
 valign = 1

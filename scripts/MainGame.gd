@@ -113,6 +113,10 @@ func _setup_title_confirm_panel() -> void:
 	var lbl = Label.new()
 	lbl.text = "Volver a la Pantalla de Titulo?"
 	lbl.align = Label.ALIGN_CENTER
+	lbl.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+	lbl.add_constant_override("shadow_offset_x", 1)
+	lbl.add_constant_override("shadow_offset_y", 2)
 	vbox.add_child(lbl)
 
 	var hbox = HBoxContainer.new()

@@ -1,9 +1,10 @@
-[gd_scene load_steps=9 format=2]
+[gd_scene load_steps=10 format=2]
 
 [ext_resource path="res://scripts/MainGame.gd" type="Script" id=1]
 [ext_resource path="res://assets/videos/prologue_alley_ball.ogv" type="VideoStream" id=2]
 [ext_resource path="res://scenes/fonts/MenuTheme.tres" type="Theme" id=3]
 [ext_resource path="res://scenes/fonts/MenuSubtitleFont.tres" type="DynamicFont" id=4]
+[ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=5]
 
 [sub_resource type="StyleBoxFlat" id=1]
 bg_color = Color( 0.075, 0.106, 0.149, 0.94 )
@@ -200,9 +201,10 @@ margin_bottom = 242.0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 custom_colors/font_color = Color( 0.92, 0.94, 0.98, 1 )
-custom_colors/font_color_shadow = Color( 0, 0, 0, 0.9 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 5 )
 align = 1
 valign = 1
 autowrap = true
