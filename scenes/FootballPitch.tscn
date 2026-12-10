@@ -465,14 +465,15 @@ script = ExtResource( 4 )
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
+theme = ExtResource( 9 )
 
 [node name="ScorePanel" type="PanelContainer" parent="PitchHUD/HUDControl"]
 anchor_left = 0.5
 anchor_right = 0.5
 margin_left = -260.0
-margin_top = 16.0
+margin_top = 48.0
 margin_right = 260.0
-margin_bottom = 120.0
+margin_bottom = 152.0
 
 [node name="VBox" type="VBoxContainer" parent="PitchHUD/HUDControl/ScorePanel"]
 margin_left = 7.0
@@ -485,6 +486,10 @@ alignment = 1
 margin_top = 11.0
 margin_right = 506.0
 margin_bottom = 25.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "00:00"
 align = 1
 valign = 1
@@ -493,6 +498,10 @@ valign = 1
 margin_top = 29.0
 margin_right = 506.0
 margin_bottom = 43.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "MARCADOR: JUGADOR  [ 0 ]  -  [ 0 ]  RIVAL"
 align = 1
 valign = 1
@@ -501,6 +510,10 @@ valign = 1
 margin_top = 47.0
 margin_right = 506.0
 margin_bottom = 61.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "Táctica: [ Equilibrado ] (SELECT) | Modo: [ Asistido ] (L)"
 align = 1
 valign = 1
@@ -517,6 +530,10 @@ margin_left = 60.0
 margin_right = 160.0
 margin_bottom = 14.0
 rect_min_size = Vector2( 100, 0 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "FURIA: 0%"
 valign = 1
 
@@ -573,6 +590,10 @@ alignment = 1
 margin_top = 22.0
 margin_right = 486.0
 margin_bottom = 36.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 10 )
 text = "=== PARTIDO EN PAUSA (START) ==="
 align = 1
 

@@ -8,38 +8,29 @@
 [ext_resource path="res://scenes/fonts/ButtonRussoFont.tres" type="DynamicFont" id=6]
 
 [sub_resource type="StyleBoxFlat" id=1]
-bg_color = Color( 0.03, 0.05, 0.09, 0.84 )
-border_width_left = 6
-border_width_top = 1
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color( 0, 0.831373, 1, 0.9 )
-corner_radius_top_left = 18
-corner_radius_bottom_right = 18
+bg_color = Color( 0.03, 0.05, 0.09, 0.16 )
+border_width_left = 3
+border_color = Color( 0, 0.831373, 1, 0.55 )
+corner_radius_top_left = 10
+corner_radius_bottom_right = 10
 
 [sub_resource type="StyleBoxFlat" id=5]
 content_margin_left = 10.0
 content_margin_right = 10.0
 content_margin_top = 4.0
 content_margin_bottom = 4.0
-bg_color = Color( 0.05, 0.08, 0.14, 0.92 )
-border_width_left = 3
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color( 0, 0.831373, 1, 0.65 )
-corner_radius_top_left = 10
-corner_radius_bottom_right = 10
+bg_color = Color( 0.04, 0.07, 0.13, 0.48 )
+border_width_left = 2
+border_color = Color( 0, 0.831373, 1, 0.55 )
+corner_radius_top_left = 6
+corner_radius_bottom_right = 6
 
 [sub_resource type="StyleBoxFlat" id=2]
-bg_color = Color( 0.03, 0.05, 0.09, 0.88 )
-border_width_left = 6
-border_width_top = 1
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color( 1, 0.164706, 0.235294, 0.85 )
-corner_radius_top_left = 20
-corner_radius_bottom_right = 20
+bg_color = Color( 0.03, 0.05, 0.09, 0.32 )
+border_width_left = 3
+border_color = Color( 0, 0.831373, 1, 0.65 )
+corner_radius_top_left = 12
+corner_radius_bottom_right = 12
 
 [sub_resource type="StyleBoxFlat" id=6]
 bg_color = Color( 1, 0.164706, 0.235294, 0.85 )
@@ -107,13 +98,20 @@ stream = ExtResource( 2 )
 autoplay = true
 expand = true
 
+[node name="DecisionDimOverlay" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color( 0.02, 0.04, 0.08, 0 )
+
 [node name="MarginContainer" type="MarginContainer" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-custom_constants/margin_right = 36
-custom_constants/margin_top = 18
-custom_constants/margin_left = 36
-custom_constants/margin_bottom = 18
+mouse_filter = 2
+custom_constants/margin_right = 42
+custom_constants/margin_top = 48
+custom_constants/margin_left = 42
+custom_constants/margin_bottom = 22
 
 [node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
 margin_left = 36.0
@@ -191,6 +189,9 @@ margin_top = 4.0
 margin_right = 166.0
 margin_bottom = 24.0
 custom_colors/font_color = Color( 0, 0.831373, 1, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 text = "JORNADA 1/8"
 align = 1
 valign = 1
@@ -208,6 +209,9 @@ margin_top = 4.0
 margin_right = 166.0
 margin_bottom = 24.0
 custom_colors/font_color = Color( 0.35, 0.92, 1, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 text = "DISCIPLINA: 0"
 align = 1
 valign = 1
@@ -225,6 +229,9 @@ margin_top = 4.0
 margin_right = 166.0
 margin_bottom = 24.0
 custom_colors/font_color = Color( 1, 0.32, 0.38, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 text = "COMBATE: 0"
 align = 1
 valign = 1
@@ -242,7 +249,10 @@ margin_top = 4.0
 margin_right = 166.0
 margin_bottom = 24.0
 custom_colors/font_color = Color( 0.88, 0.92, 0.98, 1 )
-text = "REPUTACIÓN: 0"
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+text = "REPUTACION: 0"
 align = 1
 valign = 1
 
@@ -259,6 +269,9 @@ margin_top = 4.0
 margin_right = 166.0
 margin_bottom = 24.0
 custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
 text = "DINERO: $0"
 align = 1
 valign = 1
@@ -297,7 +310,10 @@ margin_right = 76.0
 margin_bottom = 18.0
 rect_min_size = Vector2( 76, 0 )
 custom_colors/font_color = Color( 0, 0.831373, 1, 1 )
-text = "FÚTBOL"
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+text = "FUTBOL"
 align = 2
 valign = 1
 
@@ -322,7 +338,10 @@ margin_right = 912.0
 margin_bottom = 18.0
 rect_min_size = Vector2( 76, 0 )
 custom_colors/font_color = Color( 1, 0.164706, 0.235294, 1 )
-text = "CALLEJÓN"
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+text = "CALLEJON"
 align = 0
 valign = 1
 
@@ -363,6 +382,7 @@ margin_bottom = 238.0
 custom_constants/separation = 8
 
 [node name="SceneBannerLabel" type="Label" parent="MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox"]
+visible = false
 margin_right = 896.0
 margin_bottom = 26.0
 rect_min_size = Vector2( 0, 26 )
@@ -370,7 +390,7 @@ custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.9 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
-custom_fonts/font = ExtResource( 6 )
+custom_fonts/font = ExtResource( 4 )
 text = "ACTO I — HISTORIA"
 align = 1
 valign = 1
@@ -401,7 +421,7 @@ custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 5 )
 text = "Pulsa Cruz (X) / Z para continuar ▶"
-align = 2
+align = 1
 valign = 1
 
 [node name="ActionVBox" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
@@ -425,6 +445,7 @@ placeholder_text = "Escribe el nombre de tu canterano..."
 margin_top = 50.0
 margin_right = 952.0
 margin_bottom = 90.0
+rect_clip_content = true
 size_flags_horizontal = 3
 custom_constants/separation = 18
 alignment = 1
@@ -453,7 +474,8 @@ size_flags_horizontal = 3
 margin_top = 526.0
 margin_right = 952.0
 margin_bottom = 564.0
-custom_constants/separation = 12
+rect_clip_content = true
+custom_constants/separation = 18
 alignment = 1
 
 [node name="MatchButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
@@ -468,7 +490,7 @@ margin_left = 278.0
 margin_right = 498.0
 margin_bottom = 38.0
 rect_min_size = Vector2( 220, 38 )
-text = "Entrenamiento de Fútbol"
+text = "Entrenamiento de Futbol"
 
 [node name="FightButton" type="Button" parent="MarginContainer/VBoxContainer/BottomBar"]
 margin_left = 510.0

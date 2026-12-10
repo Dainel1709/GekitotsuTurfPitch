@@ -10,18 +10,23 @@ class_name MatchRules
 
 enum MatchState { LIVE, STOPPAGE, ADVANTAGE }
 
-const SIDELINE_X: float = 33.5
-const ENDLINE_Z: float = 52.6
+const SIDELINE_X: float = 34.0
+const ENDLINE_Z: float = 52.5
 const GOAL_HALF_WIDTH: float = 3.66
 const PENALTY_BOX_X: float = 20.16
 const PENALTY_BOX_Z: float = 36.0
+const SET_PIECE_PAUSE_TIME: float = 1.35
 
 const NORTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, -41.5)
 const SOUTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, 41.5)
 
 var state: int = MatchState.LIVE
 var stoppage_timer: float = 0.0
+var set_piece_pause_timer: float = 0.0
 var restart_cooldown: float = 0.0
+var active_restart_taker: Node = null
+var awaiting_player_restart: bool = false
+var player_restart_timeout: float = 0.0
 
 var last_touch_team: int = 0 # 1 = Aliado, -1 = Rival, 0 = Ninguno
 var last_touch_actor: Node = null
@@ -76,13 +81,31 @@ func _physics_process(delta: float) -> void:
 		throw_in_no_offside_timer = max(0.0, throw_in_no_offside_timer - delta)
 
 	if state == MatchState.STOPPAGE:
-		stoppage_timer -= delta
+		if awaiting_player_restart:
+			player_restart_timeout -= delta
+			if ball_ref and is_instance_valid(ball_ref):
+				ball_ref.linear_velocity = Vector3.ZERO
+				ball_ref.angular_velocity = Vector3.ZERO
+				ball_ref.global_transform.origin = pending_restart_spot
+			if player_restart_timeout <= 0.0:
+				awaiting_player_restart = false
+				_execute_restart()
+			return
+
+		set_piece_pause_timer = max(0.0, set_piece_pause_timer - delta)
+		stoppage_timer = set_piece_pause_timer
 		if ball_ref and is_instance_valid(ball_ref):
 			ball_ref.linear_velocity = Vector3.ZERO
 			ball_ref.angular_velocity = Vector3.ZERO
 			ball_ref.global_transform.origin = pending_restart_spot
-		if stoppage_timer <= 0.0:
-			_execute_restart()
+		_move_taker_into_position(delta)
+		if set_piece_pause_timer <= 0.0:
+			if pending_restart_team == 1 and pending_restart_type in ["throw_in", "corner", "free_kick"] and _has_active_player():
+				awaiting_player_restart = true
+				player_restart_timeout = 1.6
+				_show_hud_notice("%s | FLECHAS + Z PARA SACAR" % _get_set_piece_banner(pending_restart_type, pending_restart_team))
+			else:
+				_execute_restart()
 		return
 
 	if state == MatchState.ADVANTAGE:
@@ -104,11 +127,25 @@ func record_touch(actor: Node, is_player_team: bool) -> void:
 	last_touch_actor = actor
 
 	if pending_offside_target != null and is_instance_valid(pending_offside_target) and actor == pending_offside_target:
-		var spot = Vector3(clamp(pending_offside_pos.x, -18.0, 18.0), 0.25, clamp(pending_offside_pos.z, -26.5, 26.5))
+		var spot = Vector3(clamp(pending_offside_pos.x, -32.5, 32.5), 0.25, clamp(pending_offside_pos.z, -51.0, 51.0))
 		var def_team = pending_offside_team
 		pending_offside_target = null
 		pending_offside_timer = 0.0
-		_trigger_set_piece("offside", def_team, spot, "¡FUERA DE JUEGO! TIRO LIBRE INDIRECTO")
+		_trigger_set_piece("offside", def_team, spot, "FUERA DE JUEGO - TIRO LIBRE INDIRECTO")
+
+func _get_set_piece_banner(rule_type: String, team: int) -> String:
+	var team_str = "EQUIPO ALIADO" if team == 1 else "RIVAL"
+	if rule_type == "throw_in":
+		return "SAQUE DE BANDA - %s" % team_str
+	elif rule_type == "goal_kick":
+		return "SAQUE DE META - %s" % team_str
+	elif rule_type == "corner":
+		return "TIRO DE ESQUINA - %s" % team_str
+	elif rule_type == "penalty":
+		return "PENALTI - %s" % team_str
+	elif rule_type == "offside":
+		return "FUERA DE JUEGO - %s" % team_str
+	return "TIRO LIBRE - %s" % team_str
 
 func check_out_of_bounds(ball_pos: Vector3) -> String:
 	if state == MatchState.STOPPAGE or restart_cooldown > 0.0:
@@ -117,14 +154,13 @@ func check_out_of_bounds(ball_pos: Vector3) -> String:
 	var team_in_fault = last_touch_team if last_touch_team != 0 else 1
 	var restarting_team = -team_in_fault
 
-	# 1. Saque de banda (líneas laterales X = ±19.3)
+	# 1. Saque de banda (líneas laterales X = ±34.0)
 	if abs(ball_pos.x) >= SIDELINE_X and abs(ball_pos.z) < ENDLINE_Z:
-		var spot = Vector3(sign(ball_pos.x) * 18.6, 0.25, clamp(ball_pos.z, -26.5, 26.5))
-		var team_str = "ALIADO" if restarting_team == 1 else "RIVAL"
-		_trigger_set_piece("throw_in", restarting_team, spot, "¡SAQUE DE BANDA! (%s)" % team_str)
+		var spot = Vector3(sign(ball_pos.x) * 33.6, 0.25, clamp(ball_pos.z, -51.5, 51.5))
+		_trigger_set_piece("throw_in", restarting_team, spot, _get_set_piece_banner("throw_in", restarting_team))
 		return "throw_in"
 
-	# 2. Línea de fondo (Z = ±28.1) fuera de los tres palos (|X| > 4.6)
+	# 2. Línea de fondo (Z = ±52.5) fuera de los tres palos (|X| > 3.66)
 	if abs(ball_pos.z) >= ENDLINE_Z and abs(ball_pos.x) > GOAL_HALF_WIDTH:
 		# Norte (z < 0) defendido por Rival (-1); Sur (z > 0) defendido por Aliado (+1)
 		var defending_team: int = -1 if ball_pos.z < 0.0 else 1
@@ -132,19 +168,17 @@ func check_out_of_bounds(ball_pos: Vector3) -> String:
 
 		if team_in_fault == defending_team:
 			# Tiro de esquina para el equipo atacante
-			var corner_x = 18.6 if ball_pos.x >= 0.0 else -18.6
-			var corner_z = -27.2 if ball_pos.z < 0.0 else 27.2
+			var corner_x = 33.4 if ball_pos.x >= 0.0 else -33.4
+			var corner_z = -51.8 if ball_pos.z < 0.0 else 51.8
 			var spot = Vector3(corner_x, 0.25, corner_z)
-			var team_str = "ALIADO" if attacking_team == 1 else "RIVAL"
-			_trigger_set_piece("corner", attacking_team, spot, "¡TIRO DE ESQUINA! (%s)" % team_str)
+			_trigger_set_piece("corner", attacking_team, spot, _get_set_piece_banner("corner", attacking_team))
 			return "corner"
 		else:
 			# Saque de meta para el equipo defensor
-			var gk_x = 3.2 if ball_pos.x >= 0.0 else -3.2
-			var gk_z = -25.0 if ball_pos.z < 0.0 else 25.0
+			var gk_x = 5.5 if ball_pos.x >= 0.0 else -5.5
+			var gk_z = -47.0 if ball_pos.z < 0.0 else 47.0
 			var spot = Vector3(gk_x, 0.25, gk_z)
-			var team_str = "ALIADO" if defending_team == 1 else "RIVAL"
-			_trigger_set_piece("goal_kick", defending_team, spot, "¡SAQUE DE META! (%s)" % team_str)
+			_trigger_set_piece("goal_kick", defending_team, spot, _get_set_piece_banner("goal_kick", defending_team))
 			return "goal_kick"
 
 	return ""
@@ -256,7 +290,7 @@ func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float 
 		_show_hud_notice("¡LEY DE LA VENTAJA!")
 		return {"called": true, "reason": "advantage", "card": card_result, "restart": "advantage"}
 
-	_trigger_set_piece("free_kick", victim_team, Vector3(clamp(foul_pos.x, -18.0, 18.0), 0.25, clamp(foul_pos.z, -26.5, 26.5)), "¡TIRO LIBRE! FALTA SANCIONADA")
+	_trigger_set_piece("free_kick", victim_team, Vector3(clamp(foul_pos.x, -32.5, 32.5), 0.25, clamp(foul_pos.z, -51.0, 51.0)), "TIRO LIBRE - FALTA SANCIONADA")
 	return {"called": true, "reason": "free_kick", "card": card_result, "restart": "free_kick"}
 
 func _handle_red_card(actor: Node) -> void:
@@ -270,14 +304,18 @@ func _handle_red_card(actor: Node) -> void:
 
 func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: String) -> void:
 	state = MatchState.STOPPAGE
-	stoppage_timer = 0.95
-	restart_cooldown = 1.5
+	set_piece_pause_timer = SET_PIECE_PAUSE_TIME
+	stoppage_timer = SET_PIECE_PAUSE_TIME
+	restart_cooldown = 1.8
+	awaiting_player_restart = false
+	player_restart_timeout = 0.0
 	pending_restart_type = rule_type
 	pending_restart_team = team
 	pending_restart_spot = spot
+	active_restart_taker = _find_restart_taker(pending_restart_team, pending_restart_type)
 
 	if referee_ref and referee_ref.has_method("trigger_whistle_flash"):
-		referee_ref.trigger_whistle_flash(1.2)
+		referee_ref.trigger_whistle_flash(SET_PIECE_PAUSE_TIME)
 	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
 		referee_ref.is_stopped_for_set_piece = true
 
@@ -292,14 +330,48 @@ func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: St
 	emit_signal("rule_triggered", rule_type, team, spot, message)
 	print("[MatchRules] %s | Equipo: %s | Punto: %s" % [message, ("Aliado" if team == 1 else "Rival"), str(spot)])
 
+func _get_taker_target_pos() -> Vector3:
+	if pending_restart_type == "throw_in":
+		var side_x: float = 34.2 if pending_restart_spot.x >= 0.0 else -34.2
+		return Vector3(side_x, 0.8, clamp(pending_restart_spot.z, -51.5, 51.5))
+	var offset_z: float = 1.0 if pending_restart_team == 1 else -1.0
+	return Vector3(
+		clamp(pending_restart_spot.x, -33.2, 33.2),
+		0.8,
+		clamp(pending_restart_spot.z + offset_z, -52.0, 52.0)
+	)
+
+func _move_taker_into_position(delta: float) -> void:
+	if not active_restart_taker or not (active_restart_taker is Spatial) or not is_instance_valid(active_restart_taker):
+		return
+	var target_pos: Vector3 = _get_taker_target_pos()
+	var cur_pos: Vector3 = active_restart_taker.global_transform.origin
+	var diff: Vector3 = target_pos - cur_pos
+	diff.y = 0.0
+	if diff.length() > 0.15:
+		var step_dist: float = min(diff.length(), 14.0 * delta)
+		var next_pos: Vector3 = cur_pos + diff.normalized() * step_dist
+		next_pos.y = 0.8
+		active_restart_taker.global_transform.origin = next_pos
+	else:
+		active_restart_taker.global_transform.origin = target_pos
+
+func _has_active_player() -> bool:
+	var tree = get_tree()
+	if not tree:
+		return false
+	for p in tree.get_nodes_in_group("player"):
+		if p is Spatial and is_instance_valid(p):
+			return true
+	return false
+
 func _position_players_for_restart() -> void:
 	var tree = get_tree()
 	if not tree:
 		return
 
-	var taker = _find_restart_taker(pending_restart_team, pending_restart_type)
-
-	# Acomodar limpios los 22 jugadores en sus home_position y alejar rivales >= 5.5m
+	var taker = active_restart_taker
+	# Desacelerar suavemente a todos los jugadores y alejar rivales >= 5.5 m del punto de saque (sin teletransporte brusco)
 	var min_dist: float = 5.5
 	for grp in ["teammates", "opponents", "player"]:
 		for n in tree.get_nodes_in_group(grp):
@@ -307,20 +379,7 @@ func _position_players_for_restart() -> void:
 				continue
 			if "is_sent_off" in n and n.is_sent_off:
 				continue
-
-			if "home_position" in n and n.home_position != Vector3.ZERO:
-				var hp: Vector3 = n.home_position
-				hp.y = 0.8
-				n.global_transform.origin = hp
-			elif n.is_in_group("player") and "initial_position" in n and n.initial_position != Vector3.ZERO:
-				var ip: Vector3 = n.initial_position
-				ip.y = 0.8
-				n.global_transform.origin = ip
-
-			if n == taker and pending_restart_type == "throw_in":
-				var side_x: float = 19.0 if pending_restart_spot.x >= 0.0 else -19.0
-				n.global_transform.origin = Vector3(side_x, 0.8, clamp(pending_restart_spot.z, -26.5, 26.5))
-			else:
+			if n != taker:
 				var n_team = 1 if _is_ally(n) else -1
 				if n_team != pending_restart_team:
 					var diff = n.global_transform.origin - pending_restart_spot
@@ -328,16 +387,29 @@ func _position_players_for_restart() -> void:
 					if diff.length() < min_dist:
 						var push_dir = diff.normalized() if diff.length() > 0.01 else Vector3(0, 0, -pending_restart_team)
 						var new_pos = pending_restart_spot + push_dir * min_dist
-						new_pos.x = clamp(new_pos.x, -18.5, 18.5)
-						new_pos.z = clamp(new_pos.z, -27.0, 27.0)
+						new_pos.x = clamp(new_pos.x, -33.0, 33.0)
+						new_pos.z = clamp(new_pos.z, -51.5, 51.5)
 						new_pos.y = 0.8
 						n.global_transform.origin = new_pos
-
 			if "velocity" in n:
 				n.velocity = Vector3.ZERO
 
-func _execute_restart() -> void:
+func execute_player_restart(aim_dir: Vector3) -> bool:
+	if state != MatchState.STOPPAGE or not awaiting_player_restart:
+		return false
+	awaiting_player_restart = false
+	var dir: Vector3 = aim_dir
+	dir.y = 0.0
+	if dir.length_squared() < 0.01:
+		dir = Vector3(0.0, 0.0, -1.0)
+	else:
+		dir = dir.normalized()
+	_execute_restart(dir)
+	return true
+
+func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 	state = MatchState.LIVE
+	awaiting_player_restart = false
 	restart_cooldown = 1.4
 	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
 		referee_ref.is_stopped_for_set_piece = false
@@ -345,51 +417,49 @@ func _execute_restart() -> void:
 	if not ball_ref or not is_instance_valid(ball_ref):
 		return
 
-	var taker = _find_restart_taker(pending_restart_team, pending_restart_type)
+	var taker = active_restart_taker if (active_restart_taker and is_instance_valid(active_restart_taker)) else _find_restart_taker(pending_restart_team, pending_restart_type)
 	if taker and taker is Spatial:
-		var taker_pos = pending_restart_spot + Vector3(0.0, 0.55, 0.8 * pending_restart_team)
-		if pending_restart_type == "throw_in":
-			taker_pos = Vector3(19.0 if pending_restart_spot.x >= 0.0 else -19.0, 0.8, clamp(pending_restart_spot.z, -26.5, 26.5))
-		else:
-			taker_pos.x = clamp(taker_pos.x, -18.5, 18.5)
-			taker_pos.z = clamp(taker_pos.z, -27.2, 27.2)
-		taker.global_transform.origin = taker_pos
+		taker.global_transform.origin = _get_taker_target_pos()
 
 	var target_dir: Vector3 = Vector3(0.0, 0.0, -1.0 if pending_restart_team == 1 else 1.0)
 	var impulse_speed: float = 13.5
 	var vy: float = 0.35
 
-	if pending_restart_type == "penalty":
-		var goal_z: float = -28.0 if pending_restart_team == 1 else 28.0
+	if override_dir.length_squared() > 0.01:
+		target_dir = override_dir.normalized()
+		impulse_speed = 15.0
+		vy = 1.25
+	elif pending_restart_type == "penalty":
+		var goal_z: float = -52.5 if pending_restart_team == 1 else 52.5
 		var corner_x: float = rand_range(-3.2, 3.2)
 		target_dir = (Vector3(corner_x, 0.4, goal_z) - pending_restart_spot).normalized()
 		impulse_speed = 23.0
 		vy = 0.9
 	elif pending_restart_type == "corner":
-		var box_z: float = -22.5 if pending_restart_team == 1 else 22.5
-		target_dir = (Vector3(rand_range(-4.0, 4.0), 0.5, box_z) - pending_restart_spot).normalized()
-		impulse_speed = 16.5
-		vy = 2.4
+		var box_z: float = -42.0 if pending_restart_team == 1 else 42.0
+		target_dir = (Vector3(rand_range(-6.0, 6.0), 0.5, box_z) - pending_restart_spot).normalized()
+		impulse_speed = 18.5
+		vy = 2.6
 	elif pending_restart_type == "goal_kick":
-		var mid_z: float = -5.0 if pending_restart_team == 1 else 5.0
-		target_dir = (Vector3(rand_range(-8.0, 8.0), 0.4, mid_z) - pending_restart_spot).normalized()
-		impulse_speed = 19.0
-		vy = 1.8
+		var mid_z: float = -10.0 if pending_restart_team == 1 else 10.0
+		target_dir = (Vector3(rand_range(-12.0, 12.0), 0.4, mid_z) - pending_restart_spot).normalized()
+		impulse_speed = 21.0
+		vy = 2.1
 	elif pending_restart_type == "throw_in":
 		throw_in_no_offside_timer = 1.8
 		var open_mate = _find_open_interior_teammate(pending_restart_team, pending_restart_spot, taker)
 		if open_mate and open_mate is Spatial:
 			var m_pos = open_mate.global_transform.origin
-			m_pos.x = clamp(m_pos.x, -15.5, 15.5)
+			m_pos.x = clamp(m_pos.x, -30.0, 30.0)
 			m_pos.y = 0.4
 			var to_mate = m_pos - pending_restart_spot
 			target_dir = to_mate.normalized() if to_mate.length_squared() > 0.01 else Vector3(-sign(pending_restart_spot.x), 0.0, -0.35 * pending_restart_team).normalized()
-			impulse_speed = clamp(to_mate.length() * 0.95 + 4.5, 9.5, 15.5)
+			impulse_speed = clamp(to_mate.length() * 0.95 + 4.5, 10.0, 17.5)
 			vy = 1.35
 		else:
 			var inward_x: float = -sign(pending_restart_spot.x)
 			target_dir = Vector3(inward_x, 0.0, -0.35 * pending_restart_team).normalized()
-			impulse_speed = 11.0
+			impulse_speed = 12.0
 			vy = 1.1
 
 	var impulse = Vector3(target_dir.x * impulse_speed, vy, target_dir.z * impulse_speed)
@@ -419,12 +489,12 @@ func _find_open_interior_teammate(team: int, spot: Vector3, taker: Node) -> Node
 		if "is_sent_off" in m and m.is_sent_off:
 			continue
 		var m_pos = m.global_transform.origin
-		if abs(m_pos.x) > 15.5:
+		if abs(m_pos.x) > 30.0:
 			continue
 		var dist = m_pos.distance_to(spot)
-		if dist < 2.5 or dist > 20.0:
+		if dist < 2.5 or dist > 26.0:
 			continue
-		var interior_bonus = (16.0 - abs(m_pos.x)) * 0.4
+		var interior_bonus = (31.0 - abs(m_pos.x)) * 0.4
 		var score = interior_bonus - abs(dist - 8.5)
 		if score > best_score:
 			best_score = score

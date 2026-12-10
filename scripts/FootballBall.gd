@@ -53,7 +53,7 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 	var vel: Vector3 = state.linear_velocity if state else linear_velocity
 
 	# 1. Recuperación automática si sale volando fuera del estadio
-	if pos.y < -1.0 or pos.y > 14.0 or abs(pos.x) > 26.0 or abs(pos.z) > 36.0:
+	if pos.y < -1.0 or pos.y > 14.0 or abs(pos.x) > 38.0 or abs(pos.z) > 56.5:
 		var recovery_pos: Vector3 = Vector3(0.0, BALL_RADIUS, 0.0)
 		var tree = get_tree()
 		if tree and _out_of_bounds_cooldown <= 0.0:
@@ -62,9 +62,9 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 			if rules_list.size() > 0:
 				var rules = rules_list[0]
 				var clamped_pos = Vector3(
-					clamp(pos.x, -19.6, 19.6),
+					clamp(pos.x, -34.2, 34.2),
 					BALL_RADIUS,
-					clamp(pos.z, -28.4, 28.4)
+					clamp(pos.z, -52.8, 52.8)
 				)
 				if rules.has_method("check_out_of_bounds"):
 					var triggered = rules.check_out_of_bounds(clamped_pos)
@@ -101,12 +101,6 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 	elif pos.y > 0.30 and abs(vel.y) < 0.35:
 		# 4. Protección estricta anti-levitación
 		vel.y -= 14.0 * max(delta, 0.016)
-
-	# 5. Amortiguar balón raso cerca de las líneas laterales (|x| > 18.2) para reducir salidas constantes
-	if pos.y <= 0.55 and abs(pos.x) > 18.2 and abs(pos.z) < 27.8:
-		if sign(pos.x) * vel.x > 0.0:
-			vel.x *= max(0.0, 1.0 - 5.5 * max(delta, 0.016))
-			vel.x -= sign(pos.x) * 3.0 * max(delta, 0.016)
 
 	if state:
 		var t = state.transform

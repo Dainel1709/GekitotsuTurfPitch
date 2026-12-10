@@ -566,3 +566,35 @@ func _remap_action_button(action_name: String, button_index: int, device_id: int
 	new_event.device = device_id
 	new_event.button_index = button_index
 	InputMap.action_add_event(action_name, new_event)
+
+# --- Utilidad de Tipografía sin Tildes para Games.ttf y Russo_One.ttf ---
+static func sanitize_font_text(raw_text: String) -> String:
+	var out: String = raw_text
+	var replacements = {
+		"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u",
+		"Á": "A", "É": "E", "Í": "I", "Ó": "O", "Ú": "U", "Ü": "U"
+	}
+	for k in replacements.keys():
+		if out.find(k) != -1:
+			out = out.replace(k, replacements[k])
+	return out
+
+func get_stats_snapshot() -> Dictionary:
+	var stats: Dictionary = {}
+	if get_tree() and get_tree().root and get_tree().root.has_meta("gtp_stats"):
+		stats = get_tree().root.get_meta("gtp_stats")
+	else:
+		stats = _read_save_dict()
+	return {
+		"player_name": sanitize_font_text(player_name if player_name != "" else "Ryu"),
+		"academy_name": sanitize_font_text("Sin club" if story_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY"] else academy_name),
+		"matchday": int(stats.get("matchday", 1)),
+		"discipline": int(stats.get("discipline", 0)),
+		"combat": int(stats.get("combat", 0)),
+		"reputation": int(stats.get("reputation", 0)),
+		"money": int(stats.get("money", 0)),
+		"balance_delta": int(balance_delta),
+		"football_score": int(football_score),
+		"street_score": int(street_score),
+		"story_phase": story_phase
+	}

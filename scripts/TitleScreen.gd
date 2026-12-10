@@ -1,14 +1,18 @@
 extends Control
 
-onready var start_button = $CenterContainer/CardPanel/MarginContainer/VBoxContainer/StartButton
-onready var continue_button = $CenterContainer/CardPanel/MarginContainer/VBoxContainer/ContinueButton
-onready var admin_button = $CenterContainer/CardPanel/MarginContainer/VBoxContainer/AdminButton
+onready var start_button = $MainLayout/ContentVBox/ButtonsVBox/StartButton
+onready var continue_button = $MainLayout/ContentVBox/ButtonsVBox/ContinueButton
+onready var admin_button = $MainLayout/ContentVBox/ButtonsVBox/AdminButton
 onready var config_button = $ConfigButton if has_node("ConfigButton") else null
 onready var bg_texture = $Background/TextureRect if has_node("Background/TextureRect") else null
 
 var admin_overlay = null
 var _btn_base_x: Dictionary = {}
 var _bg_tween = null
+var _bg_base_pos: Vector2 = Vector2(-24.0, -16.0)
+var _bg_focus_offset: Vector2 = Vector2.ZERO
+var _bg_mouse_offset: Vector2 = Vector2.ZERO
+var _bg_target_scale: float = 1.07
 
 func _ready() -> void:
 	if start_button:
@@ -20,6 +24,9 @@ func _ready() -> void:
 		admin_button.connect("pressed", self, "_on_AdminButton_pressed")
 	if config_button:
 		config_button.connect("pressed", self, "_on_ConfigButton_pressed")
+
+	if bg_texture:
+		_bg_base_pos = bg_texture.rect_position
 
 	_connect_tekken_button_fx()
 	_refresh_continue_state()
@@ -34,6 +41,14 @@ func _input(event) -> void:
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_method("is_open") and so.is_open():
 		return
+
+	if event is InputEventMouseMotion and bg_texture:
+		var vp_size = get_viewport_rect().size
+		if vp_size.x > 0.0 and vp_size.y > 0.0:
+			var nx = (event.position.x / vp_size.x - 0.5) * 2.0
+			var ny = (event.position.y / vp_size.y - 0.5) * 2.0
+			_bg_mouse_offset = Vector2(-nx * 14.0, -ny * 9.0)
+			_apply_bg_transform(0.18)
 
 	if admin_overlay and admin_overlay.visible:
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
@@ -140,10 +155,19 @@ func _connect_tekken_button_fx() -> void:
 			b.connect("focus_exited", self, "_on_btn_focus_exited", [b])
 		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):
 			b.connect("mouse_entered", self, "_on_btn_mouse_entered", [b])
+		if not b.is_connected("mouse_exited", self, "_on_btn_mouse_exited"):
+			b.connect("mouse_exited", self, "_on_btn_mouse_exited", [b])
 
 func _on_btn_mouse_entered(btn) -> void:
 	if btn and btn.visible and not btn.disabled:
 		btn.grab_focus()
+
+func _on_btn_mouse_exited(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	if btn.has_focus():
+		btn.release_focus()
+	_reset_btn_x(btn)
 
 func _on_btn_focus_entered(btn, idx: int) -> void:
 	if not btn or not is_inside_tree():
@@ -153,10 +177,13 @@ func _on_btn_focus_entered(btn, idx: int) -> void:
 		_btn_base_x[bid] = btn.rect_position.x
 	var base_x: float = float(_btn_base_x[bid])
 	var tw = get_tree().create_tween()
-	tw.tween_property(btn, "rect_position:x", base_x + 14.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "rect_position:x", base_x + 8.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_animate_bg_camera_shift(idx)
 
 func _on_btn_focus_exited(btn) -> void:
+	_reset_btn_x(btn)
+
+func _reset_btn_x(btn) -> void:
 	if not btn or not is_inside_tree():
 		return
 	var bid = btn.get_instance_id()
@@ -169,10 +196,17 @@ func _on_btn_focus_exited(btn) -> void:
 func _animate_bg_camera_shift(idx: int) -> void:
 	if not bg_texture or not is_inside_tree():
 		return
-	var offset_x: float = clamp((float(idx) - 1.5) * -10.0, -18.0, 18.0)
-	var zoom_scale: float = 1.06 + float(idx % 3) * 0.015
+	var offset_x: float = clamp((float(idx) - 1.5) * -8.0, -16.0, 16.0)
+	_bg_focus_offset = Vector2(offset_x, float(idx % 2) * -4.0)
+	_bg_target_scale = 1.07 + float(idx % 3) * 0.015
+	_apply_bg_transform(0.28)
+
+func _apply_bg_transform(duration: float) -> void:
+	if not bg_texture or not is_inside_tree():
+		return
+	var target_pos: Vector2 = _bg_base_pos + _bg_focus_offset + _bg_mouse_offset
 	if _bg_tween and _bg_tween.is_valid():
 		_bg_tween.kill()
 	_bg_tween = get_tree().create_tween().set_parallel(true)
-	_bg_tween.tween_property(bg_texture, "rect_position:x", offset_x, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_bg_tween.tween_property(bg_texture, "rect_scale", Vector2(zoom_scale, zoom_scale), 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_bg_tween.tween_property(bg_texture, "rect_position", target_pos, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_bg_tween.tween_property(bg_texture, "rect_scale", Vector2(_bg_target_scale, _bg_target_scale), duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)

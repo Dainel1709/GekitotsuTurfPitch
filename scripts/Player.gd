@@ -34,6 +34,9 @@ export var dribble_distance: float = 1.2
 export var dribble_control_radius: float = 1.65
 export var turn_speed: float = 16.0
 export var charge_speed: float = 2.4 # Carga completa en ~0.42 segundos
+export var field_half_x: float = 34.0
+export var field_half_z: float = 52.5
+const TECHNICAL_ZONE_MARGIN: float = 1.2
 
 # Estado de Controles PPSSPP y Balón
 var shot_charge: float = 0.0
@@ -93,6 +96,7 @@ var velocity: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group("player")
+	_sync_pitch_bounds()
 
 	# Asignar material visual exclusivo para el jugador principal (azul eléctrico brillante)
 	var player_mat = SpatialMaterial.new()
@@ -147,6 +151,14 @@ func _ready() -> void:
 		discipline = stats.get("discipline", 0)
 
 	apply_rpg_stats(combat, discipline)
+
+func _sync_pitch_bounds() -> void:
+	var pitch_ground = get_node_or_null("../PitchGround")
+	if pitch_ground and pitch_ground is MeshInstance and pitch_ground.mesh is PlaneMesh:
+		var sz: Vector2 = pitch_ground.mesh.size
+		if sz.x > 10.0 and sz.y > 10.0:
+			field_half_x = sz.x * 0.5
+			field_half_z = sz.y * 0.5
 
 func set_fury(val: float) -> void:
 	fury = clamp(val, 0.0, max_fury)
@@ -237,6 +249,20 @@ func _physics_process(delta: float) -> void:
 		var target_angle = atan2(target_dir.x, target_dir.z)
 		var smoothed_angle = lerp_angle(cur_angle, target_angle, clamp(turn_speed * delta, 0.0, 1.0))
 		facing_direction = Vector3(sin(smoothed_angle), 0.0, cos(smoothed_angle)).normalized()
+
+	# Pausa arbitral en saque de banda / meta / córner: permitir apuntar con flechas y sacar con Z
+	var tree_rules = get_tree()
+	if tree_rules:
+		var rules_list = tree_rules.get_nodes_in_group("match_rules")
+		if rules_list.size() > 0:
+			var mr = rules_list[0]
+			if "state" in mr and mr.state == 1: # MatchState.STOPPAGE
+				velocity = Vector3.ZERO
+				var cross_down: bool = Input.is_action_pressed("psp_cross") or Input.is_key_pressed(KEY_Z)
+				if "awaiting_player_restart" in mr and mr.awaiting_player_restart and cross_down and not prev_btn_cross:
+					mr.execute_player_restart(facing_direction)
+				prev_btn_cross = cross_down
+				return
 
 	# Botón R: Correr (Sprint) / Esprintar -> W | R1 (PS) / RB (Xbox)
 	var cur_btn_r: bool = Input.is_action_pressed("psp_r") or Input.is_key_pressed(KEY_W) or Input.is_joy_button_pressed(0, JOY_BUTTON_5)
@@ -339,9 +365,29 @@ func _physics_process(delta: float) -> void:
 
 	velocity = move_and_slide(velocity, Vector3.UP)
 
-	# Mantener dentro de los límites jugables de la cancha
-	translation.x = clamp(translation.x, -19.0, 19.0)
-	translation.z = clamp(translation.z, -27.5, 27.5)
+	# Mantener dentro de los límites de la cancha + zona técnica realista (1.2 m), sin atravesar vallas
+	var max_x: float = field_half_x + TECHNICAL_ZONE_MARGIN
+	var max_z: float = field_half_z + TECHNICAL_ZONE_MARGIN
+	translation.x = clamp(translation.x, -max_x, max_x)
+	translation.z = clamp(translation.z, -max_z, max_z)
+
+	# Si el jugador cruza la línea de cal llevando el balón conducido, detectar ball_out_of_bounds de inmediato
+	if (is_dribbling or is_ball_controlled) and (abs(translation.x) > field_half_x or abs(translation.z) > field_half_z):
+		is_dribbling = false
+		is_ball_controlled = false
+		kick_cooldown = 0.45
+		var tree = get_tree()
+		if tree:
+			var rules_list = tree.get_nodes_in_group("match_rules")
+			if rules_list.size() > 0:
+				var rules = rules_list[0]
+				if rules.has_method("record_touch"):
+					rules.record_touch(self, true)
+				if rules.has_method("check_out_of_bounds"):
+					var oob_pos = ball_ref.global_transform.origin if (ball_ref and is_instance_valid(ball_ref)) else global_transform.origin
+					if abs(oob_pos.x) <= field_half_x and abs(oob_pos.z) <= field_half_z:
+						oob_pos = Vector3(translation.x, 0.25, translation.z)
+					rules.check_out_of_bounds(oob_pos)
 
 	# 6. Conducción controlada del balón (Dribbling en plano X/Z) y detección de colisiones
 	is_colliding_with_ball = false

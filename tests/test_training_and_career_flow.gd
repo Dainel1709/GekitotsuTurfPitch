@@ -19,7 +19,7 @@ func _init() -> void:
 	root.add_child(main)
 
 	assert(main.training_button != null, "MainGame debe tener TrainingButton")
-	assert(main.training_button.text == "Entrenamiento de Fútbol", "Texto de TrainingButton correcto")
+	assert(main.training_button.text == "Entrenamiento de Futbol", "Texto de TrainingButton correcto")
 
 	# Probar bono Estudiantes de Mérida (+15 Disciplina)
 	root.set_meta("gtp_stats", {"discipline": 0, "combat": 0, "money": 0, "reputation": 0, "matchday": 1, "league_wins": 0, "league_losses": 0, "day": 1})

@@ -150,10 +150,19 @@ func _connect_tekken_button_fx() -> void:
 			b.connect("focus_exited", self, "_on_btn_focus_exited", [b])
 		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):
 			b.connect("mouse_entered", self, "_on_btn_mouse_entered", [b])
+		if not b.is_connected("mouse_exited", self, "_on_btn_mouse_exited"):
+			b.connect("mouse_exited", self, "_on_btn_mouse_exited", [b])
 
 func _on_btn_mouse_entered(btn) -> void:
 	if btn and btn.visible and not btn.disabled:
 		btn.grab_focus()
+
+func _on_btn_mouse_exited(btn) -> void:
+	if not btn or not is_inside_tree():
+		return
+	if btn.has_focus():
+		btn.release_focus()
+	_reset_btn_x(btn)
 
 func _on_btn_focus_entered(btn) -> void:
 	if not btn or not is_inside_tree():
@@ -164,9 +173,12 @@ func _on_btn_focus_entered(btn) -> void:
 	var base_x: float = float(_btn_base_x[bid])
 	var tw = get_tree().create_tween()
 	tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(btn, "rect_position:x", base_x + 14.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "rect_position:x", base_x + 8.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _on_btn_focus_exited(btn) -> void:
+	_reset_btn_x(btn)
+
+func _reset_btn_x(btn) -> void:
 	if not btn or not is_inside_tree():
 		return
 	var bid = btn.get_instance_id()

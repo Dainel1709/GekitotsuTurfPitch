@@ -247,6 +247,10 @@ size_flags_horizontal = 3
 [node name="PlayerName" type="Label" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
 margin_right = 358.0
 margin_bottom = 14.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "RYU HAYAMA (CANTERANO)"
 
 [node name="PlayerHPBar" type="ProgressBar" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
@@ -262,6 +266,10 @@ value = 100.0
 margin_top = 37.0
 margin_right = 358.0
 margin_bottom = 51.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "Ryu Hayama: 100 / 100 HP"
 
 [node name="PlayerFuryBar" type="ProgressBar" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
@@ -277,6 +285,10 @@ percent_visible = false
 margin_top = 71.0
 margin_right = 358.0
 margin_bottom = 85.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "Furia: 0%"
 
 [node name="VSLabel" type="Label" parent="CanvasLayer/TopPanel/HBox"]
@@ -285,6 +297,10 @@ margin_top = 36.0
 margin_right = 408.0
 margin_bottom = 50.0
 rect_min_size = Vector2( 30, 0 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "VS"
 align = 1
 valign = 1
@@ -298,6 +314,10 @@ size_flags_horizontal = 3
 [node name="RivalName" type="Label" parent="CanvasLayer/TopPanel/HBox/RivalBox"]
 margin_right = 358.0
 margin_bottom = 14.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "PANDILLERO (ASFALTO)"
 align = 2
 
@@ -314,6 +334,10 @@ value = 100.0
 margin_top = 37.0
 margin_right = 358.0
 margin_bottom = 51.0
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "Pandillero: 100 / 100 HP"
 align = 2
 
@@ -328,6 +352,10 @@ margin_right = 300.0
 margin_bottom = 40.0
 rect_scale = Vector2( 1.8, 1.8 )
 rect_pivot_offset = Vector2( 300, 40 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "¡PELEA!"
 align = 1
 valign = 1
@@ -344,6 +372,10 @@ margin_right = 250.0
 margin_bottom = 30.0
 rect_scale = Vector2( 1.4, 1.4 )
 rect_pivot_offset = Vector2( 250, 30 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
+custom_constants/shadow_offset_x = 1
+custom_constants/shadow_offset_y = 2
+custom_fonts/font = ExtResource( 4 )
 text = "1-HIT"
 align = 1
 valign = 1

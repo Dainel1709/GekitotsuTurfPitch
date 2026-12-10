@@ -199,6 +199,10 @@ func _setup_pause_menu() -> void:
 	var title = Label.new()
 	title.text = "PAUSA - OPCIONES"
 	title.align = Label.ALIGN_CENTER
+	title.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	title.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+	title.add_constant_override("shadow_offset_x", 1)
+	title.add_constant_override("shadow_offset_y", 2)
 	vbox.add_child(title)
 
 	pause_resume_btn = Button.new()
@@ -639,6 +643,10 @@ func _setup_pitch_brawl_mode() -> void:
 			banner.align = Label.ALIGN_CENTER
 			banner.valign = Label.VALIGN_CENTER
 			banner.modulate = Color(1.0, 0.85, 0.1)
+			banner.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+			banner.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
+			banner.add_constant_override("shadow_offset_x", 1)
+			banner.add_constant_override("shadow_offset_y", 2)
 			canvas.add_child(banner)
 		else:
 			banner.text = "¡DUELO EN LA CANCHA!"

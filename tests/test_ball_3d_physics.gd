@@ -88,11 +88,11 @@ func _initialize():
 	assert(ball.linear_velocity.length() < 0.01, "Velocidad debe resetearse tras recuperación")
 
 	ball._out_of_bounds_cooldown = 0.0
-	ball.global_transform.origin = Vector3(0.0, 1.0, 50.0)
+	ball.global_transform.origin = Vector3(0.0, 1.0, 62.0)
 	ball.linear_velocity = Vector3(0.0, 0.0, 12.0)
 	ball.step_ball_physics(dt)
-	assert(abs(ball.global_transform.origin.z) <= 30.0, "Balón en Z=50.0 debe recuperarse dentro del campo")
-	print("  -> Recuperación automática desde Y=20.0 y Z=50.0: OK")
+	assert(abs(ball.global_transform.origin.z) <= 53.0, "Balón en Z=62.0 debe recuperarse dentro del campo")
+	print("  -> Recuperación automática desde Y=20.0 y Z=62.0: OK")
 
 	# --------------------------------------------------------------------------
 	# 5. Interacción aérea en Player.gd (sin teletransporte al suelo)

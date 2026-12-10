@@ -48,15 +48,15 @@ func _initialize():
 
 	# 2.1 Saque de banda (Throw-in)
 	rules.last_touch_team = 1 # Aliado tocó último
-	var res_banda = rules.check_out_of_bounds(Vector3(19.5, 0.25, 4.0))
-	assert(res_banda == "throw_in", "Debe cobrar saque de banda al salir por X=19.5")
+	var res_banda = rules.check_out_of_bounds(Vector3(34.5, 0.25, 4.0))
+	assert(res_banda == "throw_in", "Debe cobrar saque de banda al salir por X=34.5")
 	assert(rules.pending_restart_team == -1, "Saque de banda debe ser para el equipo rival")
 	rules.state = 0
 	rules.restart_cooldown = 0.0
 
 	# 2.2 Tiro de esquina (Corner)
 	rules.last_touch_team = -1 # Rival defendiendo Norte tocó último
-	var res_corner = rules.check_out_of_bounds(Vector3(-10.0, 0.25, -28.3))
+	var res_corner = rules.check_out_of_bounds(Vector3(-10.0, 0.25, -53.0))
 	assert(res_corner == "corner", "Debe cobrar tiro de esquina cuando el defensor la saca por fondo")
 	assert(rules.pending_restart_team == 1, "Córner debe ser para el equipo aliado")
 	rules.state = 0
@@ -64,7 +64,7 @@ func _initialize():
 
 	# 2.3 Saque de meta (Goal kick)
 	rules.last_touch_team = 1 # Aliado atacando Norte tocó último
-	var res_gk = rules.check_out_of_bounds(Vector3(11.0, 0.25, -28.3))
+	var res_gk = rules.check_out_of_bounds(Vector3(11.0, 0.25, -53.0))
 	assert(res_gk == "goal_kick", "Debe cobrar saque de meta cuando el atacante la saca por fondo")
 	assert(rules.pending_restart_team == -1, "Saque de meta debe ser para el equipo rival")
 	rules.state = 0
@@ -93,16 +93,16 @@ func _initialize():
 	assert(unseen_foul["called"] == false, "Falta leve fuera del cono de visión no debe pitarse")
 
 	# Falta dentro del cono y dentro del área rival -> Penal
-	ref.global_transform.origin = Vector3(0.0, 0.8, -14.0)
+	ref.global_transform.origin = Vector3(0.0, 0.8, -28.0)
 	ref.facing_direction = Vector3(0.0, 0.0, -1.0)
-	var pen_foul = rules.report_foul(opp_fouler, passer, Vector3(1.0, 0.8, -21.0), 1.0, false)
+	var pen_foul = rules.report_foul(opp_fouler, passer, Vector3(1.0, 0.8, -40.0), 1.0, false)
 	assert(pen_foul["called"] == true and pen_foul["restart"] == "penalty", "Falta vista en el área debe ser Penal")
 	assert(pen_foul["card"] == "yellow", "Primera falta sancionada debe mostrar Tarjeta Amarilla")
 	rules.state = 0
 	rules.restart_cooldown = 0.0
 
 	# Segunda falta vista -> Doble amarilla = Roja y expulsión del NPC
-	var red_foul = rules.report_foul(opp_fouler, passer, Vector3(1.0, 0.8, -19.0), 1.0, false)
+	var red_foul = rules.report_foul(opp_fouler, passer, Vector3(1.0, 0.8, -38.0), 1.0, false)
 	assert(red_foul["card"] == "red", "Segunda falta debe resultar en Tarjeta Roja")
 	assert(opp_fouler.is_sent_off == true, "El NPC expulsado debe quedar marcado is_sent_off = true")
 	print("  -> Banda, Córner, Saque de meta, Offside, Penal, Cono y Expulsión: OK")

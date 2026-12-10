@@ -227,6 +227,17 @@ func _physics_process(delta: float) -> void:
 			is_dribbling = false
 			return
 
+	# Pausa arbitral durante saque de banda / meta / córner / tiro libre
+	var rules_nodes = get_tree().get_nodes_in_group("match_rules")
+	if rules_nodes.size() > 0:
+		var mr = rules_nodes[0]
+		if "state" in mr and mr.state == 1: # MatchState.STOPPAGE
+			velocity = velocity.linear_interpolate(Vector3.ZERO, clamp(delta * 8.0, 0.0, 1.0))
+			target_velocity = Vector3.ZERO
+			has_ball = false
+			is_dribbling = false
+			return
+
 	# Temporizadores de desmarque tras pase al jugador
 	if pass_to_player_cooldown > 0.0:
 		pass_to_player_cooldown = max(0.0, pass_to_player_cooldown - delta)
@@ -294,11 +305,11 @@ func _physics_process(delta: float) -> void:
 	# Mantener dentro de los límites del campo (excepto porteros)
 	# Regla estricta: ningún defensa/jugador de campo baja más atrás que su portero
 	if role != "goalkeeper":
-		translation.x = clamp(translation.x, -19.0, 19.0)
+		translation.x = clamp(translation.x, -34.0, 34.0)
 		if is_player_team:
-			translation.z = clamp(translation.z, -27.5, 24.2)
+			translation.z = clamp(translation.z, -52.5, 50.0)
 		else:
-			translation.z = clamp(translation.z, -24.2, 27.5)
+			translation.z = clamp(translation.z, -50.0, 52.5)
 
 	# Rotación suave hacia facing_direction
 	var target_look = translation + facing_direction

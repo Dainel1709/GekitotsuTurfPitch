@@ -283,12 +283,14 @@ func _check_tactical_rotation() -> void:
 			print("[PitchHUD] Minuto 70 (rival perdiendo): Cambio táctico rival a ", new_form)
 
 func show_tactical_notice(msg: String) -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	var clean_msg: String = gs.sanitize_font_text(msg) if (gs and gs.has_method("sanitize_font_text")) else msg
 	if goal_notice_label:
-		goal_notice_label.text = msg
-		goal_notice_label.modulate = Color(1.0, 0.8, 0.2)
+		goal_notice_label.text = clean_msg
+		goal_notice_label.modulate = Color(1.0, 0.85, 0.25)
 		goal_notice_label.visible = true
-		yield(get_tree().create_timer(3.0, true), "timeout")
-		if goal_notice_label and goal_notice_label.text == msg and not match_finished:
+		yield(get_tree().create_timer(2.2, true), "timeout")
+		if goal_notice_label and goal_notice_label.text == clean_msg and not match_finished:
 			goal_notice_label.visible = false
 
 var pause_resume_btn = null
