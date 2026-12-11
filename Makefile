@@ -53,7 +53,11 @@ SOURCES := $(wildcard src/*.cpp) \
 
 OBJECTS := $(patsubst src/%.cpp, $(BUILD_DIR)/%.o, $(SOURCES))
 
-.PHONY: all release debug test-cpp clean info
+.PHONY: all release debug run editor test test-cpp clean info
+
+# Ejecutable de Godot 3.6 (se puede sobreescribir con: make run GODOT="C:\ruta\godot.exe")
+GODOT ?=
+SCENE ?=
 
 all: release
 
@@ -92,6 +96,28 @@ test-cpp:
 	$(TEST_BIN_DIR)/test_ball_physics$(EXE_EXT)
 	$(TEST_BIN_DIR)/test_combat_mechanics$(EXE_EXT)
 	$(TEST_BIN_DIR)/test_goal_and_score$(EXE_EXT)
+
+ifeq ($(OS),Windows_NT)
+run:
+	@powershell -NoProfile -ExecutionPolicy Bypass -Command "$$g = '$(GODOT)'; if (-not $$g) { $$g = $$env:GODOT_PATH }; if (-not $$g) { $$cmd = Get-Command godot,godot3,Godot_v3.6-stable_win64.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($$cmd) { $$g = $$cmd.Source } }; if (-not $$g) { foreach ($$c in @(\"$$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe\Godot_v3.6-stable_win64.exe\", \"$$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe\", 'C:\Program Files\Godot\Godot_v3.6-stable_win64.exe')) { if (Test-Path $$c -PathType Leaf) { $$g = $$c; break } } }; if (-not $$g -or -not (Test-Path $$g -PathType Leaf)) { Write-Error 'No se encontro Godot 3.6. Usa: make run GODOT=\"C:\ruta\Godot_v3.6-stable_win64.exe\"'; exit 1 }; $$argsList = @('--path', '.'); if ('$(SCENE)') { $$argsList += '$(SCENE)' }; & $$g @argsList"
+
+editor:
+	@powershell -NoProfile -ExecutionPolicy Bypass -Command "$$g = '$(GODOT)'; if (-not $$g) { $$g = $$env:GODOT_PATH }; if (-not $$g) { $$cmd = Get-Command godot,godot3,Godot_v3.6-stable_win64.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($$cmd) { $$g = $$cmd.Source } }; if (-not $$g) { foreach ($$c in @(\"$$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe\Godot_v3.6-stable_win64.exe\", \"$$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe\", 'C:\Program Files\Godot\Godot_v3.6-stable_win64.exe')) { if (Test-Path $$c -PathType Leaf) { $$g = $$c; break } } }; if (-not $$g -or -not (Test-Path $$g -PathType Leaf)) { Write-Error 'No se encontro Godot 3.6. Usa: make editor GODOT=\"C:\ruta\Godot_v3.6-stable_win64.exe\"'; exit 1 }; & $$g --editor --path ."
+
+test:
+	@powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_tests.ps1 $(if $(GODOT),-GodotPath "$(GODOT)",)
+else
+GODOT_BIN := $(if $(GODOT),$(GODOT),godot)
+
+run:
+	$(GODOT_BIN) --path . $(SCENE)
+
+editor:
+	$(GODOT_BIN) --editor --path .
+
+test: test-cpp
+	@for t in tests/*.gd; do echo "=== $$t ==="; $(GODOT_BIN) --no-window --quit --path . -s "$$t" || exit 1; done
+endif
 
 clean:
 	@echo "Limpiando artefactos de compilación..."

@@ -159,15 +159,24 @@ Compatibilidad nativa con **teclado** y mandos **PlayStation (DualShock 4 / Dual
 
 ---
 
-## ⚙️ Compilación del Núcleo Nativo (C++17)
+## ⚙️ Ejecución y Compilación Rápida (`Makefile` / CMake)
 
-### Opción A: Makefile (Windows MinGW/MSYS2, Linux, macOS)
+### Opción A: Makefile (Windows `make` / `mingw32-make` / `.\make.cmd`, Linux y macOS)
 ```powershell
-# Compilar biblioteca compartida en modo Release:
-mingw32-make          # o .\make.cmd en Windows / make en Linux y macOS
+# Ejecutar el juego en Godot 3.6:
+make run              # o .\make.cmd run (opcional: SCENE=scenes/FootballPitch.tscn)
 
-# Compilar y ejecutar los tests unitarios en C++:
-mingw32-make test-cpp
+# Abrir el proyecto en el Editor de Godot 3.6:
+make editor           # o .\make.cmd editor
+
+# Ejecutar la suite completa de 24 tests (C++17 + Godot headless):
+make test             # o .\make.cmd test
+
+# Compilar biblioteca compartida C++17 en modo Release:
+make                  # o .\make.cmd / mingw32-make
+
+# Compilar y ejecutar solo los 3 tests unitarios en C++:
+make test-cpp
 ```
 
 ### Opción B: CMake + CTest
