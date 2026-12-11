@@ -44,8 +44,8 @@ func ensure_referee_and_rules() -> void:
 			var ref_node = KinematicBody.new()
 			ref_node.name = "Referee"
 			ref_node.set_script(ref_script)
-			ref_node.global_transform.origin = Vector3(-6.0, 0.8, 0.0)
 			add_child(ref_node)
+			ref_node.global_transform.origin = Vector3(-6.0, 0.8, 0.0)
 	if is_training_mode:
 		for r in get_tree().get_nodes_in_group("referee"):
 			r.set_process(false)
@@ -93,6 +93,14 @@ func _init_shared_resources() -> void:
 		mat_rival_gk.albedo_color = Color(0.3, 0.3, 0.3, 1.0) # Gris oscuro
 		mat_rival_gk.roughness = 0.5
 
+# Devuelve únicamente los jugadores de campo de un grupo (excluyendo porteros)
+func _get_field_actors(group_name: String) -> Array:
+	var result: Array = []
+	for actor in get_tree().get_nodes_in_group(group_name):
+		if not ("role" in actor and actor.role == "goalkeeper"):
+			result.append(actor)
+	return result
+
 func ensure_11v11_roster() -> void:
 	var ai_actors = get_node_or_null("AIActors")
 	if not ai_actors:
@@ -110,7 +118,7 @@ func ensure_11v11_roster() -> void:
 		var ally_gk = _create_player_node("AllyGoalkeeper", "goalkeeper", true, mat_ally_gk)
 		ai_actors.add_child(ally_gk)
 
-	var allies = get_tree().get_nodes_in_group("teammates")
+	var allies = _get_field_actors("teammates")
 	var needed_teammates = 9 - allies.size()
 	for i in range(needed_teammates):
 		var t_idx = allies.size() + i + 1
@@ -127,7 +135,7 @@ func ensure_11v11_roster() -> void:
 		var rival_gk = _create_player_node("RivalGoalkeeper", "goalkeeper", false, mat_rival_gk)
 		ai_actors.add_child(rival_gk)
 
-	var opponents = get_tree().get_nodes_in_group("opponents")
+	var opponents = _get_field_actors("opponents")
 	var needed_opponents = 10 - opponents.size()
 	for i in range(needed_opponents):
 		var o_idx = opponents.size() + i + 1
@@ -204,7 +212,7 @@ func apply_ally_formation_4213() -> void:
 		{"slot": "LW", "pos": Vector3(-22.5, 0.8, 2.2)},
 		{"slot": "RW", "pos": Vector3(22.5, 0.8, 2.2)}
 	]
-	var teammates = get_tree().get_nodes_in_group("teammates")
+	var teammates = _get_field_actors("teammates")
 	for i in range(min(teammates.size(), slots.size())):
 		var tm = teammates[i]
 		tm.tactical_slot = slots[i]["slot"]
@@ -281,7 +289,7 @@ func set_rival_formation(form_name: String) -> void:
 	}
 
 	var slots = formation_slots.get(form_name, formation_slots["4-4-2"])
-	var opponents = get_tree().get_nodes_in_group("opponents")
+	var opponents = _get_field_actors("opponents")
 	for i in range(min(opponents.size(), slots.size())):
 		var opp = opponents[i]
 		opp.tactical_slot = slots[i]["slot"]

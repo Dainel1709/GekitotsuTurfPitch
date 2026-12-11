@@ -228,11 +228,6 @@ func _physics_process(delta: float) -> void:
 			is_dribbling = false
 			return
 
-	# Pausa arbitral durante saque de banda / meta / córner / tiro libre
-	if rules and "state" in rules and rules.state == 1:
-		_process_set_piece_movement(delta, rules)
-		return
-
 	# Temporizadores de desmarque tras pase al jugador
 	if pass_to_player_cooldown > 0.0:
 		pass_to_player_cooldown = max(0.0, pass_to_player_cooldown - delta)
@@ -625,7 +620,6 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		else:
 			target_velocity = Vector3.ZERO
 
-		var carrier = ctx.get("carrier", null)
 		var carrier_is_ally: bool = false
 		if carrier != null:
 			carrier_is_ally = carrier.is_in_group("player") or ("is_player_team" in carrier and carrier.is_player_team)

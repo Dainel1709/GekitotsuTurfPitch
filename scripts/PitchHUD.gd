@@ -1,10 +1,10 @@
 extends CanvasLayer
 
-onready var clock_label: Label = $HUDControl/ScorePanel/VBox/ClockLabel
-onready var score_label: Label = $HUDControl/ScorePanel/VBox/ScoreLabel
-onready var tactic_label: Label = $HUDControl/ScorePanel/VBox/TacticLabel
-onready var pause_panel: PanelContainer = $HUDControl/PausePanel
-onready var goal_notice_label: Label = $HUDControl/GoalNoticeLabel
+onready var clock_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/ClockLabel") as Label
+onready var score_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/ScoreLabel") as Label
+onready var tactic_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/TacticLabel") as Label
+onready var pause_panel: PanelContainer = get_node_or_null("HUDControl/PausePanel") as PanelContainer
+onready var goal_notice_label: Label = get_node_or_null("HUDControl/GoalNoticeLabel") as Label
 onready var controls_hint: Label = get_node_or_null("HUDControl/ControlsHint")
 onready var score_panel: PanelContainer = get_node_or_null("HUDControl/ScorePanel")
 onready var fury_bar: ProgressBar = $HUDControl/ScorePanel/VBox/FuryContainer/FuryBar if has_node("HUDControl/ScorePanel/VBox/FuryContainer/FuryBar") else null
