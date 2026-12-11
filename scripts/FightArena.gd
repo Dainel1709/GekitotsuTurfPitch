@@ -30,10 +30,20 @@ var shake_intensity: float = 0.0
 var shake_decay: float = 18.0
 var _combo_hide_timer: float = 0.0
 var _rival_outfit_color: Color = Color(0.72, 0.08, 0.08, 1.0)
+var is_ring_fight: bool = false
+var current_round: int = 1
+var max_rounds: int = 1
+var player_round_wins: int = 0
+var rival_round_wins: int = 0
+var round_label: Label = null
+var _player_start_pos: Vector2 = Vector2(260.0, 475.0)
+var _rival_start_pos: Vector2 = Vector2(764.0, 475.0)
 
 func _ready() -> void:
 	# Paso 1: Asegurar que ambos nodos tienen Fighter.gd antes de acceder a sus propiedades
 	_setup_fighters()
+	_player_start_pos = player.global_position
+	_rival_start_pos = rival.global_position
 	_configure_rival_variety()
 
 	# Vincular referencias cruzadas entre luchadores
@@ -122,6 +132,8 @@ func _ready() -> void:
 	# Mensaje inicial de inicio de pelea
 	if is_pitch_brawl:
 		message_label.text = "¡DUELO EN LA CANCHA!"
+	elif is_ring_fight:
+		message_label.text = "ROUND 1\n¡PELEA!"
 	else:
 		message_label.text = "¡PELEA!"
 	message_label.modulate = Color(1.0, 0.9, 0.2)
@@ -345,21 +357,21 @@ func _configure_rival_variety() -> void:
 
 	if is_pitch_brawl:
 		rival.fighter_name = "Rival de Cancha"
-		rival.max_health = 110.0
+		rival.max_health = 160.0
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.05
+			rival.ai_aggression = 1.20
 		_rival_outfit_color = Color(0.75, 0.12, 0.12, 1.0)
 	elif phase == "AMBUSH_J6_BRAWL":
 		rival.fighter_name = "Líder de Pandilla (J6)"
-		rival.max_health = 130.0
+		rival.max_health = 200.0
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.25
+			rival.ai_aggression = 1.45
 		_rival_outfit_color = Color(0.45, 0.12, 0.65, 1.0)
 	elif phase == "FINAL_BRAWL":
 		rival.fighter_name = "Campeón Clandestino (J8)"
-		rival.max_health = 145.0
+		rival.max_health = 220.0
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.40
+			rival.ai_aggression = 1.60
 		_rival_outfit_color = Color(0.85, 0.62, 0.10, 1.0)
 	else:
 		var street_names = [
@@ -375,9 +387,9 @@ func _configure_rival_variety() -> void:
 		]
 		var idx = int(clamp(matchday - 1, 0, street_names.size() - 1))
 		rival.fighter_name = street_names[idx]
-		rival.max_health = clamp(100.0 + float(matchday - 1) * 6.0, 100.0, 145.0)
+		rival.max_health = clamp(175.0 + float(matchday - 1) * 7.0, 175.0, 220.0)
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 0.95 + float(matchday - 1) * 0.05
+			rival.ai_aggression = 1.25 + float(matchday - 1) * 0.06
 		_rival_outfit_color = street_colors[idx]
 
 	rival.current_health = rival.max_health
@@ -445,6 +457,58 @@ func _finish_fight(player_won: bool) -> void:
 		winner.set_physics_process(false)
 		if winner.has_method("_play_anim"):
 			winner._play_anim(winner.ANIM_IDLE, true)
+
+	# Si es pelea en el ring con 2 rounds y apenas terminó el Round 1:
+	if is_ring_fight and current_round < max_rounds:
+		if player_won:
+			player_round_wins += 1
+			message_label.text = "¡GANASTE EL ROUND %d!" % current_round
+			message_label.modulate = Color(0.2, 1.0, 0.3)
+		else:
+			rival_round_wins += 1
+			message_label.text = "ROUND %d PERDIDO" % current_round
+			message_label.modulate = Color(1.0, 0.25, 0.25)
+		message_label.visible = true
+		_update_round_label()
+
+		# Esperar a que se vea completa la animación caidaatras antes del Round 2
+		yield(get_tree().create_timer(2.8, true), "timeout")
+
+		current_round += 1
+		_update_round_label()
+		if player and is_instance_valid(player) and player.has_method("reset_for_new_round"):
+			player.reset_for_new_round(_player_start_pos, 1)
+			player.set_physics_process(false)
+		if rival and is_instance_valid(rival) and rival.has_method("reset_for_new_round"):
+			rival.reset_for_new_round(_rival_start_pos, -1)
+			rival.set_physics_process(false)
+		_update_labels()
+
+		message_label.text = "ROUND %d" % current_round
+		message_label.modulate = Color(1.0, 0.9, 0.2)
+		message_label.visible = true
+		yield(get_tree().create_timer(1.1, true), "timeout")
+
+		message_label.text = "ROUND %d\n¡PELEA!" % current_round
+		yield(get_tree().create_timer(0.7, true), "timeout")
+
+		message_label.visible = false
+		if player and is_instance_valid(player):
+			player.set_physics_process(true)
+		if rival and is_instance_valid(rival):
+			rival.set_physics_process(true)
+		fight_over = false
+		print("[FightArena] ¡Inicia Round %d de %d!" % [current_round, max_rounds])
+		return
+
+	if is_ring_fight:
+		if player_won:
+			player_round_wins += 1
+		else:
+			rival_round_wins += 1
+		_update_round_label()
+		if player_round_wins != rival_round_wins:
+			player_won = (player_round_wins > rival_round_wins)
 
 	# Mostrar resultado en pantalla
 	if player_won:
@@ -828,6 +892,13 @@ func _setup_street_fight_stage() -> void:
 				gs.save_progress({})
 
 	var use_ring: bool = (fight_idx % 2) == 1
+	is_ring_fight = use_ring
+	max_rounds = 2 if use_ring else 1
+	current_round = 1
+	player_round_wins = 0
+	rival_round_wins = 0
+	if use_ring:
+		_setup_round_hud()
 	var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
 	var bg_tex: Texture = _load_bg_texture(bg_path)
 
@@ -919,5 +990,30 @@ func _setup_street_fight_stage() -> void:
 				sp.scale = Vector2(1.16, 1.16)
 				sp.position = Vector2(0.0, -72.0)
 
-	print("[FightArena] Escenario pelea callejera #%d: %s" % [fight_idx + 1, "Ring (rinbox)" if use_ring else "Callejon (callejon)"])
+	print("[FightArena] Escenario pelea callejera #%d: %s (Rounds: %d)" % [fight_idx + 1, ("Ring (rinbox)" if use_ring else "Callejon (callejon)"), max_rounds])
+
+func _setup_round_hud() -> void:
+	var hud_layer = get_node_or_null("CanvasLayer")
+	if not hud_layer:
+		return
+	var lbl = Label.new()
+	lbl.name = "RoundLabel"
+	lbl.anchor_left = 0.5
+	lbl.anchor_top = 0.0
+	lbl.anchor_right = 0.5
+	lbl.anchor_bottom = 0.0
+	lbl.margin_left = -120.0
+	lbl.margin_top = 116.0
+	lbl.margin_right = 120.0
+	lbl.margin_bottom = 142.0
+	lbl.align = Label.ALIGN_CENTER
+	lbl.valign = Label.VALIGN_CENTER
+	lbl.modulate = Color(1.0, 0.92, 0.28, 1.0)
+	hud_layer.add_child(lbl)
+	round_label = lbl
+	_update_round_label()
+
+func _update_round_label() -> void:
+	if round_label and is_instance_valid(round_label):
+		round_label.text = "ROUND %d / %d  (%d - %d)" % [current_round, max_rounds, player_round_wins, rival_round_wins]
 
