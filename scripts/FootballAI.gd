@@ -45,6 +45,7 @@ var initial_facing: Vector3 = Vector3(0, 0, 1)
 var ball_ref = null
 var has_ball: bool = false
 var is_dribbling: bool = false
+var ball_hold_time: float = 0.5
 
 var possession_cooldown: float = 0.0
 var kick_cooldown: float = 0.0
@@ -165,6 +166,7 @@ func reset_position() -> void:
 	target_velocity = Vector3.ZERO
 	has_ball = false
 	is_dribbling = false
+	ball_hold_time = 0.5
 	possession_cooldown = 0.0
 	kick_cooldown = 0.0
 	tackle_cooldown = 0.0
@@ -172,6 +174,8 @@ func reset_position() -> void:
 	test_freeze_timer = 0.0
 	pass_to_player_cooldown = 0.0
 	unmark_timer = 0.0
+	expecting_pass = false
+	pass_receive_timer = 0.0
 	stun_timer = 0.0
 	is_exhausted = false
 	stamina = max_stamina
@@ -179,6 +183,7 @@ func reset_position() -> void:
 func lose_ball() -> void:
 	has_ball = false
 	is_dribbling = false
+	ball_hold_time = 0.5
 	possession_cooldown = 0.65
 
 func _resolve_ball() -> void:
@@ -243,6 +248,9 @@ func _physics_process(delta: float) -> void:
 		kick_cooldown = max(0.0, kick_cooldown - delta)
 	if tackle_cooldown > 0.0:
 		tackle_cooldown = max(0.0, tackle_cooldown - delta)
+
+	if has_ball:
+		ball_hold_time += delta
 
 	# IA decision timer (conservado alrededor de 0.16–0.22 s para reactividad y ritmo fluido)
 	ai_decision_timer -= delta
@@ -317,11 +325,26 @@ func _physics_process(delta: float) -> void:
 			continue
 		if not (ally is Spatial):
 			continue
+		if "is_sent_off" in ally and ally.is_sent_off:
+			continue
 		var diff = global_transform.origin - ally.global_transform.origin
+		diff.y = 0.0
 		var dist = diff.length()
 		if dist < separation_radius and dist > 0.001:
 			var push = diff.normalized() * (separation_radius - dist) * 0.8
 			translation += push * delta
+
+	# Separación respetuosa respecto a Ryu cuando controla el balón para no estorbar su conducción
+	if is_player_team and role != "goalkeeper" and not has_ball:
+		var ryu = _find_ryu()
+		if ryu and ryu is Spatial and is_instance_valid(ryu):
+			var ryu_carrying: bool = ("is_dribbling" in ryu and ryu.is_dribbling) or ("is_ball_controlled" in ryu and ryu.is_ball_controlled)
+			if ryu_carrying:
+				var diff_r = global_transform.origin - ryu.global_transform.origin
+				diff_r.y = 0.0
+				var dist_r = diff_r.length()
+				if dist_r < separation_radius and dist_r > 0.001:
+					translation += diff_r.normalized() * (separation_radius - dist_r) * 0.85 * delta
 
 func on_incoming_pass() -> void:
 	expecting_pass = true
@@ -376,24 +399,34 @@ func _process_goalkeeper(_delta: float, decision_ready: bool = true) -> void:
 
 	var ball_pos: Vector3 = ball_ref.global_transform.origin
 	var my_pos: Vector3 = global_transform.origin
+	var own_goal_z: float = 52.5 if is_player_team else -52.5
+	var ball_dist_z: float = abs(ball_pos.z - own_goal_z)
 
-	# Movimiento lateral en X estrictamente dentro de los postes (±3.6 m)
-	var target_x: float = clamp(ball_pos.x, -3.6, 3.6)
+	# Movimiento lateral en X estrictamente dentro de los postes (±3.6 m) cerrando ángulo
+	var track_factor: float = 1.0 if ball_dist_z <= 14.0 else 0.55
+	var target_x: float = clamp(ball_pos.x * track_factor, -3.55, 3.55)
 	var diff_x: float = target_x - my_pos.x
 	if abs(diff_x) > 0.08:
-		target_velocity.x = sign(diff_x) * min(abs(diff_x) * 6.0, move_speed)
+		target_velocity.x = sign(diff_x) * min(abs(diff_x) * 6.5, move_speed)
 	else:
 		target_velocity.x = 0.0
 
-	# Posición Z en el arco real (±50.2 m en campo 105 m)
-	var target_z: float = 50.2 if is_player_team else -50.2
+	# Posición Z en el arco real (±50.2 m en campo 105 m; achica 1.2 m cuando el balón entra en el área)
+	var base_gk_z: float = 50.2 if is_player_team else -50.2
+	var step_out: float = (-1.1 if is_player_team else 1.1) if (ball_dist_z <= 17.0 and abs(ball_pos.x) <= 18.0) else 0.0
+	var target_z: float = base_gk_z + step_out
 	var diff_z: float = target_z - my_pos.z
 	target_velocity.z = clamp(diff_z * 4.5, -move_speed, move_speed)
 	target_velocity.y = 0.0
 
 	translation.x = clamp(translation.x, -3.6, 3.6)
 
-	# Detección de parada / despeje
+	var to_ball_look: Vector3 = ball_pos - my_pos
+	to_ball_look.y = 0.0
+	if to_ball_look.length_squared() > 0.05:
+		target_facing = to_ball_look.normalized()
+
+	# Detección de parada / despeje inteligente hacia banda abierta o compañero libre
 	if decision_ready:
 		var dist_to_ball: float = my_pos.distance_to(ball_pos)
 		var in_save_area: bool = false
@@ -409,17 +442,52 @@ func _process_goalkeeper(_delta: float, decision_ready: bool = true) -> void:
 		if in_save_area and kick_cooldown <= 0.0:
 			var ball_speed: float = ball_ref.linear_velocity.length()
 			if ball_speed < 26.0:
-				var forward_z: float = 1.0 if not is_player_team else -1.0
-				var side_x: float = rand_range(-0.6, 0.6)
-				var clear_dir = Vector3(side_x, 0.1, forward_z).normalized()
-				var clear_speed = 19.0
-				var clear_impulse = Vector3(clear_dir.x * clear_speed, 1.4, clear_dir.z * clear_speed)
+				var atk_dir: float = -1.0 if is_player_team else 1.0
+				var clear_target: Vector3 = _find_gk_distribution_target(ball_pos, atk_dir)
+				var clear_vec: Vector3 = clear_target - ball_pos
+				clear_vec.y = 0.0
+				var clear_dir: Vector3 = clear_vec.normalized() if clear_vec.length_squared() > 0.01 else Vector3(0.0, 0.0, atk_dir)
+				var clear_speed: float = clamp(clear_vec.length() * 0.65 + 7.5, 14.5, 21.0)
+				var clear_impulse = Vector3(clear_dir.x * clear_speed, 2.2, clear_dir.z * clear_speed)
 				ball_ref.linear_velocity = clear_impulse
 				_record_ball_touch()
 				kick_cooldown = 0.55
 				print("[AI Goalkeeper] Parada y despeje en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])
 			else:
 				print("[AI Goalkeeper] Disparo imparable superó al portero! Vel: %.1f" % ball_speed)
+
+func _find_gk_distribution_target(ball_pos: Vector3, atk_dir: float) -> Vector3:
+	var tree = get_tree()
+	if tree:
+		var grp: String = "teammates" if is_player_team else "opponents"
+		var opp_nodes: Array = _get_active_opponents()
+		var best_pos: Vector3 = Vector3.ZERO
+		var best_score: float = -9999.0
+		for m in tree.get_nodes_in_group(grp):
+			if not (m is Spatial) or not is_instance_valid(m):
+				continue
+			if "role" in m and m.role == "goalkeeper":
+				continue
+			if "is_sent_off" in m and m.is_sent_off:
+				continue
+			var m_pos: Vector3 = m.global_transform.origin
+			var advance: float = (m_pos.z - ball_pos.z) * atk_dir
+			var dist: float = ball_pos.distance_to(m_pos)
+			if advance < 10.0 or dist > 38.0:
+				continue
+			var nearest_opp: float = _min_dist_to_nodes(m_pos, opp_nodes)
+			if nearest_opp < 3.5:
+				continue
+			# Preferir laterales/bandas libres para sacar limpio fuera del peligro central
+			var wide_bonus: float = abs(m_pos.x) * 0.35
+			var score: float = nearest_opp * 2.0 + wide_bonus + advance * 0.25
+			if score > best_score:
+				best_score = score
+				best_pos = m_pos
+		if best_score > -9000.0:
+			return best_pos
+	var side_x: float = 22.0 if ball_pos.x >= 0.0 else -22.0
+	return Vector3(side_x, 0.8, ball_pos.z + atk_dir * 30.0)
 
 # -------------------------------------------------------------------------
 # 2. COMPORTAMIENTO DE RIVALES DE CAMPO ("opponent")
@@ -445,15 +513,15 @@ func _process_teammate(delta: float, decision_ready: bool = true) -> void:
 		var ryu = _find_ryu()
 		if ryu:
 			var ryu_pos = ryu.global_transform.origin
-			var flank_x: float = 7.0 if ryu_pos.x <= 0.0 else -7.0
-			var unmark_z: float = clamp(ryu_pos.z - 4.5, -25.0, 24.0)
+			var flank_x: float = 12.0 if ryu_pos.x <= 0.0 else -12.0
+			var unmark_z: float = clamp(ryu_pos.z - 6.5, -44.0, 44.0)
 			var target_pos = Vector3(flank_x, 0.8, unmark_z)
 
 			var diff_ryu = target_pos - ryu_pos
 			diff_ryu.y = 0.0
-			if diff_ryu.length() < 4.5:
+			if diff_ryu.length() < 5.0:
 				var away_dir = diff_ryu.normalized() if diff_ryu.length() > 0.01 else Vector3(1, 0, 0)
-				target_pos = ryu_pos + away_dir * 4.8
+				target_pos = ryu_pos + away_dir * 5.2
 
 			var to_target = target_pos - my_pos
 			to_target.y = 0.0
@@ -474,10 +542,40 @@ func evaluate_tactical_decision(decision_ready: bool = true) -> Dictionary:
 	var ctx = _build_tactical_context(decision_ready)
 	return TacticalDecisionTreeScript.evaluate(self, ctx)
 
+func _determine_possession_phase(carrier: Node, carrier_is_ally: bool, ball_pos: Vector3, opp_nodes: Array) -> String:
+	if has_ball:
+		return "self_has_ball"
+	if carrier != null:
+		return "team_attack" if (carrier_is_ally == is_player_team) else "team_defend"
+
+	# Balón en vuelo o suelto: mantener continuidad ofensiva/defensiva durante pases
+	var ally_expecting: bool = _any_team_member_expecting_pass(is_player_team)
+	var opp_expecting: bool = _any_team_member_expecting_pass(not is_player_team)
+	if ally_expecting and not opp_expecting:
+		return "team_attack"
+	if opp_expecting and not ally_expecting:
+		return "team_defend"
+
+	var ball_spd: float = ball_ref.linear_velocity.length() if (ball_ref and is_instance_valid(ball_ref)) else 0.0
+	if ball_spd > 3.5:
+		var rules = _find_match_rules()
+		if rules and "last_touch_team" in rules and rules.last_touch_team != 0:
+			var my_team_sign: int = 1 if is_player_team else -1
+			var nearest_opp_to_ball: float = _min_dist_to_nodes(ball_pos, opp_nodes)
+			if rules.last_touch_team == my_team_sign and nearest_opp_to_ball > 2.8:
+				return "team_attack"
+			elif rules.last_touch_team == -my_team_sign:
+				return "team_defend"
+
+	return "contested"
+
 func _build_tactical_context(decision_ready: bool) -> Dictionary:
+	_resolve_ball()
 	var my_pos: Vector3 = global_transform.origin
 	var ball_pos: Vector3 = ball_ref.global_transform.origin if (ball_ref and is_instance_valid(ball_ref)) else my_pos
 	var attack_dir_z: float = -1.0 if is_player_team else 1.0
+	var opp_goal_z: float = -52.5 if attack_dir_z < 0.0 else 52.5
+	var own_goal_z: float = 52.5 if attack_dir_z < 0.0 else -52.5
 
 	var carrier = _find_any_ball_carrier()
 	var carrier_is_ally: bool = false
@@ -487,11 +585,61 @@ func _build_tactical_context(decision_ready: bool) -> Dictionary:
 		elif "is_player_team" in carrier:
 			carrier_is_ally = carrier.is_player_team
 
-	var team_has_ball: bool = (carrier != null and carrier != self and carrier_is_ally == is_player_team)
-	var chase_target: Vector3 = carrier.global_transform.origin if (carrier and is_instance_valid(carrier)) else ball_pos
+	var opp_nodes: Array = _get_active_opponents()
+	var possession_phase: String = _determine_possession_phase(carrier, carrier_is_ally, ball_pos, opp_nodes)
+	var team_has_ball: bool = (possession_phase == "team_attack")
+	var raw_chase_target: Vector3 = carrier.global_transform.origin if (carrier and is_instance_valid(carrier)) else ball_pos
 
-	var opp_info = _find_nearest_opponent_info()
-	var pass_options = _find_best_pass_options(attack_dir_z)
+	# En defensa contra portador lejano, aproximar ligeramente perfilado hacia portería propia (goal-side)
+	var chase_target: Vector3 = raw_chase_target
+	if possession_phase == "team_defend" and carrier and is_instance_valid(carrier):
+		var dist_to_carrier: float = Vector2(raw_chase_target.x - my_pos.x, raw_chase_target.z - my_pos.z).length()
+		if dist_to_carrier > 2.8:
+			var to_own_goal: Vector3 = Vector3(0.0, 0.0, own_goal_z) - raw_chase_target
+			to_own_goal.y = 0.0
+			if to_own_goal.length_squared() > 0.01:
+				chase_target = raw_chase_target + to_own_goal.normalized() * 0.65
+				chase_target.y = 0.8
+
+	var my_zone: String = TacticalDecisionTreeScript.classify_zone(my_pos, attack_dir_z)
+	var ball_zone: String = TacticalDecisionTreeScript.classify_zone(ball_pos, attack_dir_z)
+	var my_lane: String = TacticalDecisionTreeScript.classify_lane(my_pos)
+	var ball_lane: String = TacticalDecisionTreeScript.classify_lane(ball_pos)
+	var offside_line_z: float = _compute_opponent_offside_line_z(attack_dir_z)
+	var team_tactic: int = _get_effective_tactic_index()
+
+	var press_rank: int = _get_press_rank(raw_chase_target)
+	var is_presser: bool = (press_rank == 0)
+	var is_second_presser: bool = (press_rank == 1)
+
+	var tactical_home: Vector3 = _get_tactical_home_pos(ball_pos, team_has_ball or has_ball) + _get_separation_vector(4.5)
+	tactical_home.x = clamp(tactical_home.x, -32.2, 32.2)
+	var own_gk_z: float = _get_own_gk_z()
+	if is_player_team:
+		tactical_home.z = clamp(tactical_home.z, -49.5, min(48.5, own_gk_z - 2.6))
+	else:
+		tactical_home.z = clamp(tactical_home.z, max(-48.5, own_gk_z + 2.6), 49.5)
+
+	var opp_info: Dictionary = _analyze_opponent_pressure(attack_dir_z, opp_nodes)
+	var opp_goal_dist: float = Vector2(my_pos.x, my_pos.z - opp_goal_z).length()
+	var own_goal_dist: float = Vector2(ball_pos.x, ball_pos.z - own_goal_z).length()
+
+	var pass_options: Dictionary = {"safe": null, "mid": null, "forward": null, "switch": null, "box": null}
+	var has_clear_shot: bool = false
+	var dribble_space_target: Vector3 = Vector3(my_pos.x, 0.8, my_pos.z + attack_dir_z * 8.0)
+
+	if has_ball:
+		pass_options = _find_best_pass_options(attack_dir_z, ball_pos, offside_line_z, my_zone, opp_nodes)
+		has_clear_shot = _evaluate_clear_shot(attack_dir_z, opp_nodes)
+		dribble_space_target = _compute_evasive_dribble_target(attack_dir_z, my_zone, opp_nodes)
+
+	var intercept_info: Dictionary = {"can_intercept": false, "target": ball_pos}
+	var cover_target: Vector3 = tactical_home
+	var mark_target = null
+	if not has_ball and not team_has_ball:
+		intercept_info = _compute_interception_info(ball_pos, carrier)
+		cover_target = _compute_cover_target(raw_chase_target, attack_dir_z, ball_zone)
+		mark_target = _compute_mark_target(tactical_home, attack_dir_z, ball_zone, carrier, opp_nodes)
 
 	return {
 		"my_pos": my_pos,
@@ -499,15 +647,42 @@ func _build_tactical_context(decision_ready: bool) -> Dictionary:
 		"attack_dir_z": attack_dir_z,
 		"decision_ready": decision_ready,
 		"dist_to_ball": my_pos.distance_to(ball_pos),
-		"is_presser": _is_among_closest_to_ball(1),
+		"possession_phase": possession_phase,
 		"team_has_ball": team_has_ball,
 		"carrier": carrier,
 		"chase_target": chase_target,
-		"tactical_home": _get_tactical_home_pos(ball_pos, team_has_ball) + _get_separation_vector(4.5),
+		"my_zone": my_zone,
+		"ball_zone": ball_zone,
+		"my_lane": my_lane,
+		"ball_lane": ball_lane,
+		"ball_progress": clamp((ball_pos.z * attack_dir_z) / 52.5, -1.0, 1.0),
+		"my_progress": clamp((my_pos.z * attack_dir_z) / 52.5, -1.0, 1.0),
+		"opp_goal_dist": opp_goal_dist,
+		"own_goal_dist": own_goal_dist,
+		"offside_line_z": offside_line_z,
+		"team_tactic": team_tactic,
+		"press_rank": press_rank,
+		"is_presser": is_presser,
+		"is_second_presser": is_second_presser,
+		"tactical_home": tactical_home,
 		"nearest_opp_dist": opp_info["dist"],
+		"nearest_opp_pos": opp_info["pos"],
+		"opp_in_front_dist": opp_info["front_dist"],
+		"pressure_count": opp_info["pressure_count"],
+		"is_under_pressure": opp_info["is_under_pressure"],
+		"is_heavy_pressure": opp_info["is_heavy_pressure"],
+		"ball_hold_time": ball_hold_time,
+		"has_clear_shot": has_clear_shot,
+		"dribble_space_target": dribble_space_target,
+		"best_safe_pass": pass_options["safe"],
 		"best_mid_pass": pass_options["mid"],
 		"best_forward_pass": pass_options["forward"],
-		"best_box_target": pass_options["box"]
+		"best_switch_pass": pass_options["switch"],
+		"best_box_target": pass_options["box"],
+		"can_intercept": intercept_info["can_intercept"],
+		"intercept_target": intercept_info["target"],
+		"cover_target": cover_target,
+		"mark_target": mark_target
 	}
 
 func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
@@ -528,20 +703,34 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		if ball_pos.y > 1.55:
 			has_ball = false
 			is_dribbling = false
+			ball_hold_time = 0.5
 			return
 		_record_ball_touch()
 		if action == "shoot" and kick_cooldown <= 0.0:
 			var goal_z: float = -52.5 if is_player_team else 52.5
-			var shot_target = Vector3(rand_range(-2.6, 2.6), 0.5, goal_z)
-			var shot_dir = (shot_target - ball_pos).normalized()
-			var shot_vy = rand_range(1.6, 3.4)
-			var shot_impulse = Vector3(shot_dir.x * 22.0, shot_vy, shot_dir.z * 22.0)
+			# Apuntar al palo contrario a la posición del portero rival
+			var opp_gk_x: float = _get_opp_gk_x()
+			var aim_x: float
+			if opp_gk_x > 0.35:
+				aim_x = rand_range(-3.0, -1.4)
+			elif opp_gk_x < -0.35:
+				aim_x = rand_range(1.4, 3.0)
+			else:
+				aim_x = rand_range(-2.8, 2.8)
+			var shot_target = Vector3(aim_x, 0.5, goal_z)
+			var shot_vec = shot_target - ball_pos
+			var shot_dist: float = Vector2(shot_vec.x, shot_vec.z).length()
+			var shot_dir = shot_vec.normalized()
+			var shot_spd: float = clamp(18.5 + shot_dist * 0.28, 19.5, 24.8)
+			var shot_vy: float = clamp(rand_range(1.2, 2.8) + shot_dist * 0.03, 1.3, 3.4)
+			var shot_impulse = Vector3(shot_dir.x * shot_spd, shot_vy, shot_dir.z * shot_spd)
 			ball_ref.linear_velocity = shot_impulse
 			ball_ref.angular_velocity = Vector3(shot_impulse.z * 1.3, 1.8, -shot_impulse.x * 1.3)
 			has_ball = false
 			is_dribbling = false
-			kick_cooldown = 2.2
-			possession_cooldown = 1.0
+			ball_hold_time = 0.5
+			kick_cooldown = 2.0
+			possession_cooldown = 0.95
 			return
 		elif (action == "pass" or action == "lob_pass") and kick_cooldown <= 0.0:
 			var p_target = decision.get("pass_target", null)
@@ -552,15 +741,16 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			var clear_dir = (target - ball_pos)
 			clear_dir.y = 0.0
 			clear_dir = clear_dir.normalized() if clear_dir.length_squared() > 0.01 else Vector3(0, 0, ctx["attack_dir_z"])
-			var clear_imp = Vector3(clear_dir.x * 18.0, 2.2, clear_dir.z * 18.0)
+			var clear_imp = Vector3(clear_dir.x * 21.0, 4.0, clear_dir.z * 21.0)
 			ball_ref.linear_velocity = clear_imp
 			has_ball = false
 			is_dribbling = false
-			kick_cooldown = 1.5
-			possession_cooldown = 0.8
+			ball_hold_time = 0.5
+			kick_cooldown = 1.4
+			possession_cooldown = 0.75
 			return
 
-		var dribble_target = Vector3(clamp(target.x, -32.0, 32.0), target.y, target.z)
+		var dribble_target = Vector3(clamp(target.x, -31.2, 31.2), target.y, clamp(target.z, -49.5, 49.5))
 		var to_goal = dribble_target - my_pos
 		to_goal.y = 0.0
 		if to_goal.length_squared() > 0.01:
@@ -575,7 +765,7 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 	var to_me_vec: Vector3 = my_pos - ball_pos
 	to_me_vec.y = 0.0
 	var ball_moving_to_me: bool = (ball_spd_now > 1.0 and to_me_vec.length_squared() > 0.01 and ball_ref.linear_velocity.dot(to_me_vec.normalized()) > 1.0)
-	var is_receiving: bool = expecting_pass or ball_moving_to_me
+	var is_receiving: bool = expecting_pass or ball_moving_to_me or (action == "intercept")
 	var rec_radius: float = 1.85 if is_receiving else 1.45
 	var rec_max_spd: float = 24.0 if is_receiving else 17.5
 
@@ -589,18 +779,20 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		ball_ref.global_transform.origin = front_pos
 		has_ball = true
 		is_dribbling = true
+		ball_hold_time = 0.0
 		expecting_pass = false
 		pass_receive_timer = 0.0
 		_record_ball_touch()
 		return
 
 	# Si espera un pase cercano, ir al encuentro del balón en vez de alejarse
-	if expecting_pass and not carrier and dist_xz_ball <= 7.0:
+	if expecting_pass and not carrier and dist_xz_ball <= 8.0:
 		var meet_vec: Vector3 = ball_pos - my_pos
 		meet_vec.y = 0.0
 		if meet_vec.length() > 0.25:
 			target_facing = meet_vec.normalized()
-			target_velocity = target_facing * move_speed * speed_mult
+			var meet_spd: float = sprint_speed if dist_xz_ball > 3.5 and not (enable_stamina_fatigue and is_exhausted) else move_speed
+			target_velocity = target_facing * meet_spd * speed_mult
 		else:
 			target_velocity = Vector3.ZERO
 		return
@@ -610,7 +802,7 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 	to_dest.y = 0.0
 	var dist = to_dest.length()
 
-	if action == "press":
+	if action == "press" or action == "intercept":
 		if dist > 0.1:
 			target_facing = to_dest.normalized()
 			var chase_spd: float = move_speed if (enable_stamina_fatigue and is_exhausted) else sprint_speed
@@ -618,39 +810,43 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		else:
 			target_velocity = Vector3.ZERO
 
-		carrier = ctx.get("carrier", null)
-		var carrier_is_ally: bool = false
-		if carrier != null:
-			carrier_is_ally = carrier.is_in_group("player") or ("is_player_team" in carrier and carrier.is_player_team)
+		if action == "press":
+			carrier = ctx.get("carrier", null)
+			var carrier_is_ally: bool = false
+			if carrier != null:
+				carrier_is_ally = carrier.is_in_group("player") or ("is_player_team" in carrier and carrier.is_player_team)
 
-		if carrier and carrier != self and carrier_is_ally != is_player_team and dist <= 1.35 and possession_cooldown <= 0.0:
-			# Posible falta excepcional solo por entrada fuerte directamente por detrás
-			if tackle_cooldown <= 0.0 and "facing_direction" in carrier:
-				var dot_behind = facing_direction.dot(carrier.facing_direction)
-				if dot_behind > 0.82 and randf() < 0.04:
-					tackle_cooldown = 4.0
-					var rules = _find_match_rules()
-					if rules and rules.has_method("report_foul"):
-						var ai_sev: float = 1.0 if randf() < 0.25 else 0.6
-						rules.report_foul(self, carrier, my_pos, ai_sev, true)
-						return
+			var dist_to_carrier: float = my_pos.distance_to(carrier.global_transform.origin) if (carrier and is_instance_valid(carrier)) else dist
+			if carrier and carrier != self and carrier_is_ally != is_player_team and dist_to_carrier <= 1.35 and possession_cooldown <= 0.0:
+				# Posible falta excepcional solo por entrada fuerte directamente por detrás
+				if tackle_cooldown <= 0.0 and "facing_direction" in carrier:
+					var dot_behind = facing_direction.dot(carrier.facing_direction)
+					if dot_behind > 0.82 and randf() < 0.04:
+						tackle_cooldown = 4.0
+						var rules = _find_match_rules()
+						if rules and rules.has_method("report_foul"):
+							var ai_sev: float = 1.0 if randf() < 0.25 else 0.6
+							rules.report_foul(self, carrier, my_pos, ai_sev, true)
+							return
 
-			if "is_dribbling" in carrier:
-				carrier.is_dribbling = false
-			if "is_ball_controlled" in carrier:
-				carrier.is_ball_controlled = false
-			if "has_ball" in carrier:
-				carrier.has_ball = false
-			if carrier.has_method("lose_ball"):
-				carrier.lose_ball()
-			has_ball = true
-			is_dribbling = true
-			possession_cooldown = 0.55
-			_record_ball_touch()
-		elif not carrier and ball_pos.y <= 1.25 and Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length() <= 1.4 and ball_ref.linear_velocity.length() < 18.0 and possession_cooldown <= 0.0 and pass_to_player_cooldown <= 0.0:
-			has_ball = true
-			is_dribbling = true
-			_record_ball_touch()
+				if "is_dribbling" in carrier:
+					carrier.is_dribbling = false
+				if "is_ball_controlled" in carrier:
+					carrier.is_ball_controlled = false
+				if "has_ball" in carrier:
+					carrier.has_ball = false
+				if carrier.has_method("lose_ball"):
+					carrier.lose_ball()
+				has_ball = true
+				is_dribbling = true
+				ball_hold_time = 0.0
+				possession_cooldown = 0.55
+				_record_ball_touch()
+			elif not carrier and ball_pos.y <= 1.25 and Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length() <= 1.4 and ball_ref.linear_velocity.length() < 18.0 and possession_cooldown <= 0.0 and pass_to_player_cooldown <= 0.0:
+				has_ball = true
+				is_dribbling = true
+				ball_hold_time = 0.0
+				_record_ball_touch()
 	else:
 		if dist > 0.35:
 			target_facing = to_dest.normalized()
@@ -698,6 +894,7 @@ func receive_pass_call(target_player: Node) -> void:
 		_record_ball_touch()
 		has_ball = false
 		is_dribbling = false
+		ball_hold_time = 0.5
 		pass_to_player_cooldown = 1.6
 		unmark_timer = 2.2
 		possession_cooldown = 2.2
@@ -705,7 +902,7 @@ func receive_pass_call(target_player: Node) -> void:
 		print("[AI Teammate] ¡Pase de compañero hacia Ryu ejecutado tras llamada con L (Q / L1)! Vel: %.1f | Desmarque activado" % pass_speed)
 
 # -------------------------------------------------------------------------
-# 5. MÉTODOS AUXILIARES (Uso total del campo 68x105 m y basculación de líneas)
+# 5. MÉTODOS AUXILIARES (Uso total del campo 68x105 m, zonas y basculación)
 # -------------------------------------------------------------------------
 func _get_own_gk_z() -> float:
 	var tree = get_tree()
@@ -715,57 +912,106 @@ func _get_own_gk_z() -> float:
 				return gk.global_transform.origin.z
 	return 50.2 if is_player_team else -50.2
 
+func _get_opp_gk_x() -> float:
+	var tree = get_tree()
+	if tree:
+		for gk in tree.get_nodes_in_group("goalkeepers"):
+			if gk is Spatial and is_instance_valid(gk) and "is_player_team" in gk and gk.is_player_team != is_player_team:
+				return gk.global_transform.origin.x
+	return 0.0
+
+func _get_effective_tactic_index() -> int:
+	if is_player_team:
+		return _get_team_tactic_index()
+	if formation_name in ["4-3-3", "5-2-3"]:
+		return 1 # Ofensivo
+	elif formation_name in ["5-3-2"]:
+		return 2 # Defensivo
+	return 0 # Equilibrado
+
 func _get_tactical_home_pos(ball_pos: Vector3, team_has_ball: bool = false) -> Vector3:
 	var base_pos = home_position if home_position != Vector3.ZERO else initial_position
 	var family = get_tactical_decision_family()
 	var atk_dir: float = -1.0 if is_player_team else 1.0
 
-	# Mapear la profundidad base de saque (0..22m) a todo el largo del campo (105m -> ±52.5m)
-	var scaled_base_z: float = base_pos.z * 1.95
-	var width_mult: float = 1.0
-	var shift_x: float = clamp(ball_pos.x * 0.36, -12.0, 12.0)
-
 	# Progreso del balón hacia campo rival: -1 (área propia) .. +1 (área rival)
 	var ball_progress: float = clamp((ball_pos.z * atk_dir) / 52.5, -1.0, 1.0)
-	var shift_z: float = 0.0
+	var tac: int = _get_effective_tactic_index()
+	var tactic_bias: float = 0.0 # positivo = avanzar hacia portería rival
+	if tac == 1:
+		tactic_bias = 6.5
+	elif tac == 2:
+		tactic_bias = -6.5
+
+	var width_mult: float = 1.0
+	var shift_x: float = 0.0
+	var target_z: float = 0.0
 
 	if team_has_ball:
-		# ATAQUE: amplitud total en carriles laterales y subida progresiva de todas las líneas
+		# ATAQUE: amplitud total en carriles laterales y escalonamiento progresivo por zona del balón
 		if family in ["FB", "WING"]:
 			width_mult = 1.24
 		elif family == "CB":
-			width_mult = 1.06
+			width_mult = 1.18 if ball_progress < -0.25 else 1.06
 		else:
 			width_mult = 0.96
-		shift_z = atk_dir * clamp(14.0 + ball_progress * 26.0, -4.0, 38.0)
-	else:
-		# REPLIEGUE / TRANSICIÓN: compactar bloque sin amontonar en una franja estrecha
-		width_mult = 0.76
-		shift_x = clamp(ball_pos.x * 0.45, -14.0, 14.0)
-		shift_z = atk_dir * clamp(-4.0 + ball_progress * 24.0, -24.0, 22.0)
+		shift_x = clamp(ball_pos.x * 0.34, -11.5, 11.5)
 
-	var tac = _get_team_tactic_index()
-	if is_player_team:
-		if tac == 1:
-			shift_z -= 7.0
-		elif tac == 2:
-			shift_z += 7.0
+		# Línea base de ataque coordinada según altura del balón (evita partir el equipo en dos)
+		var cb_depth_atk: float = clamp(24.0 - ball_progress * 20.0 - tactic_bias * 0.65, 2.0, 42.0)
+		match family:
+			"CB":
+				target_z = (-atk_dir) * cb_depth_atk
+			"FB":
+				target_z = (-atk_dir) * (cb_depth_atk - 7.5)
+			"CDM":
+				target_z = (-atk_dir) * (cb_depth_atk - 14.5)
+			"CM":
+				target_z = (-atk_dir) * (cb_depth_atk - 22.0)
+			"CAM":
+				target_z = (-atk_dir) * (cb_depth_atk - 30.0)
+			"WING":
+				target_z = (-atk_dir) * (cb_depth_atk - 35.0)
+			"ST":
+				target_z = (-atk_dir) * (cb_depth_atk - 39.0)
+			_:
+				target_z = base_pos.z * 1.65 + atk_dir * clamp(14.0 + ball_progress * 24.0 + tactic_bias, -6.0, 38.0)
 	else:
-		if formation_name in ["4-3-3", "5-2-3"]:
-			shift_z += 5.5
-		elif formation_name in ["5-3-2"]:
-			shift_z -= 5.0
+		# DEFENSA / BLOQUE COMPACTO: estrechar horizontalmente y bascular en bloque hacia el balón
+		width_mult = 0.74
+		shift_x = clamp(ball_pos.x * 0.48, -14.0, 14.0)
+
+		# Profundidad de la línea de centrales (distancia desde el centro hacia nuestra meta):
+		# balón en área rival (+1) -> CB en ~12m; mediocampo (0) -> ~25m; área propia (-1) -> ~40m
+		var cb_depth_def: float = clamp(25.5 - ball_progress * 15.0 - tactic_bias * 0.75, 10.0, 42.5)
+		match family:
+			"CB":
+				target_z = (-atk_dir) * cb_depth_def
+			"FB":
+				target_z = (-atk_dir) * (cb_depth_def - 1.5)
+			"CDM":
+				target_z = (-atk_dir) * (cb_depth_def - 10.5)
+			"CM":
+				target_z = (-atk_dir) * (cb_depth_def - 17.5)
+			"CAM":
+				target_z = (-atk_dir) * (cb_depth_def - 24.0)
+			"WING":
+				target_z = (-atk_dir) * (cb_depth_def - 25.5)
+			"ST":
+				target_z = (-atk_dir) * (cb_depth_def - 31.0)
+			_:
+				target_z = base_pos.z * 1.55 + atk_dir * clamp(-4.0 + ball_progress * 22.0 + tactic_bias, -24.0, 22.0)
 
 	var target_x: float = base_pos.x * width_mult + shift_x
-	var target_z: float = scaled_base_z + shift_z
 
-	# Línea defensiva compacta y coordinada para centrales (CB/LCB/RCB)
-	if family == "CB":
-		var def_anchor_z: float = (41.0 * (-atk_dir)) + shift_z
-		target_z = def_anchor_z
+	# En defensa profunda, el lateral del lado débil cierra un poco hacia el área para proteger el segundo palo
+	if not team_has_ball and family == "FB" and ball_progress < -0.35:
+		var my_side: float = -1.0 if base_pos.x < 0.0 else 1.0
+		if sign(ball_pos.x) == -my_side and abs(ball_pos.x) > 8.0:
+			target_x = clamp(my_side * 12.5 + ball_pos.x * 0.2, -22.0, 22.0)
 
-	# Mantener carriles izquierdo, central y derecho bien diferenciados por rol
-	if family == "WING":
+	# En ataque, mantener extremos abiertos cuando el balón no está en el extremo contrario del área
+	if team_has_ball and family == "WING":
 		if tactical_slot in ["LW", "LM"]:
 			target_x = min(target_x, -16.0)
 		elif tactical_slot in ["RW", "RM"]:
@@ -774,7 +1020,7 @@ func _get_tactical_home_pos(ball_pos: Vector3, team_has_ball: bool = false) -> V
 	var target = Vector3(target_x, 0.8, target_z)
 	target.x = clamp(target.x, -32.2, 32.2)
 
-	# Nunca bajar más atrás que el propio portero
+	# Regla estricta: ningún jugador de campo baja más atrás que su propio portero
 	var own_gk_z: float = _get_own_gk_z()
 	if is_player_team:
 		var max_back_z: float = min(48.5, own_gk_z - 2.6)
@@ -784,27 +1030,327 @@ func _get_tactical_home_pos(ball_pos: Vector3, team_has_ball: bool = false) -> V
 		target.z = clamp(target.z, min_back_z, 49.5)
 	return target
 
-func _is_among_closest_to_ball(count: int = 2) -> bool:
-	if not ball_ref or not is_instance_valid(ball_ref):
+func _is_actor_active_outfield(node: Node) -> bool:
+	if not node or not (node is Spatial) or not is_instance_valid(node):
 		return false
+	if "role" in node and node.role == "goalkeeper":
+		return false
+	if "tactical_slot" in node and node.tactical_slot == "GK":
+		return false
+	if "is_sent_off" in node and node.is_sent_off:
+		return false
+	if "stun_timer" in node and node.stun_timer > 0.0:
+		return false
+	if "is_frozen_for_test" in node and node.is_frozen_for_test:
+		return false
+	return true
+
+func _get_press_rank(target_pos: Vector3) -> int:
+	var tree = get_tree()
+	if not tree:
+		return 0
 	var team_group = "teammates" if is_player_team else "opponents"
-	var members = get_tree().get_nodes_in_group(team_group)
-	var ball_pos = ball_ref.global_transform.origin
-	var my_dist = global_transform.origin.distance_to(ball_pos)
-	var closer_count = 0
+	var my_dist: float = global_transform.origin.distance_to(target_pos)
+	var closer_count: int = 0
+	var members: Array = []
+	for m in tree.get_nodes_in_group(team_group):
+		members.append(m)
+	if is_player_team:
+		for p in tree.get_nodes_in_group("player"):
+			members.append(p)
 	for m in members:
-		if m == self or not (m is Spatial):
-			continue
-		if "role" in m and m.role == "goalkeeper":
+		if m == self or not _is_actor_active_outfield(m):
 			continue
 		if "has_ball" in m and m.has_ball:
 			continue
-		var d = m.global_transform.origin.distance_to(ball_pos)
+		if "is_dribbling" in m and m.is_dribbling:
+			continue
+		var d: float = m.global_transform.origin.distance_to(target_pos)
 		if d < my_dist:
 			closer_count += 1
-			if closer_count >= count:
+	return closer_count
+
+func _is_among_closest_to_ball(count: int = 2) -> bool:
+	if not ball_ref or not is_instance_valid(ball_ref):
+		return false
+	return _get_press_rank(ball_ref.global_transform.origin) < count
+
+func _any_team_member_expecting_pass(player_team_flag: bool) -> bool:
+	var tree = get_tree()
+	if not tree:
+		return false
+	var grp = "teammates" if player_team_flag else "opponents"
+	for m in tree.get_nodes_in_group(grp):
+		if is_instance_valid(m) and "expecting_pass" in m and m.expecting_pass:
+			if not ("is_sent_off" in m and m.is_sent_off):
+				return true
+	if player_team_flag:
+		for p in tree.get_nodes_in_group("player"):
+			if is_instance_valid(p) and "expecting_pass" in p and p.expecting_pass:
+				return true
+	return false
+
+func _get_active_opponents() -> Array:
+	var res: Array = []
+	var tree = get_tree()
+	if not tree:
+		return res
+	var opp_group = "opponents" if is_player_team else "teammates"
+	for n in tree.get_nodes_in_group(opp_group):
+		if n is Spatial and is_instance_valid(n):
+			if "is_sent_off" in n and n.is_sent_off:
+				continue
+			res.append(n)
+	if not is_player_team:
+		for p in tree.get_nodes_in_group("player"):
+			if p is Spatial and is_instance_valid(p):
+				res.append(p)
+	return res
+
+func _min_dist_to_nodes(pos: Vector3, nodes: Array) -> float:
+	var min_d: float = 999.0
+	for n in nodes:
+		if n is Spatial and is_instance_valid(n):
+			var d: float = pos.distance_to(n.global_transform.origin)
+			if d < min_d:
+				min_d = d
+	return min_d
+
+func _compute_opponent_offside_line_z(attack_dir_z: float) -> float:
+	var tree = get_tree()
+	if not tree:
+		return -45.0 if attack_dir_z < 0.0 else 45.0
+	var opp_z_list: Array = []
+	for n in _get_active_opponents():
+		opp_z_list.append(n.global_transform.origin.z)
+	for gk in tree.get_nodes_in_group("goalkeepers"):
+		if gk is Spatial and is_instance_valid(gk):
+			if "is_sent_off" in gk and gk.is_sent_off:
+				continue
+			if "is_player_team" in gk and gk.is_player_team != is_player_team:
+				opp_z_list.append(gk.global_transform.origin.z)
+	if opp_z_list.size() < 2:
+		return -45.0 if attack_dir_z < 0.0 else 45.0
+	opp_z_list.sort()
+	if attack_dir_z < 0.0:
+		return opp_z_list[1]
+	return opp_z_list[opp_z_list.size() - 2]
+
+func _is_candidate_offside(c_pos: Vector3, ball_pos: Vector3, attack_dir_z: float, offside_line_z: float) -> bool:
+	if attack_dir_z < 0.0:
+		return c_pos.z < -0.15 and c_pos.z < ball_pos.z - 0.15 and c_pos.z < offside_line_z - 0.10
+	return c_pos.z > 0.15 and c_pos.z > ball_pos.z + 0.15 and c_pos.z > offside_line_z + 0.10
+
+func _analyze_opponent_pressure(attack_dir_z: float, opp_nodes: Array) -> Dictionary:
+	var my_pos: Vector3 = global_transform.origin
+	var min_d: float = 999.0
+	var nearest_pos: Vector3 = my_pos + Vector3(0, 0, attack_dir_z * 20.0)
+	var front_d: float = 999.0
+	var pressure_count: int = 0
+	var fwd_vec: Vector3 = Vector3(0.0, 0.0, attack_dir_z)
+
+	for n in opp_nodes:
+		var o_pos: Vector3 = n.global_transform.origin
+		var diff: Vector3 = o_pos - my_pos
+		diff.y = 0.0
+		var d: float = diff.length()
+		if d < min_d:
+			min_d = d
+			nearest_pos = o_pos
+		if d <= 5.5:
+			pressure_count += 1
+		if d > 0.01 and diff.normalized().dot(fwd_vec) > 0.35 and d < front_d:
+			front_d = d
+
+	return {
+		"dist": min_d,
+		"pos": nearest_pos,
+		"front_dist": front_d,
+		"pressure_count": pressure_count,
+		"is_under_pressure": (min_d < 4.5 or pressure_count >= 2),
+		"is_heavy_pressure": (min_d < 2.8 or pressure_count >= 2)
+	}
+
+func _evaluate_clear_shot(attack_dir_z: float, opp_nodes: Array) -> bool:
+	var my_pos: Vector3 = global_transform.origin
+	var opp_goal_z: float = -52.5 if attack_dir_z < 0.0 else 52.5
+	var z_dist: float = abs(my_pos.z - opp_goal_z)
+	var goal_dist: float = Vector2(my_pos.x, my_pos.z - opp_goal_z).length()
+
+	if goal_dist > 23.0:
+		return false
+	# Ángulo demasiado cerrado pegado a la línea de fondo
+	if z_dist < 7.0 and abs(my_pos.x) > 12.5:
+		return false
+	if abs(my_pos.x) > 16.5:
+		return false
+
+	# Comprobar si un defensor rival bloquea directamente la línea de tiro a muy corta distancia
+	var a: Vector2 = Vector2(my_pos.x, my_pos.z)
+	var b: Vector2 = Vector2(0.0, opp_goal_z)
+	var ab: Vector2 = b - a
+	var ab_len_sq: float = ab.length_squared()
+	if ab_len_sq < 0.01:
+		return true
+
+	for n in opp_nodes:
+		var o_pos: Vector3 = n.global_transform.origin
+		var d_self: float = Vector2(o_pos.x - my_pos.x, o_pos.z - my_pos.z).length()
+		if d_self > 4.5:
+			continue
+		var p: Vector2 = Vector2(o_pos.x, o_pos.z)
+		var t: float = clamp((p - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		if t > 0.05 and t < 0.9:
+			var proj: Vector2 = a + ab * t
+			if p.distance_to(proj) < 1.05:
 				return false
 	return true
+
+func _compute_evasive_dribble_target(attack_dir_z: float, my_zone: String, opp_nodes: Array) -> Vector3:
+	var my_pos: Vector3 = global_transform.origin
+	var opp_goal_z: float = -52.5 if attack_dir_z < 0.0 else 52.5
+	var base_dir: Vector3 = Vector3(0.0, 0.0, attack_dir_z)
+
+	if my_zone in ["attacking_third", "opp_box"]:
+		var to_goal: Vector3 = Vector3(0.0, 0.0, opp_goal_z) - my_pos
+		to_goal.y = 0.0
+		if to_goal.length_squared() > 0.01:
+			base_dir = to_goal.normalized()
+
+	var avoid_x: float = 0.0
+	for n in opp_nodes:
+		var diff: Vector3 = n.global_transform.origin - my_pos
+		diff.y = 0.0
+		var d: float = diff.length()
+		if d < 6.2 and d > 0.05:
+			var forward_dot: float = diff.normalized().dot(base_dir)
+			if forward_dot > 0.15:
+				# Esquivar hacia el lado opuesto al defensor (o hacia el centro si estamos pegados a la línea)
+				var side_away: float = -sign(diff.x) if abs(diff.x) > 0.4 else (-sign(my_pos.x) if abs(my_pos.x) > 10.0 else 1.0)
+				if my_pos.x > 26.0:
+					side_away = -1.0
+				elif my_pos.x < -26.0:
+					side_away = 1.0
+				avoid_x += side_away * (6.2 - d) * 1.15
+
+	var dest: Vector3 = my_pos + base_dir * 8.5 + Vector3(clamp(avoid_x, -7.5, 7.5), 0.0, 0.0)
+	dest.x = clamp(dest.x, -30.5, 30.5)
+	dest.z = clamp(dest.z, -49.0, 49.0)
+	dest.y = 0.8
+	return dest
+
+func _compute_pass_lane_risk(from_pos: Vector3, to_pos: Vector3, opp_nodes: Array) -> float:
+	var a: Vector2 = Vector2(from_pos.x, from_pos.z)
+	var b: Vector2 = Vector2(to_pos.x, to_pos.z)
+	var ab: Vector2 = b - a
+	var ab_len_sq: float = ab.length_squared()
+	if ab_len_sq < 0.01:
+		return 20.0
+
+	var risk: float = 0.0
+	var min_rec_opp: float = 99.0
+
+	for n in opp_nodes:
+		var o_pos: Vector3 = n.global_transform.origin
+		var p: Vector2 = Vector2(o_pos.x, o_pos.z)
+		var rec_d: float = p.distance_to(b)
+		if rec_d < min_rec_opp:
+			min_rec_opp = rec_d
+
+		var t: float = clamp((p - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		if t > 0.08 and t < 0.95:
+			var perp_d: float = p.distance_to(a + ab * t)
+			if perp_d < 1.8:
+				risk += 14.0
+			elif perp_d < 3.4:
+				risk += (3.4 - perp_d) * 4.2
+
+	if min_rec_opp < 2.2:
+		risk += 10.5
+	elif min_rec_opp < 4.2:
+		risk += (4.2 - min_rec_opp) * 3.0
+
+	return risk
+
+func _compute_interception_info(ball_pos: Vector3, carrier: Node) -> Dictionary:
+	var res = {"can_intercept": false, "target": ball_pos}
+	if carrier != null or not ball_ref or not is_instance_valid(ball_ref):
+		return res
+	if ball_pos.y > 1.65:
+		return res
+	var b_vel: Vector3 = ball_ref.linear_velocity
+	b_vel.y = 0.0
+	var b_spd: float = b_vel.length()
+	if b_spd < 4.0:
+		return res
+
+	var my_pos: Vector3 = global_transform.origin
+	var rel: Vector3 = my_pos - ball_pos
+	rel.y = 0.0
+	var b_dir: Vector3 = b_vel / b_spd
+	var proj_len: float = rel.dot(b_dir)
+	if proj_len < 0.5 or proj_len > 14.0:
+		return res
+
+	var t_ball: float = clamp(proj_len / b_spd, 0.08, 0.75)
+	var intercept_pt: Vector3 = ball_pos + b_vel * t_ball
+	intercept_pt.y = 0.8
+	var dist_to_pt: float = Vector2(intercept_pt.x - my_pos.x, intercept_pt.z - my_pos.z).length()
+	if dist_to_pt <= 6.2 and dist_to_pt <= sprint_speed * (t_ball + 0.25):
+		res["can_intercept"] = true
+		res["target"] = intercept_pt
+	return res
+
+func _compute_cover_target(chase_target: Vector3, attack_dir_z: float, ball_zone: String) -> Vector3:
+	var own_goal_z: float = 52.5 if attack_dir_z < 0.0 else -52.5
+	var to_own_goal: Vector3 = Vector3(0.0, 0.0, own_goal_z) - chase_target
+	to_own_goal.y = 0.0
+	var goal_dir: Vector3 = to_own_goal.normalized() if to_own_goal.length_squared() > 0.01 else Vector3(0.0, 0.0, -attack_dir_z)
+	var cover_dist: float = 3.4 if ball_zone == "own_box" else 5.4
+	var cover_pos: Vector3 = chase_target + goal_dir * cover_dist
+	cover_pos.x = clamp(cover_pos.x * 0.86, -30.5, 30.5)
+	cover_pos.y = 0.8
+
+	var own_gk_z: float = _get_own_gk_z()
+	if is_player_team:
+		cover_pos.z = clamp(cover_pos.z, -48.5, min(48.0, own_gk_z - 2.6))
+	else:
+		cover_pos.z = clamp(cover_pos.z, max(-48.0, own_gk_z + 2.6), 48.5)
+	return cover_pos
+
+func _compute_mark_target(tactical_home: Vector3, attack_dir_z: float, ball_zone: String, carrier: Node, opp_nodes: Array):
+	var own_goal_z: float = 52.5 if attack_dir_z < 0.0 else -52.5
+	var best_pos = null
+	var best_threat: float = -999.0
+	var search_radius: float = 15.0 if ball_zone in ["own_box", "defensive_third"] else 11.0
+
+	for n in opp_nodes:
+		if n == carrier:
+			continue
+		var o_pos: Vector3 = n.global_transform.origin
+		var dist_home: float = Vector2(o_pos.x - tactical_home.x, o_pos.z - tactical_home.z).length()
+		if dist_home > search_radius:
+			continue
+		# Solo marcar rivales peligrosos que estén en nuestra mitad o acercándose a nuestra zona
+		var dist_own_goal: float = Vector2(o_pos.x, o_pos.z - own_goal_z).length()
+		if dist_own_goal > 56.0:
+			continue
+		var threat: float = (60.0 - dist_own_goal) - dist_home * 1.6
+		if threat > best_threat:
+			best_threat = threat
+			var to_goal: Vector3 = Vector3(0.0, 0.0, own_goal_z) - o_pos
+			to_goal.y = 0.0
+			var g_dir: Vector3 = to_goal.normalized() if to_goal.length_squared() > 0.01 else Vector3(0.0, 0.0, -attack_dir_z)
+			var m_pos: Vector3 = o_pos + g_dir * 2.1
+			m_pos.x = clamp(m_pos.x, -31.5, 31.5)
+			var own_gk_z: float = _get_own_gk_z()
+			if is_player_team:
+				m_pos.z = clamp(m_pos.z, -48.5, min(48.0, own_gk_z - 2.6))
+			else:
+				m_pos.z = clamp(m_pos.z, max(-48.0, own_gk_z + 2.6), 48.5)
+			m_pos.y = 0.8
+			best_pos = m_pos
+	return best_pos
 
 func _get_separation_vector(min_separation: float = 3.5) -> Vector3:
 	var sep = Vector3.ZERO
@@ -814,11 +1360,21 @@ func _get_separation_vector(min_separation: float = 3.5) -> Vector3:
 	for ally in allies:
 		if ally == self or not (ally is Spatial):
 			continue
+		if "is_sent_off" in ally and ally.is_sent_off:
+			continue
 		var diff = my_pos - ally.global_transform.origin
 		diff.y = 0.0
 		var dist = diff.length()
 		if dist < min_separation and dist > 0.001:
 			sep += diff.normalized() * (min_separation - dist)
+	if is_player_team and not has_ball:
+		var ryu = _find_ryu()
+		if ryu and ryu is Spatial and is_instance_valid(ryu):
+			var diff_r = my_pos - ryu.global_transform.origin
+			diff_r.y = 0.0
+			var dist_r = diff_r.length()
+			if dist_r < min_separation and dist_r > 0.001:
+				sep += diff_r.normalized() * (min_separation - dist_r)
 	return sep
 
 func _get_team_tactic_index() -> int:
@@ -864,44 +1420,34 @@ func _find_any_ball_carrier() -> Node:
 	return null
 
 func _find_nearest_opponent_info() -> Dictionary:
-	var tree = get_tree()
-	if not tree:
-		return {"node": null, "dist": 999.0}
-	var opp_group = "opponents" if is_player_team else "teammates"
-	var my_pos = global_transform.origin
+	var opp_nodes: Array = _get_active_opponents()
+	var my_pos: Vector3 = global_transform.origin
 	var best_node: Node = null
 	var min_d: float = 999.0
-	for n in tree.get_nodes_in_group(opp_group):
-		if n is Spatial and is_instance_valid(n):
-			if "is_sent_off" in n and n.is_sent_off:
-				continue
-			var d = my_pos.distance_to(n.global_transform.origin)
-			if d < min_d:
-				min_d = d
-				best_node = n
-	if not is_player_team:
-		for p in tree.get_nodes_in_group("player"):
-			if p is Spatial and is_instance_valid(p):
-				var d = my_pos.distance_to(p.global_transform.origin)
-				if d < min_d:
-					min_d = d
-					best_node = p
+	for n in opp_nodes:
+		var d: float = my_pos.distance_to(n.global_transform.origin)
+		if d < min_d:
+			min_d = d
+			best_node = n
 	return {"node": best_node, "dist": min_d}
 
-func _find_best_pass_options(attack_dir_z: float) -> Dictionary:
+func _find_best_pass_options(attack_dir_z: float, ball_pos: Vector3 = Vector3.ZERO, offside_line_z: float = 0.0, my_zone: String = "middle_third", opp_nodes: Array = []) -> Dictionary:
 	var tree = get_tree()
-	var res = {"mid": null, "forward": null, "box": null}
+	var res = {"safe": null, "mid": null, "forward": null, "switch": null, "box": null}
 	if not tree:
 		return res
+
 	var my_pos = global_transform.origin
+	var opp_goal_z: float = -52.5 if attack_dir_z < 0.0 else 52.5
+	var own_goal_z: float = 52.5 if attack_dir_z < 0.0 else -52.5
+	var b_pos: Vector3 = ball_pos if ball_pos != Vector3.ZERO else my_pos
+	var opps: Array = opp_nodes if not opp_nodes.empty() else _get_active_opponents()
+	var off_z: float = offside_line_z if offside_line_z != 0.0 else _compute_opponent_offside_line_z(attack_dir_z)
+
 	var candidates: Array = []
 	var grp = "teammates" if is_player_team else "opponents"
 	for m in tree.get_nodes_in_group(grp):
-		if m == self or not (m is Spatial) or not is_instance_valid(m):
-			continue
-		if "role" in m and m.role == "goalkeeper":
-			continue
-		if "is_sent_off" in m and m.is_sent_off:
+		if m == self or not _is_actor_active_outfield(m):
 			continue
 		candidates.append(m)
 	if is_player_team:
@@ -909,31 +1455,78 @@ func _find_best_pass_options(attack_dir_z: float) -> Dictionary:
 			if p is Spatial and is_instance_valid(p):
 				candidates.append(p)
 
-	var best_fwd_score: float = -9999.0
+	var best_safe_score: float = -9999.0
 	var best_mid_score: float = -9999.0
+	var best_fwd_score: float = -9999.0
+	var best_switch_score: float = -9999.0
 	var best_box_score: float = -9999.0
 
 	for c in candidates:
-		var c_pos = c.global_transform.origin
-		var dist = my_pos.distance_to(c_pos)
-		if dist < 2.5 or dist > 36.0:
+		var c_pos: Vector3 = c.global_transform.origin
+		var dist: float = my_pos.distance_to(c_pos)
+		if dist < 3.0 or dist > 42.0:
 			continue
-		var advance = (c_pos.z - my_pos.z) * attack_dir_z
+
+		# Nunca elegir un receptor que caería en fuera de juego
+		if _is_candidate_offside(c_pos, b_pos, attack_dir_z, off_z):
+			continue
+
+		var advance: float = (c_pos.z - my_pos.z) * attack_dir_z
+		var risk: float = _compute_pass_lane_risk(my_pos, c_pos, opps)
+		var c_zone: String = TacticalDecisionTreeScript.classify_zone(c_pos, attack_dir_z)
+
+		# Prohibir pases peligrosos cruzando por delante de nuestra propia portería
+		var own_box_penalty: float = 0.0
+		if my_zone == "own_box" and c_zone == "own_box":
+			if abs(c_pos.x) < 11.0 or (sign(c_pos.x) != sign(my_pos.x) and abs(my_pos.x) > 4.0):
+				own_box_penalty = 25.0
+			elif abs(c_pos.z - own_goal_z) < abs(my_pos.z - own_goal_z):
+				own_box_penalty = 18.0
+
 		var slot_bonus: float = 0.0
 		if "tactical_slot" in c and c.tactical_slot in ["ST", "LST", "RST", "CAM"]:
-			slot_bonus = 6.0
+			slot_bonus = 5.5
+		elif "tactical_slot" in c and c.tactical_slot in ["LW", "RW"]:
+			slot_bonus = 3.5
 		if c.is_in_group("player"):
 			slot_bonus += 5.0
-		var fwd_score = advance + slot_bonus - dist * 0.25
-		if advance > 1.0 and fwd_score > best_fwd_score:
-			best_fwd_score = fwd_score
-			res["forward"] = c
-		var mid_score = 15.0 - abs(dist - 9.0) + (slot_bonus * 0.3)
-		if mid_score > best_mid_score:
-			best_mid_score = mid_score
-			res["mid"] = c
-		if ("tactical_slot" in c and c.tactical_slot in ["ST", "LST", "RST", "LW", "RW"]) or c.is_in_group("player"):
-			var box_score = advance + slot_bonus
+
+		# 1. Pase seguro (escape de presión / circulación limpia)
+		if dist <= 24.0 and risk < 9.5 and own_box_penalty < 10.0:
+			var safe_advance_bonus: float = clamp(advance * 0.35, -3.5, 4.5)
+			var safe_score: float = 18.0 - risk * 1.4 - abs(dist - 10.5) * 0.45 + safe_advance_bonus + (slot_bonus * 0.25)
+			if safe_score > best_safe_score:
+				best_safe_score = safe_score
+				res["safe"] = c
+
+		# 2. Pase conector / apoyo medio
+		if dist <= 28.0 and risk < 13.5 and own_box_penalty < 15.0:
+			var mid_score: float = 16.0 - abs(dist - 11.0) * 0.45 - risk * 1.15 + clamp(advance * 0.4, -4.0, 6.0) + (slot_bonus * 0.35)
+			if mid_score > best_mid_score:
+				best_mid_score = mid_score
+				res["mid"] = c
+
+		# 3. Pase progresivo hacia adelante
+		if advance > 1.5 and dist <= 36.0 and risk < 13.5:
+			var fwd_score: float = advance * 0.9 + slot_bonus - dist * 0.22 - risk * 1.15
+			if fwd_score > best_fwd_score:
+				best_fwd_score = fwd_score
+				res["forward"] = c
+
+		# 4. Cambio de orientación hacia la banda opuesta abierta
+		var lateral_span: float = abs(c_pos.x - my_pos.x)
+		if lateral_span >= 16.0 and (sign(c_pos.x) != sign(my_pos.x) or abs(c_pos.x) >= 18.0) and advance >= -4.0 and risk < 10.5:
+			var switch_score: float = lateral_span * 0.45 + clamp(advance * 0.5, -2.0, 10.0) - risk * 1.2 + slot_bonus * 0.3
+			if switch_score > best_switch_score:
+				best_switch_score = switch_score
+				res["switch"] = c
+
+		# 5. Objetivo en área rival / rematador para centro o pase filtrado
+		var c_opp_goal_z_dist: float = abs(c_pos.z - opp_goal_z)
+		var is_attacker: bool = ("tactical_slot" in c and c.tactical_slot in ["ST", "LST", "RST", "LW", "RW", "CAM"]) or c.is_in_group("player")
+		if (c_zone == "opp_box" or (is_attacker and c_opp_goal_z_dist <= 24.0)) and dist <= 38.0 and risk < 15.0:
+			var central_box_bonus: float = clamp(14.0 - abs(c_pos.x), 0.0, 14.0) * 0.55
+			var box_score: float = (26.0 - c_opp_goal_z_dist) + central_box_bonus + slot_bonus - risk * 0.75
 			if box_score > best_box_score:
 				best_box_score = box_score
 				res["box"] = c
@@ -966,6 +1559,7 @@ func _execute_ai_pass(target_node: Node, is_lob: bool = false) -> void:
 	_record_ball_touch()
 	has_ball = false
 	is_dribbling = false
+	ball_hold_time = 0.5
 	kick_cooldown = 0.9
 	possession_cooldown = 0.8
 
