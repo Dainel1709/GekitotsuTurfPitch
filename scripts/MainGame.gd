@@ -140,6 +140,15 @@ func _ready() -> void:
 		so.connect("settings_closed", self, "_setup_focus")
 	update_ui()
 
+func _exit_tree() -> void:
+	for tw in [_typewriter_tween, _blink_tween, _dim_tween, _act_banner_tween]:
+		if tw and tw.is_valid():
+			tw.kill()
+	_typewriter_tween = null
+	_blink_tween = null
+	_dim_tween = null
+	_act_banner_tween = null
+
 var title_confirm_panel = null
 var title_confirm_no_btn = null
 var title_confirm_yes_btn = null
@@ -396,6 +405,7 @@ func update_ui() -> void:
 	if league_label:
 		league_label.visible = false
 	if balance_label:
+		balance_label.text = "Tendencia del Árbol: %s (%+d)" % [branch_name, delta_val]
 		balance_label.visible = false
 
 	var show_hub_tools = not (current_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY", "ENDING"])

@@ -138,6 +138,22 @@ func _read_save_dict() -> Dictionary:
 	return data
 
 func load_progress() -> Dictionary:
+	if not has_save():
+		var fallback: Dictionary = get_default_save_data()
+		fallback["control_scheme"] = current_control_scheme
+		fallback["music_volume"] = music_volume
+		fallback["sfx_volume"] = sfx_volume
+		fallback["fullscreen_enabled"] = fullscreen_enabled
+		fallback["story_phase"] = story_phase
+		fallback["ending_id"] = ending_id
+		fallback["red_cards_total"] = red_cards_total
+		fallback["suspended_next_match"] = suspended_next_match
+		fallback["player_name"] = player_name
+		fallback["academy_name"] = academy_name
+		fallback["goals_scored"] = goals_scored
+		fallback["assists"] = assists
+		fallback["street_fight_count"] = street_fight_count
+		return fallback
 	var data: Dictionary = _read_save_dict()
 	if data.has("control_scheme"):
 		current_control_scheme = int(data["control_scheme"])

@@ -59,10 +59,8 @@ func _ready() -> void:
 	if role == "goalkeeper":
 		add_to_group("goalkeepers")
 		if is_player_team:
-			add_to_group("teammates")
 			facing_direction = Vector3(0, 0, -1)
 		else:
-			add_to_group("opponents")
 			facing_direction = Vector3(0, 0, 1)
 	elif role == "teammate":
 		is_player_team = true
@@ -620,6 +618,7 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		else:
 			target_velocity = Vector3.ZERO
 
+		carrier = ctx.get("carrier", null)
 		var carrier_is_ally: bool = false
 		if carrier != null:
 			carrier_is_ally = carrier.is_in_group("player") or ("is_player_team" in carrier and carrier.is_player_team)
@@ -778,10 +777,10 @@ func _get_tactical_home_pos(ball_pos: Vector3, team_has_ball: bool = false) -> V
 	# Nunca bajar más atrás que el propio portero
 	var own_gk_z: float = _get_own_gk_z()
 	if is_player_team:
-		var max_back_z: float = min(48.5, own_gk_z - 2.0)
+		var max_back_z: float = min(48.5, own_gk_z - 2.6)
 		target.z = clamp(target.z, -49.5, max_back_z)
 	else:
-		var min_back_z: float = max(-48.5, own_gk_z + 2.0)
+		var min_back_z: float = max(-48.5, own_gk_z + 2.6)
 		target.z = clamp(target.z, min_back_z, 49.5)
 	return target
 
@@ -858,7 +857,7 @@ func _find_any_ball_carrier() -> Node:
 	for p in tree.get_nodes_in_group("player"):
 		if ("is_dribbling" in p and p.is_dribbling) or ("is_ball_controlled" in p and p.is_ball_controlled):
 			return p
-	for grp in ["teammates", "opponents"]:
+	for grp in ["teammates", "opponents", "goalkeepers"]:
 		for n in tree.get_nodes_in_group(grp):
 			if "has_ball" in n and n.has_ball:
 				return n

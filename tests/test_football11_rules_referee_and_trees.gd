@@ -128,7 +128,7 @@ func _initialize():
 			cam_node = tm
 			break
 	assert(cam_node != null, "Debe existir un CAM en 4-2-1-3")
-	cam_node.global_transform.origin = Vector3(0.0, 0.8, -16.0)
+	cam_node.global_transform.origin = Vector3(0.0, 0.8, -40.5)
 	cam_node.has_ball = true
 	var dec_cam = cam_node.evaluate_tactical_decision(true)
 	assert(dec_cam["action"] == "shoot", "CAM con balón a 12m del arco debe decidir 'shoot' (actual: %s)" % dec_cam["action"])

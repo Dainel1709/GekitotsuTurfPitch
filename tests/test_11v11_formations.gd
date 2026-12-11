@@ -24,15 +24,15 @@ func _init():
 	# --------------------------------------------------------------------------
 	print("\n--- 1. Verificando Conteo 11 vs 11 (22 Jugadores en Total) ---")
 	
-	var players = root.get_nodes_in_group("player")
+	var players = get_nodes_in_group("player")
 	assert(players.size() == 1, "Debe existir exactamente 1 jugador principal (Ryu)")
 	var ryu = players[0]
 	assert("tactical_slot" in ryu and ryu.tactical_slot == "ST", "Ryu debe ocupar el slot táctico ST en 4-2-1-3")
 
-	var teammates = root.get_nodes_in_group("teammates")
+	var teammates = get_nodes_in_group("teammates")
 	assert(teammates.size() == 9, "Deben existir exactamente 9 compañeros de campo (actual: %d)" % teammates.size())
 
-	var goalkeepers = root.get_nodes_in_group("goalkeepers")
+	var goalkeepers = get_nodes_in_group("goalkeepers")
 	var ally_gk = null
 	var rival_gk = null
 	for gk in goalkeepers:
@@ -48,7 +48,7 @@ func _init():
 	assert(total_allies == 11, "El equipo aliado debe sumar exactamente 11 jugadores (actual: %d)" % total_allies)
 	print("  -> Plantilla Aliada: 1 Ryu (ST) + 9 Compañeros + 1 Portero = 11 jugadores: OK")
 
-	var opponents = root.get_nodes_in_group("opponents")
+	var opponents = get_nodes_in_group("opponents")
 	assert(opponents.size() == 10, "Deben existir exactamente 10 rivales de campo (actual: %d)" % opponents.size())
 	var total_rivals = opponents.size() + 1 # 10 Opponents + 1 Rival GK = 11
 	assert(total_rivals == 11, "El equipo rival debe sumar exactamente 11 jugadores (actual: %d)" % total_rivals)

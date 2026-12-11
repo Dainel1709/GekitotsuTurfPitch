@@ -215,6 +215,13 @@ func check_offside(passer: Node, receiver: Node, ball_pos: Vector3) -> bool:
 				continue
 			opp_z_list.append(opp.global_transform.origin.z)
 
+	for gk in tree.get_nodes_in_group("goalkeepers"):
+		if gk is Spatial and is_instance_valid(gk):
+			if "is_sent_off" in gk and gk.is_sent_off:
+				continue
+			if "is_player_team" in gk and gk.is_player_team != passer_ally:
+				opp_z_list.append(gk.global_transform.origin.z)
+
 	if not passer_ally:
 		for p in tree.get_nodes_in_group("player"):
 			if p is Spatial and is_instance_valid(p):
@@ -385,7 +392,7 @@ func _position_players_for_restart() -> void:
 
 	# Desacelerar suavemente a todos los jugadores; el desplazamiento hacia sus puestos
 	# tácticos de saque ocurre de forma fluida cada frame en FootballAI durante STOPPAGE.
-	for grp in ["teammates", "opponents", "player"]:
+	for grp in ["teammates", "opponents", "goalkeepers", "player"]:
 		for n in tree.get_nodes_in_group(grp):
 			if not (n is Spatial) or not is_instance_valid(n):
 				continue
@@ -665,7 +672,7 @@ func _clear_all_ball_possession() -> void:
 	var tree = get_tree()
 	if not tree:
 		return
-	for grp in ["player", "teammates", "opponents"]:
+	for grp in ["player", "teammates", "opponents", "goalkeepers"]:
 		for n in tree.get_nodes_in_group(grp):
 			if "has_ball" in n:
 				n.has_ball = false

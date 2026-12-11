@@ -94,8 +94,13 @@ func _init() -> void:
 	root.add_child(arena)
 
 	assert(arena.rival.fighter_name == "Campeón Clandestino (J8)", "FINAL_BRAWL debe escalar nombre del rival")
-	assert(int(arena.rival.max_health) == 145, "FINAL_BRAWL debe escalar vida a 145 HP")
-	assert(arena.rival.ai_aggression >= 1.35, "FINAL_BRAWL debe escalar agresividad de IA")
+	assert(int(arena.rival.max_health) == 220, "FINAL_BRAWL debe escalar vida a 220 HP")
+	assert(arena.rival.ai_aggression >= 1.55, "FINAL_BRAWL debe escalar agresividad de IA")
+
+	# Probar animaciones de golpe recibido y reset_for_new_round()
+	assert(arena.rival.ANIM_HIT_LIGHT == "recibirgolpemedioarriba", "Animacion hit ligero debe coincidir")
+	assert(arena.rival.ANIM_HIT_KICK == "recibirgolpemedio", "Animacion hit patada debe coincidir")
+	assert(arena.rival.ANIM_HIT_HEAVY == "recibirgolpecara", "Animacion hit fuerte debe coincidir")
 
 	# Probar guardia reactiva tras 3 golpes seguidos
 	arena.rival.is_blocking = false
@@ -107,6 +112,11 @@ func _init() -> void:
 	arena.rival._process_ai(0.016)
 	assert(arena.rival.is_blocking == true and arena.rival.ai_guard_timer > 0.0, "IA debe activar guardia reactiva tras 3 golpes")
 
+	# Probar reinicio completo de round (reset_for_new_round)
+	arena.rival.reset_for_new_round(Vector2(764.0, 475.0), -1)
+	assert(arena.rival.current_health == arena.rival.max_health, "reset_for_new_round debe restaurar salud completa")
+	assert(arena.rival.ai_hits_taken_streak == 0 and not arena.rival.is_blocking, "reset_for_new_round debe limpiar racha y guardia")
+
 	# Probar esquive evasivo cuando jugador tiene Furia 100%
 	arena.rival.ai_guard_timer = 0.0
 	arena.rival.is_blocking = false
@@ -115,9 +125,21 @@ func _init() -> void:
 	arena.player.fury = 100.0
 	arena.rival._process_ai(0.016)
 	assert(arena.rival.ai_evade_cooldown > 0.0, "IA debe reaccionar con evasión ante Furia 100% en rango")
-	print("  -> IA Reactiva y Variedad de Rivales en FightArena: OK")
+	print("  -> IA Reactiva, Animaciones de Golpe y Variedad de Rivales en FightArena: OK")
 
 	arena.queue_free()
+
+	# Verificar modo Ring de 2 rounds (pelea callejera impar)
+	gs.story_phase = "LEAGUE"
+	gs.street_fight_count = 1
+	var ring_arena = arena_scene.instance()
+	ring_arena.is_pitch_brawl = false
+	root.add_child(ring_arena)
+	assert(ring_arena.is_ring_fight == true and ring_arena.max_rounds == 2, "Pelea en ring debe activar 2 rounds")
+	assert(ring_arena.round_label != null, "Pelea en ring debe mostrar RoundLabel en HUD")
+	ring_arena.queue_free()
+	print("  -> Modo Ring 2 Rounds y RoundLabel HUD: OK")
+
 	gs.reset_save()
 
 	print("==================================================")

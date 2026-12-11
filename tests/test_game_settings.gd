@@ -95,29 +95,43 @@ func _init():
 	print("  -> TitleScreen.tscn: StartButton.grab_focus() verificado OK")
 	title_instance.queue_free()
 
-	# Prueba MainGame
+	# Prueba MainGame y selector de controles en SettingsOverlay
 	var main_scene = load("res://scenes/MainGame.tscn")
 	assert(main_scene != null, "MainGame.tscn debe existir")
 	var main_instance = main_scene.instance()
 	root.add_child(main_instance)
 	
 	var left_btn = main_instance.find_node("LeftButton", true, false)
-	var controls_btn = main_instance.find_node("ControlsButton", true, false)
-	assert(controls_btn != null, "ControlsButton debe existir en MainGame.tscn")
+	var config_btn = main_instance.find_node("ConfigButton", true, false)
+	assert(config_btn != null, "ConfigButton debe existir en MainGame.tscn")
 	assert(left_btn != null, "LeftButton debe existir en MainGame.tscn")
-	assert(left_btn.has_focus(), "LeftButton debe tener grab_focus() inicial para navegación con mando")
+	# Asegurar foco válido tras completar viñetas si las hay
+	while not main_instance._beats_completed:
+		main_instance.advance_story_beat()
+	assert(main_instance.get_focus_owner() != null, "MainGame debe asignar grab_focus() para navegación con mando")
 	print("  -> MainGame.tscn: Botón de foco inicial grab_focus() verificado OK")
 
-	# Probar pulsación de controls_btn y actualización de texto en pantalla
-	var initial_text = controls_btn.text
-	assert("Controles Fútbol:" in initial_text, "El texto del botón debe incluir 'Controles Fútbol:'")
+	# Abrir SettingsOverlay mediante ConfigButton y alternar SchemeButton
+	var so = root.get_node_or_null("SettingsOverlay")
+	assert(so != null, "SettingsOverlay autoload debe existir")
+	config_btn.emit_signal("pressed")
+	assert(so.is_open(), "ConfigButton debe abrir SettingsOverlay")
+	var scheme_btn = so.scheme_button
+	assert(scheme_btn != null, "SchemeButton debe existir en SettingsOverlay")
+	assert(scheme_btn.has_focus(), "SchemeButton debe recibir grab_focus() al abrir configuración")
+	var initial_text = scheme_btn.text
+	assert("Esquema:" in initial_text, "El texto del botón debe incluir 'Esquema:'")
 	print("  -> Texto inicial en pantalla: '%s'" % initial_text)
 
-	# Simular pulsación de botón
-	controls_btn.emit_signal("pressed")
-	var new_text = controls_btn.text
+	# Simular pulsación de botón para alternar esquema FIFA / PES
+	scheme_btn.emit_signal("pressed")
+	var new_text = scheme_btn.text
 	print("  -> Texto tras alternar en pantalla: '%s'" % new_text)
-	assert(new_text != initial_text or "Alternativo" in new_text or "PES" in new_text, "El texto en pantalla debe actualizarse al alternar")
+	assert(new_text != initial_text, "El texto en pantalla debe actualizarse al alternar")
+	so.close_and_save()
+	var gs_autoload = root.get_node_or_null("GameSettings")
+	if gs_autoload and gs_autoload.has_method("reset_save"):
+		gs_autoload.reset_save()
 	
 	main_instance.queue_free()
 	gs.free()

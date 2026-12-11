@@ -1,8 +1,8 @@
-extends Node
+extends SceneTree
 
 # Headless test for key F opponent freezing and assisted teammate passing
 
-func _ready():
+func _init():
 	print("==================================================")
 	print("[TEST] Verificación de Frenado de Rivales (Tecla F) y Pase Asistido")
 	print("==================================================")
@@ -11,9 +11,7 @@ func _ready():
 	assert(pitch_scene != null, "No se pudo cargar FootballPitch.tscn")
 	var pitch = pitch_scene.instance()
 	assert(pitch != null, "No se pudo instanciar FootballPitch")
-	add_child(pitch)
-
-	yield(get_tree(), "idle_frame")
+	root.add_child(pitch)
 
 	var player = pitch.get_node("Player")
 	var ball = pitch.get_node("FootballBall")
@@ -216,4 +214,4 @@ func _ready():
 	print("\n==================================================")
 	print("TODAS LAS PRUEBAS DE FRENADO, PASE ASISTIDO Y DESMARQUE PASARON EXITOSAMENTE.")
 	print("==================================================")
-	get_tree().quit()
+	quit(0)

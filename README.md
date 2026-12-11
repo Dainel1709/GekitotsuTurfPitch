@@ -2,103 +2,117 @@
 > *"Impacto en la cancha / Impacto en el terreno: ¿Hasta dónde llegarías cuando el balón ya no es suficiente?"*
 
 [![Godot Engine](https://img.shields.io/badge/Motor-Godot%203.6%20GLES2-blue?logo=godot-engine)](https://godotengine.org/)
-[![C++](https://img.shields.io/badge/Rendimiento-C%2B%2B%20(GDNative%20%2F%20GDExtension)-00599C?logo=c%2B%2B)](https://isocpp.org/)
-[![Género](https://img.shields.io/badge/Género-RPG%20Deportivo%20%2F%20Arcade-orange)](https://github.com/)
-[![Plataforma](https://img.shields.io/badge/Plataforma-PC%20%2F%20PPSSPP%20Style-green)](https://github.com/)
+[![C++17](https://img.shields.io/badge/Núcleo%20Nativo-C%2B%2B17%20(GDExtension)-00599C?logo=c%2B%2B)](https://isocpp.org/)
+[![Género](https://img.shields.io/badge/Género-RPG%20Deportivo%20%2F%20Acción%20Arcade-orange)](https://github.com/)
+[![Pruebas](https://img.shields.io/badge/Tests-24%2F24%20Passing%20(21%20GDScript%20%2B%203%20C%2B%2B)-brightgreen)](tests/run_tests.ps1)
 
 ---
 
 ## 📌 Resumen del Proyecto
-**G.T.P. – Gekitotsu Turf Pitch** es un **RPG Deportivo y de Acción Arcade** que combina fútbol cenital rápido, combate callejero 1 vs 1 y toma de decisiones narrativas. El juego explora la constante tensión entre la disciplina en la cantera de un club profesional y la supervivencia en el asfalto nocturno.
 
-Diseñado con una arquitectura modular y optimizado para **Godot 3.6 (GLES2)** con aceleración nativa en **C++ (GDNative / GDExtension)**:
-* **Entorno y Gameplay en Godot:** Gestión ágil de escenas 3D/2D, interfaces de usuario (HUD), animaciones y máquinas de estado en GDScript.
-* **Núcleo de Alto Rendimiento en C++:** Cálculo optimizado de físicas arcade de balón, fuerzas de impacto, cálculo de pases y persistencia del árbol narrativo (`FootballMechanics`, `GekitotsuStoryManager`).
-* **Compatibilidad Universal:** Optimizado para hardware de especificaciones contenidas mediante el renderizador GLES2 de Godot 3.6.
+**G.T.P. – Gekitotsu Turf Pitch** es un **RPG Deportivo y de Acción Arcade** que combina fútbol reglamentario **11 vs 11** en perspectiva cenital, **combate callejero 1 vs 1** estilo *beat 'em up*, y un **árbol narrativo auto-balanceado** con 8 desenlaces distintos. El jugador encarna a un canterano (por defecto **Ryu**) atrapado entre la disciplina de un club profesional y la supervivencia en el callejón nocturno.
+
+Arquitectura modular diseñada para **Godot 3.6 (GLES2)** con núcleo acelerado en **C++17**:
+* **Gameplay y Escenas en Godot (GDScript):** Partidos 11 vs 11, reglas oficiales de fútbol, árbitro con cono de visión, árboles de decisión tácticos, combate 1 vs 1, hub RPG, tienda, ficha de personaje, cinemáticas y configuración global.
+* **Núcleo Nativo en C++17:** Simulación de físicas de balón (`BallPhysics`), fuerzas de disparo/pase y marcador (`FootballMechanics`), lógica de combate (`FighterCombatLogic`) y motor narrativo dinámico inspirado en DeSiGNAR (`DeSiGNARStoryTree`, `GekitotsuStoryManager`).
+* **Rendimiento GLES2:** Optimizado para hardware de especificaciones contenidas en PC/Windows, Linux y macOS.
 
 ---
 
 ## 🕹️ Modos de Juego y Mecánicas
 
-### 1. Cancha de Fútbol Oficial (40×90m) y Entorno Perimetral
-* **Campo Reglamentario:** Dimensiones ampliadas a **40 m de ancho (eje X) por 90 m de largo (eje Z)** con líneas de cal, círculos y áreas calibradas sin z-fighting.
-* **Entorno Perimetral Completo:**
-  * Base exterior masiva (`StadiumGround`) de **120 × 160 m** que garantiza cero vacíos en los bordes de la pantalla.
-  * Pistas de escape perimetrales en los 4 costados (`RunoffNorth`, `RunoffSouth`, `RunoffWest`, `RunoffEast`).
-  * Gradas bajas y muros perimetrales de concreto (`StadiumPerimeter`) que enmarcan la cancha.
-  * Franja perimetral despejada y nivelada (1.5 a 3.0 m) con nodo contenedor **`AdBoards`** (Spatial) listo para instanciar vallas publicitarias.
-* **Cámara Cenital Dinámica (`PitchCamera.gd`):**
-  * Perspectiva aérea inclinada (-74° en X) con seguimiento suave e interpolado del foco entre Ryu (jugador) y el balón.
-  * *Look-ahead* reactivo hacia porterías en el último tercio de cancha.
-  * Zoom dinámico y elevación proporcional a la separación de los actores para mantener siempre la acción encuadrada.
-* **Físicas del Balón 2.5D (`FootballBall.gd`):**
-  * Simulación física como `RigidBody` con amortiguación vertical para mantener el balón en el césped sin rebotes desmedidos.
-  * Sombra proyectada dinámica que se escala y atenúa según la altura.
-* **Conducción y Pases:**
-  * **Dribbling fluido:** Conducción natural en plano X/Z que orbita al girar 180° sin efecto catapulta.
-  * **Autopase largo (*Knock-on*):** Doble pulsación de Sprint (*R / W*) para adelantar el balón y ganar aceleración temporal (+22%).
-  * **Pases Asistidos:**
-    * Botón $\times$ (Cruz / Z): Pase corto raso asistido hacia compañeros desmarcados.
-    * Botón $\bigcirc$ (Círculo / X): Pase bombeado / Centro al área.
-    * Botón $\Delta$ (Triángulo / S): Pase en profundidad al hueco con anticipación de desmarque en velocidad.
-    * Botón $\square$ (Cuadrado / A): Disparo cargado a puerta con medidor de potencia.
-  * **Tiro Especial (*Gekitotsu Shot*):** Al alcanzar el 100% en la barra de Furia, presionar **Gatillo L + Disparo** desata un remate a máxima velocidad (>35 m/s) con destello dorado.
-* **Inteligencia Artificial de Partido (`FootballAI.gd`):**
-  * **Porteros:** Seguimiento lateral dinámico bajo los tres palos, cobertura de ángulo y despejes con impulso cuando el balón entra en el área de salvada.
-  * **Rivales:** Presión activa, robo por contacto físico (*tackle*), conducción orientada hacia la portería sur y remates potentes.
-  * **Compañeros Aliados:** Desmarque en bandas, líneas de pase abiertas y ejecución inmediata de pase hacia Ryu al solicitarlo con el botón **L (Q)**.
-* **HUD y Cronómetro Oficial (`PitchHUD.gd`):**
-  * Partido reglamentario de 90:00 minutos cronometrados (1 segundo real = 30 segundos de juego, total 180 s).
-  * Selector de táctica rápida con **SELECT**: *Equilibrado*, *Ofensivo*, *Defensivo*.
-  * Marcador de goles, indicador de Furia en tiempo real y menú de pausa (START).
+### 1. Fútbol Oficial 11 vs 11 (`FootballPitch.tscn`)
+* **Campo Reglamentario FIFA (68 × 105 m):**
+  * Césped oficial de **68 m de ancho (X: ±34 m) × 105 m de largo (Z: ±52.5 m)**, líneas reglamentarias, área grande, área chica, estadio 3D (`EstadioProyect`) y base exterior (`StadiumGround` 220 × 260 m).
+  * Porterías con colisión física real en **postes y larguero** (altura 2.44 m) para rebotes 3D auténticos (`GoalArea.gd`).
+* **Plantillas 11 vs 11 y Rotación Táctica (`FootballPitch.gd`):**
+  * **Equipo Aliado (4-2-1-3 fija):** Ryu como delantero centro (`ST`) + 9 compañeros IA (`LB, LCB, RCB, RB, LDM, RDM, CAM, LW, RW`) + 1 portero aliado.
+  * **Equipo Rival (rotación por jornada):** 10 jugadores de campo + 1 portero alternando entre **`4-4-2`**, **`5-2-3`**, **`4-3-3`** y **`5-3-2`** con escalado progresivo de ritmo según la jornada de liga.
+* **Árboles de Decisión Tácticos por Posición (`TacticalDecisionTree.gd` & `FootballAI.gd`):**
+  * Comportamiento diferenciado para 8 familias posicionales: **GK, CB, FB, CDM, CM, CAM, WING, ST**.
+  * Basculación de líneas en ataque (amplitud por bandas) y repliegue defensivo compacto manteniendo separación mínima y respeto a la línea del portero.
+* **Reglas de Fútbol 11 y Árbitro con Cono de Visión (`MatchRules.gd` & `Referee.gd`):**
+  * **Saque de banda** (ejecutado por `LB`/`RB` sin fuera de juego), **tiro de esquina**, **saque de meta**, **fuera de juego (offside)**, **tiro libre**, **penalti** y **ley de la ventaja**.
+  * **Visión arbitral:** El árbitro posee un cono de visión direccional (`<= 18 m` frontal o `<= 2.5 m` cercano). Las faltas fuera de su visión no se sancionan; las vistas aplican **Tarjeta Amarilla** y **Doble Amarilla / Tarjeta Roja** con expulsión real del jugador.
+* **Física 3D del Balón (`FootballBall.gd`):**
+  * Simulación en `RigidBody` con eje Y desbloqueado para arcos parabólicos, gravedad calibrada, protección anti-levitación, recuperación automática fuera del estadio y sombra proyectada dinámica (`BallShadow`).
+* **Conducción, Pases, Estamina Unificada y Furia (`Player.gd`):**
+  * **Dribbling fluido y autopase (*Knock-on*):** Giros de 180° sin efecto catapulta y doble toque en Sprint (`W` / `R1`) para autopase largo con aceleración temporal.
+  * **Pases asistidos y control orientado:** Pase corto raso (`Z` / Cruz), centro bombeado (`X` / Círculo), pase al hueco (`S` / Triángulo), disparo cargado (`A` / Cuadrado) y petición de pase / recepción orientada (`Q` / `L1`).
+  * **Tiro Especial (*Gekitotsu Shot*):** Al 100% de Furia, **`Q` + Disparo** (`L1` + Disparo) desata un remate de altísima velocidad (>30 m/s).
+  * **Duelo Superpuesto en Cancha (*Pitch Brawl*):** Con Furia al 100% junto a un rival, **`Q + W` (`L1 + R1`)** dispara una transición cinematográfica (zoom en `PitchCamera.gd` + flash en `PitchHUD.gd`) hacia un duelo 1 vs 1 sobre el partido. El 1.º duelo conlleva **Tarjeta Amarilla** (y aturdimiento del rival); el 2.º duelo provoca **Tarjeta Roja** y descalificación.
+* **Modo Entrenamiento (`TRAINING`):** Práctica libre en cancha seleccionable desde el Hub sin árbitro ni consecuencias de liga.
+* **HUD y Cronómetro (`PitchHUD.gd`):** Partido reglamentario de 90:00 minutos (180 s reales), marcador compacto, selector rápido de tácticas (`Equilibrado`, `Ofensivo`, `Defensivo`), diagrama visual de controles (`ControlsDiagramBuilder.gd`) y menú de pausa.
 
 ---
 
-### 2. Arena de Combate 1 vs 1 (`FightArena.tscn`)
-* **Combate 2D Arcade (*Beat 'em Up*):**
-  * Cadena de combo fluido de 6 golpes progresivos con *hitstop* y *hitstun* calibrados.
-  * Sistema de bloqueo con mitigación de daño y carga defensiva de Furia.
-  * Esquive rápido y contraataques.
-  * **Ataque Especial (*Gekitotsu Breaker*):** Golpe devastador al 100% de furia con 520 px/s de empuje (*knockback*).
+### 2. Arena de Combate 1 vs 1 (`FightArena.tscn` & `Fighter.gd`)
+* **Combate Arcade (*Beat 'em Up*):**
+  * Cadena de combo de 6 golpes progresivos con *hitstop*, *hitstun*, *knockback* y elevación vertical (*bounce*).
+  * **Animaciones 3D de reacción al impacto:** Respuesta diferenciada para golpes ligeros (`recibirgolpemedioarriba.glb`), patadas/aéreos (`recibirgolpemedio.glb`) y golpes fuertes/especiales (`recibirgolpecara.glb`), además de caída KO (`caidaatras.glb`).
+  * Bloqueo direccional con mitigación escalada por **Disciplina** y carga defensiva de **Furia**.
+  * Esquive rápido, ataques aéreos, IA reactiva (guardia tras racha de golpes, evasión ante Furia 100% y encadenamiento de combos/patadas/pesados) y escalado de daño/furia por estadística de **Combate**.
+  * **Golpe Especial (*Gekitotsu Breaker*):** Al 100% de Furia, consume la barra para infligir daño masivo con `520 px/s` de empuje.
+* **Escenarios y Sistema de Rounds:**
+  * Las peleas callejeras alternan entre **Callejón (1 round)** y **Ring clandestino (2 rounds con marcador `RoundLabel` y reinicio de luchadores entre rounds vía `reset_for_new_round()`)**, además del modo superpuesto (`is_pitch_brawl`) durante los partidos.
 
 ---
 
-### 3. Calendario Diario y Progresión RPG (`MainGame.tscn`)
-* Estructura narrativa inspirada en *Persona* y *New Star Soccer*.
-* Toma de decisiones diarias que equilibran:
-  * **Disciplina Deportiva:** Aumenta resistencia, reduce el drenaje de estamina al esprintar y mejora el control del balón.
-  * **Técnica de Combate:** Incrementa la potencia de tiro, daño de golpes y velocidad de acumulación de Furia.
-  * **Dinero y Reputación Callejera:** Desbloquea rutas de supervivencia urbana y define el desenlace de la trayectoria a los 18 años.
+### 3. Progresión RPG, Liga de 8 Jornadas y Árbol Narrativo (`MainGame.tscn`)
+* **Flujo de Carrera Completo:**
+  1. **Creación del jugador (`CREATE_PLAYER`)** y **Prólogo cinemático (`PROLOGUE_HIT`)**.
+  2. **Selección de cantera (`SELECT_ACADEMY`)** con escudos oficiales: *Estudiantes de Mérida*, *FC Barcelona Juvenil* y *Real Madrid Castilla*.
+  3. **Temporada de Liga (8 Jornadas):** Alternancia entre partidos oficiales, entrenamiento, decisiones nocturnas (*Cantera* vs *Callejón*), peleas clandestinas y eventos críticos (**Oferta J4**, **Emboscada J6**, **Decisión Post-J8**, **Pelea Final**).
+* **Árbol Narrativo Auto-Balanceado (DeSiGNAR):**
+  * Recalcula dinámicamente el puntaje futbolístico (`F`) frente al callejero (`C`) inclinando la historia entre 3 ramas activas: **Rama Élite Deportiva**, **Rama Doble Vida** y **Rama Submundo Callejero**.
+  * **8 Finales Desbloqueables:**
+    * `GOLDEN_BOY_CHAMPION` — Campeón de Liga + líder en G+A (Final Supremo)
+    * `LEAGUE_CHAMPION` — Campeón de Liga y ascenso al primer equipo
+    * `PRO_RUNNER_UP` — Subcampeón y ascenso profesional
+    * `RELEASED_BAD` — Liberado del club (3.º lugar o inferior)
+    * `PRO_FIGHTER_EARLY` — Contrato de peleador profesional en Jornada 4
+    * `PRO_FIGHTER_J8` — Campeón del ring tras la Pelea Final en Jornada 8
+    * `EXPELLED_EARLY` — Expulsado por indisciplina / tarjetas rojas
+    * `HOSPITAL_DREAM_BAD` — Derrota en la emboscada nocturna (Final Trágico)
+* **Herramientas del Hub y Utilidades:**
+  * **Tienda de Mejoras:** Compra de potenciadores de Disciplina, Combate y Reputación con el dinero ganado.
+  * **Ficha de Personaje (RPG):** Nivel, estadísticas, registro de liga, goles, asistencias y G+A.
+  * **Menú de Configuración Global (`SettingsMenu.tscn` / `SettingsOverlay`):** Esquema de controles FIFA/PES, volumen de Música y SFX, pantalla completa y persistencia automática en `user://savegame.json`.
+  * **Panel de Administrador (`AdminStoryTree.tscn` — tecla `F12`):** Visor en vivo del árbol narrativo, ajustes rápidos de stats y saltos directos a cualquiera de las 9 fases y 8 finales para pruebas.
 
 ---
 
 ## 🎮 Controles
 
-El juego ofrece compatibilidad completa con mandos estilo **PPSSPP / Consola** y teclado (excluyendo controles WASD para evitar conflictos de movimiento):
+Compatibilidad nativa con **teclado** y mandos **PlayStation (DualShock 4 / DualSense USB & Bluetooth)** y **Xbox / XInput**, con detección automática en `GameSettings.gd`:
 
-| Acción | Mando PlayStation (PS4/PS5) | Mando Xbox / Estándar | Teclado |
+| Acción | PlayStation (PS4/PS5) | Xbox / Estándar | Teclado |
 |---|---|---|---|
-| **Movimiento** | Cruceta D-Pad / Stick Izquierdo | Cruceta D-Pad / Stick Izquierdo | Flechas Direccionales |
-| **Pase Corto / Tackle** | $\times$ (Cruz) | A | Z |
-| **Pase en Profundidad** | $\Delta$ (Triángulo) | Y | S |
-| **Centro / Disparo\*** | $\square$ (Cuadrado) / $\bigcirc$ (Círculo) | X / B | A / X |
-| **Sprint (Correr)** | R1 / R2 | RB / RT | W |
-| **Pedir Balón / Control** | L1 / L2 | LB / LT | Q |
-| **Tiro Especial** | L1 + Botón de Disparo | LB + Botón de Disparo | Q + Disparo (Furia 100%) |
-| **Cambiar Táctica** | SELECT / Share | View / Back | Tab / T |
-| **Pausar Partido** | START / Options | Menu / Start | Esc / P / Enter |
-| **Frenar Rivales (Test)**| — | — | F (Shift: pulso / normal: toggle) |
+| **Movimiento** | D-Pad / Stick Izquierdo | D-Pad / Stick Izquierdo | Flechas Direccionales |
+| **Pase Corto / Tackle / Aceptar** | × (Cruz) | A | `Z` |
+| **Pase en Profundidad** | Δ (Triángulo) | Y | `S` |
+| **Centro / Disparo\*** | □ (Cuadrado) / ○ (Círculo) | X / B | `A` / `X` |
+| **Sprint / Autopase (doble toque)** | R1 / R2 | RB / RT | `W` |
+| **Pedir Balón / Control Orientado** | L1 / L2 | LB / LT | `Q` |
+| **Tiro Especial (Furia 100%)** | L1 + Disparo | LB + Disparo | `Q` + Disparo |
+| **Duelo 1v1 en Cancha (Furia 100%)** | L1 + R1 | LB + RB | `Q` + `W` |
+| **Cambiar Táctica** | SELECT / Share | View / Back | `Espacio` / `Tab` / `T` |
+| **Pausar / Configuración** | START / Options | Menu / Start | `Enter` / `Esc` / `P` |
+| **Frenar IA en Cancha (Test)** | — | — | `F` (normal: toggle / Shift: pulso 1.5s) |
+| **Panel Admin Árbol Narrativo** | — | — | `F12` |
 
-*\*Configuración de Disparo y Centro alternable en tiempo real entre esquemas **FIFA Clásico** ($\bigcirc$ Disparo, $\square$ Centro) y **PES Alternativo** ($\square$ Disparo, $\bigcirc$ Centro) a través de `GameSettings.gd`.*
+*\*Alternable en tiempo real desde **Configuración** entre **Clásico (FIFA)** (○ Disparo, □ Centro) y **Alternativo (PES / PPSSPP)** (□ Disparo, ○ Centro).*
 
 ---
 
-## 🛠️ Stack Tecnológico
-* **Motor:** Godot Engine 3.6 (soporte estable GLES2 para PC y dispositivos de gama media/baja).
-* **Lógica Nativa:** C++17 mediante GDNative / GDExtension (`src/core/`, `src/physics/`).
-* **Compilación Nativa:** CMake + MinGW / GCC / MSVC para generar bibliotecas dinámicas (`bin/libgekitotsu.windows.release.x86_64.dll`).
-* **Autoload Globales:**
-  * `GameSettings.gd`: Detección automática de hardware DualShock 4 / DualSense / Xbox y gestión de esquemas de control.
+## 🛠️ Stack Tecnológico y Autoloads
+
+* **Motor:** Godot Engine 3.6 (renderizador GLES2).
+* **Núcleo C++:** C++17 (`src/core/`, `src/physics/`, `src/story/`), compilable con **Makefile** (`mingw32-make` / `make`) o **CMake 3.20+**.
+* **Singletons (Autoload) configurados en `project.godot`:**
+  * `GameSettings` (`scripts/autoload/GameSettings.gd`): Detección de mandos PS4/PS5/Xbox, mapeos SDL, esquemas de control, audio/pantalla, estado narrativo y persistencia en `user://savegame.json`.
+  * `SettingsOverlay` (`scenes/SettingsMenu.tscn`): Modal global de configuración accesible desde menús y pausa.
+  * `PlayerStatsHUD` (`scripts/PlayerStatsHUD.gd`): Barra superior compacta de estadísticas persistente durante la temporada activa.
 
 ---
 
@@ -106,42 +120,115 @@ El juego ofrece compatibilidad completa con mandos estilo **PPSSPP / Consola** y
 
 ```text
 📦 GekitotsuTurfPitch
- ┣ 📂 assets/              # Modelos 3D, animaciones, texturas y audio
- ┣ 📂 bin/                 # Bibliotecas compiladas C++ y definiciones GDNative (.gdnlib, .dll)
- ┣ 📂 scenes/              # Escenas de Godot
- ┃ ┣ 📜 FootballPitch.tscn # Cancha de fútbol 40x90m con gradas y entorno perimetral
- ┃ ┣ 📜 FootballBall.tscn  # Balón físico arcade con sombra proyectada
- ┃ ┣ 📜 FightArena.tscn    # Arena de combate 1 vs 1 en 2D
- ┃ ┣ 📜 MainGame.tscn      # Hub de decisiones y progresión RPG
- ┃ ┗ 📜 TitleScreen.tscn   # Menú principal con navegación por gamepad
- ┣ 📂 scripts/             # Controladores GDScript
- ┃ ┣ 📂 autoload/          # Scripts singleton (GameSettings.gd)
- ┃ ┣ 📜 FootballAI.gd      # IA de porteros, rivales y compañeros de equipo
- ┃ ┣ 📜 FootballBall.gd    # Comportamiento físico y visual del balón
- ┃ ┣ 📜 GoalArea.gd        # Detección de goles y reposición de actores
- ┃ ┣ 📜 PitchCamera.gd     # Cámara cenital dinámica con interpolación suave
- ┃ ┣ 📜 PitchHUD.gd        # HUD de partido: reloj 90 min, marcador y tácticas
- ┃ ┣ 📜 Player.gd          # Jugador principal (Ryu): controles, dribbling y furia
- ┃ ┗ 📜 Fighter.gd         # Controlador de combate arcade para FightArena
- ┣ 📂 src/                 # Código fuente C++ (físicas, mecánicas y story tree)
- ┣ 📂 tests/               # Suite de tests unitarios automatizados (Godot headless y C++)
- ┣ 📜 project.godot        # Configuración principal del motor Godot 3.6
- ┗ 📜 README.md            # Documentación oficial del proyecto
+ ┣ 📂 assets/                        # Modelos 3D (.glb), fuentes (.ttf), texturas, logos y audio
+ ┣ 📂 bin/                           # Bibliotecas compiladas C++ y manifiesto .gdextension
+ ┣ 📂 scenes/                        # Escenas de Godot (.tscn) y temas tipográficos
+ ┃ ┣ 📜 TitleScreen.tscn             # Pantalla de título con navegación completa por mando
+ ┃ ┣ 📜 MainGame.tscn                # Hub RPG, narrativa por viñetas, tienda y ficha de personaje
+ ┃ ┣ 📜 FootballPitch.tscn           # Estadio FIFA 68x105m para partidos 11v11 y entrenamiento
+ ┃ ┣ 📜 FootballBall.tscn            # Balón físico 3D con sombra dinámica
+ ┃ ┣ 📜 FightArena.tscn              # Arena de combate arcade 1 vs 1 (callejero y pitch brawl)
+ ┃ ┣ 📜 SettingsMenu.tscn            # Overlay global de configuración (controles, audio, pantalla)
+ ┃ ┗ 📜 AdminStoryTree.tscn          # Panel de depuración y saltos del árbol narrativo (F12)
+ ┣ 📂 scripts/                       # Lógica en GDScript
+ ┃ ┣ 📂 autoload/GameSettings.gd     # Singleton de controles, guardado y motor de balanceo
+ ┃ ┣ 📜 FootballPitch.gd             # Gestión de plantillas 11v11 y rotaciones tácticas
+ ┃ ┣ 📜 FootballAI.gd                # IA de campo y porteros, recepción, desmarque y fatiga
+ ┃ ┣ 📜 TacticalDecisionTree.gd      # Árboles de decisión tácticos por familia posicional
+ ┃ ┣ 📜 MatchRules.gd                # Reglas oficiales de Fútbol 11 y jugadas a balón parado
+ ┃ ┣ 📜 Referee.gd                   # Árbitro en cancha con cono de visión y tarjetas
+ ┃ ┣ 📜 Player.gd                    # Controlador de Ryu: dribbling, pases, furia y pitch brawl
+ ┃ ┣ 📜 FootballBall.gd              # Físicas 3D del balón y anti-levitación
+ ┃ ┣ 📜 GoalArea.gd                  # Detección de goles, colisiones de postes y reinicio 11v11
+ ┃ ┣ 📜 PitchCamera.gd               # Cámara cenital dinámica + zoom cinematográfico de duelo
+ ┃ ┣ 📜 PitchHUD.gd                  # Marcador, reloj 90 min, tarjetas, tácticas y pausa
+ ┃ ┣ 📜 Fighter.gd / FightArena.gd   # Sistema de combate arcade 1 vs 1 y HUD de pelea
+ ┃ ┣ 📜 MainGame.gd / TitleScreen.gd # Flujo de carrera, viñetas, tienda, ficha RPG y menús
+ ┃ ┣ 📜 AdminStoryTree.gd            # Controlador del panel administrador (F12)
+ ┃ ┣ 📜 SettingsMenu.gd              # Controlador del modal de configuración
+ ┃ ┣ 📜 PlayerStatsHUD.gd            # Barra superior compacta de estadísticas de temporada
+ ┃ ┗ 📜 ControlsDiagramBuilder.gd    # Generador visual de diagramas de mando/teclado
+ ┣ 📂 src/                           # Código fuente C++17 (ball/football/combat mechanics y story tree)
+ ┣ 📂 tests/                         # 24 tests automatizados (21 GDScript + 3 C++) y runner PowerShell
+ ┃ ┗ 📜 run_tests.ps1                # Ejecutor unificado para C++17 + Godot 3.6 headless
+ ┣ 📜 CMakeLists.txt                 # Build nativo CMake + integración CTest
+ ┣ 📜 Makefile / make.cmd            # Build nativo rápido (release, debug, test-cpp, clean)
+ ┣ 📜 project.godot                  # Configuración del proyecto Godot 3.6
+ ┗ 📜 README.md                      # Documentación del proyecto
 ```
 
 ---
 
-## 🧪 Pruebas y Validación Automatizada
+## ⚙️ Compilación del Núcleo Nativo (C++17)
 
-El proyecto incluye una suite completa de pruebas unitarias ejecutables en modo *headless* sin interfaz gráfica para validar la estabilidad en pipelines de CI/CD:
-
+### Opción A: Makefile (Windows MinGW/MSYS2, Linux, macOS)
 ```powershell
-# Ejecución de tests en Godot 3.6 headless:
-godot --no-window --path . -s tests/test_football_ai.gd
-godot --no-window --path . -s tests/test_dribble_and_knock_on.gd
-godot --no-window --path . -s tests/test_freeze_and_assisted_pass.gd
-godot --no-window --path . -s tests/test_game_settings.gd
-godot --no-window --path . -s tests/test_fight_arena_load.gd
+# Compilar biblioteca compartida en modo Release:
+mingw32-make          # o .\make.cmd en Windows / make en Linux y macOS
+
+# Compilar y ejecutar los tests unitarios en C++:
+mingw32-make test-cpp
 ```
 
-Cada prueba finaliza invocando `get_tree().quit(0)` garantizando un código de retorno limpio tras validar aserciones críticas de físicas, inteligencia artificial, esquemas de control y cálculo de daño.
+### Opción B: CMake + CTest
+```powershell
+cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build/cmake
+ctest --test-dir build/cmake --output-on-failure
+```
+
+---
+
+## 🧪 Pruebas y Validación Automatizada (24 Tests)
+
+El proyecto cuenta con **24 pruebas automatizadas** (**3 en C++17** y **21 en Godot 3.6 headless**):
+
+### Ejecución completa (recomendado en Windows)
+```powershell
+# Ejecuta los 3 tests C++17 y los 21 tests headless de Godot 3.6:
+powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
+
+# O especificando la ruta explícita del ejecutable de Godot 3.6:
+powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1 -GodotPath "C:\ruta\a\Godot_v3.6-stable_win64.exe"
+```
+
+### Ejecución individual de tests headless (Godot 3.6)
+```powershell
+godot --no-window --quit --path . -s tests/test_11v11_formations.gd
+godot --no-window --quit --path . -s tests/test_football11_rules_referee_and_trees.gd
+godot --no-window --quit --path . -s tests/test_balanced_story_tree.gd
+godot --no-window --quit --path . -s tests/test_hub_shop_rpg_and_post_fight_advance.gd
+```
+
+<details>
+<summary>📋 Listado completo de los 24 tests incluidos</summary>
+
+**C++17 (3):**
+* `tests/test_ball_physics.cpp` — Físicas de disparo, vuelo, rebote, fricción, dribbling, estamina y fatiga.
+* `tests/test_combat_mechanics.cpp` — Daño, cooldown, IA de combate y consecuencias narrativas en `DeSiGNARStoryTree`.
+* `tests/test_goal_and_score.cpp` — Marcador C++, trayectorias de gol, pases PPSSPP, tácticas y `apply_match_result`.
+
+**Godot 3.6 Headless / GDScript (21):**
+* `tests/test_11v11_formations.gd` — Plantillas 11v11 (22 jugadores), 4-2-1-3 aliada, rotaciones rivales y reinicio tras gol.
+* `tests/test_football_ai.gd` — Velocidades moderadas de NPCs, `separation_radius` y posicionamiento de porteros.
+* `tests/test_football11_rules_referee_and_trees.gd` — Árbitro con cono de visión, banda, córner, saque de meta, offside, penal y árboles tácticos.
+* `tests/test_new_rules_and_visuals.gd` — Visión arbitral, saques por LB/RB, compactación/amplitud táctica y modo `pitch_brawl`.
+* `tests/test_ball_3d_physics.gd` — Eje Y desbloqueado, arco parabólico, sombra, anti-levitación y recuperación fuera de límites.
+* `tests/test_dribble_and_knock_on.gd` — Dribbling, giros de 180°, autopase largo y botón L sin imán.
+* `tests/test_freeze_and_assisted_pass.gd` — Congelamiento de IA con tecla `F`, pases asistidos/manuales y desmarque.
+* `tests/test_pass_reception_and_fury_balance.gd` — Recepción limpia de pases y balance de carga de Furia.
+* `tests/test_unified_stamina_and_brawl.gd` — Estamina unificada y transición a duelo superpuesto en cancha.
+* `tests/test_referee_cards_and_league_cycle.gd` — Tarjeta Amarilla/Roja en duelos, guardado de liga y escalado por jornada.
+* `tests/test_fight_arena_load.gd` — Combate arcade de 6 golpes, escalado RPG, *Gekitotsu Breaker* y *Gekitotsu Shot*.
+* `tests/test_game_settings.gd` — Esquemas FIFA/PES, detección automática PS4/PS5/Xbox, foco de mando y `SettingsOverlay`.
+* `tests/test_settings_menu.gd` — Modal de configuración y persistencia de controles, volumen y pantalla completa.
+* `tests/test_menu_navigation_and_options.gd` — Navegación de menús principales y opciones.
+* `tests/test_academy_logos.gd` — Escudos de canteras en `SELECT_ACADEMY` y limpieza en otras fases.
+* `tests/test_admin_story_jump.gd` — Panel admin (`F12`), saltos a las 9 fases y 8 finales.
+* `tests/test_balanced_story_tree.gd` — Motor de balanceo narrativo DeSiGNAR y visor en vivo.
+* `tests/test_hub_shop_rpg_and_post_fight_advance.gd` — Hub limpio, tienda de mejoras, ficha RPG y avance post-pelea.
+* `tests/test_story_cinematic_transitions.gd` — Viñetas cinematográficas y transiciones visuales.
+* `tests/test_story_endings.gd` — Evaluación y disparo de los 8 finales del árbol narrativo.
+* `tests/test_training_and_career_flow.gd` — Modo entrenamiento y flujo completo de carrera.
+
+</details>

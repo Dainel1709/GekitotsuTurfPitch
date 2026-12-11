@@ -44,8 +44,8 @@ func ensure_referee_and_rules() -> void:
 			var ref_node = KinematicBody.new()
 			ref_node.name = "Referee"
 			ref_node.set_script(ref_script)
+			ref_node.translation = Vector3(-6.0, 0.8, 0.0)
 			add_child(ref_node)
-			ref_node.global_transform.origin = Vector3(-6.0, 0.8, 0.0)
 	if is_training_mode:
 		for r in get_tree().get_nodes_in_group("referee"):
 			r.set_process(false)

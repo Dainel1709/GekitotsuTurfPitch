@@ -1,4 +1,4 @@
-﻿extends KinematicBody2D
+extends KinematicBody2D
 
 class_name Fighter
 
@@ -1347,10 +1347,11 @@ func _flash_color(col: Color, duration: float) -> void:
 	if body_rect and is_instance_valid(body_rect):
 		var orig_color = body_rect.color
 		body_rect.color = col
-		if get_tree():
-			yield(get_tree().create_timer(duration), "timeout")
-			if body_rect and is_instance_valid(body_rect):
-				body_rect.color = orig_color
+		if is_inside_tree() and get_tree():
+			var tw = get_tree().create_tween()
+			tw.bind_node(self)
+			tw.tween_interval(duration)
+			tw.tween_property(body_rect, "color", orig_color, 0.0)
 
 # ---------------------------------------------------------------------------
 # Muerte / derrota

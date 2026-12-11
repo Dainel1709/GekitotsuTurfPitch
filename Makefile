@@ -53,7 +53,7 @@ SOURCES := $(wildcard src/*.cpp) \
 
 OBJECTS := $(patsubst src/%.cpp, $(BUILD_DIR)/%.o, $(SOURCES))
 
-.PHONY: all release debug clean info
+.PHONY: all release debug test-cpp clean info
 
 all: release
 
@@ -76,6 +76,22 @@ $(BIN_TARGET_DEBUG): $(OBJECTS)
 $(BUILD_DIR)/%.o: src/%.cpp
 	@$(call MKDIR_P,$(dir $@))
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
+TEST_BIN_DIR := $(BUILD_DIR)/tests
+ifeq ($(OS),Windows_NT)
+    EXE_EXT := .exe
+else
+    EXE_EXT :=
+endif
+
+test-cpp:
+	@$(call MKDIR_P,$(TEST_BIN_DIR))
+	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/test_ball_physics.cpp src/core/ball_mechanics.cpp src/core/football_mechanics.cpp src/story/designar_story_tree.cpp src/story/gekitotsu_story_manager.cpp -o $(TEST_BIN_DIR)/test_ball_physics$(EXE_EXT)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/test_combat_mechanics.cpp src/physics/combat/combat_mechanics.cpp src/story/designar_story_tree.cpp src/story/gekitotsu_story_manager.cpp -o $(TEST_BIN_DIR)/test_combat_mechanics$(EXE_EXT)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/test_goal_and_score.cpp src/core/ball_mechanics.cpp src/core/football_mechanics.cpp src/story/designar_story_tree.cpp src/story/gekitotsu_story_manager.cpp -o $(TEST_BIN_DIR)/test_goal_and_score$(EXE_EXT)
+	$(TEST_BIN_DIR)/test_ball_physics$(EXE_EXT)
+	$(TEST_BIN_DIR)/test_combat_mechanics$(EXE_EXT)
+	$(TEST_BIN_DIR)/test_goal_and_score$(EXE_EXT)
 
 clean:
 	@echo "Limpiando artefactos de compilación..."
