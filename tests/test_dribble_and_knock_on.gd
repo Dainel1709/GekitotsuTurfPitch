@@ -104,13 +104,13 @@ func _init():
 	assert(not player.is_ball_controlled, "is_ball_controlled debe ser false si kick_cooldown > 0")
 	player.kick_cooldown = 0.0
 
-	# Simular disparo cargado y verificar que activa kick_cooldown = 0.25
+	# Simular disparo cargado y verificar que activa kick_cooldown = 0.28
 	ball.translation = Vector3(0.0, 0.25, -0.8)
 	player._execute_kick()
-	assert(abs(player.kick_cooldown - 0.25) < 0.001, "Disparo debe asignar kick_cooldown = 0.25")
+	assert(abs(player.kick_cooldown - 0.28) < 0.001, "Disparo debe asignar kick_cooldown = 0.28")
 	assert(not player.is_dribbling, "Disparo debe liberar is_dribbling")
 	player.kick_cooldown = 0.0
-	print("  -> kick_cooldown = 0.25 y liberación del balón OK")
+	print("  -> kick_cooldown = 0.28 y liberación del balón OK")
 
 	# --------------------------------------------------------------------------
 	# 5. Verificación de Autopase Largo (_execute_knock_on)

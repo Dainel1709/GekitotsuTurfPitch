@@ -868,8 +868,17 @@ func _update_player_card_stats(p: Node) -> void:
 				sfg.bg_color = Color(1.0, 0.78, 0.24, 1.0)
 			else:
 				sfg.bg_color = Color(0.0, 0.83, 1.0, 1.0)
+		var in_fk_charge: bool = false
+		var r_nodes = get_tree().get_nodes_in_group("match_rules") if get_tree() else []
+		if r_nodes.size() > 0:
+			var mr_hud = r_nodes[0]
+			if "is_taking_free_kick" in mr_hud and mr_hud.is_taking_free_kick and "pending_restart_team" in mr_hud and mr_hud.pending_restart_team == 1:
+				in_fk_charge = true
 		if shot_val_lbl:
-			shot_val_lbl.text = ("%d%%" % int(round(ch * 100.0))) if ch > 0.01 else "--"
+			if ch > 0.01 or in_fk_charge:
+				shot_val_lbl.text = "%d%%" % int(round(ch * 100.0))
+			else:
+				shot_val_lbl.text = "--"
 
 func _ensure_pause_config_button() -> void:
 	if _unified_pause:

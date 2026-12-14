@@ -14,6 +14,8 @@ export var grass_rolling_damp: float = 0.35
 var _needs_reset: bool = false
 var _reset_position: Vector3 = Vector3(0.0, BALL_RADIUS, 0.0)
 var _out_of_bounds_cooldown: float = 0.0
+var magnus_spin: float = 0.0 # Efecto lateral (+ derecha, - izquierda)
+var dip_force: float = 0.0   # Efecto descendente (topspin) en tiros tensos
 
 onready var shadow_node: MeshInstance = get_node_or_null("BallShadow") if get_node_or_null("BallShadow") else get_node_or_null("Shadow")
 onready var mesh_node: Spatial = get_node_or_null("BallMesh") as Spatial
@@ -84,6 +86,19 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 		return
 
 	# 2. Tope máximo de velocidad vertical y altura máxima
+	var dt: float = max(delta, 0.016)
+	if pos.y > BALL_RADIUS + 0.04:
+		var h_vel := Vector3(vel.x, 0.0, vel.z)
+		var h_spd: float = h_vel.length()
+		if h_spd > 2.0 and abs(magnus_spin) > 0.02:
+			var h_dir: Vector3 = h_vel / h_spd
+			var right_vec := Vector3(-h_dir.z, 0.0, h_dir.x)
+			vel += right_vec * (magnus_spin * 1.95) * dt
+			magnus_spin = lerp(magnus_spin, 0.0, clamp(0.75 * dt, 0.0, 1.0))
+		if dip_force > 0.02:
+			vel.y -= dip_force * dt
+			dip_force = lerp(dip_force, 0.0, clamp(1.15 * dt, 0.0, 1.0))
+
 	vel.y = clamp(vel.y, min_vertical_velocity, max_vertical_velocity)
 	if pos.y > MAX_BALL_HEIGHT:
 		pos.y = MAX_BALL_HEIGHT
@@ -93,6 +108,8 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 	# 3. Rebote limpio en el césped (Y <= 0.26) y eliminación de micro-rebotes
 	if pos.y <= 0.26:
 		pos.y = BALL_RADIUS
+		magnus_spin *= 0.35
+		dip_force = 0.0
 		if vel.y < 0.0:
 			if abs(vel.y) < 1.1:
 				vel.y = 0.0
@@ -100,7 +117,7 @@ func step_ball_physics(delta: float, state: PhysicsDirectBodyState = null) -> vo
 				vel.y = -vel.y * BOUNCINESS
 	elif pos.y > 0.30 and abs(vel.y) < 0.35:
 		# 4. Protección estricta anti-levitación
-		vel.y -= 14.0 * max(delta, 0.016)
+		vel.y -= 14.0 * dt
 
 	if state:
 		var t = state.transform
@@ -147,6 +164,14 @@ func _update_shadow() -> void:
 
 # --- Métodos Públicos para Interacción ---
 
+func set_spin(lateral_spin: float, extra_dip: float = 0.0) -> void:
+	magnus_spin = clamp(lateral_spin, -8.0, 8.0)
+	dip_force = clamp(extra_dip, 0.0, 12.0)
+
+func clear_spin() -> void:
+	magnus_spin = 0.0
+	dip_force = 0.0
+
 func apply_kick(impulse: Vector3) -> void:
 	apply_central_impulse(impulse)
 
@@ -156,6 +181,8 @@ func get_speed() -> float:
 func reset_ball(pos: Vector3 = Vector3(0.0, BALL_RADIUS, 0.0)) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	magnus_spin = 0.0
+	dip_force = 0.0
 	translation = pos
 	_needs_reset = true
 	_reset_position = pos

@@ -26,8 +26,8 @@ export(String) var tactical_slot: String = "ST"
 export(Vector3) var home_position: Vector3 = Vector3(0.0, 0.8, 0.6)
 
 # Configuración de Disparo y Balón
-export var fallback_base_kick_force: float = 16.0
-export var fallback_max_kick_force: float = 28.0
+export var fallback_base_kick_force: float = 23.0
+export var fallback_max_kick_force: float = 36.0
 export var fallback_pass_force: float = 10.0
 export var fallback_lob_force: float = 17.0
 export var fallback_through_force: float = 20.0
@@ -43,6 +43,8 @@ const TECHNICAL_ZONE_MARGIN: float = 1.2
 # Estado de Controles PPSSPP y Balón
 var shot_charge: float = 0.0
 var is_charging: bool = false
+var _fk_aim_offset: float = 0.0
+var _fk_full_hold_timer: float = 0.0
 var manual_aim_mode: bool = false
 var can_move: bool = true
 
@@ -283,8 +285,28 @@ func _physics_process(delta: float) -> void:
 				is_ball_controlled = false
 				var r_type: String = mr.pending_restart_type if ("pending_restart_type" in mr) else ""
 				var is_ryu_taker: bool = ("active_restart_taker" in mr and mr.active_restart_taker == self)
-				var cross_down: bool = Input.is_action_pressed("psp_cross") or Input.is_key_pressed(KEY_Z)
-				if r_type in ["kickoff", "match_start"] or is_ryu_taker:
+				var gs_sp = get_node_or_null("/root/GameSettings")
+				var btn_x_sp = gs_sp.get_button_cross(0) if (gs_sp and gs_sp.has_method("get_button_cross")) else JOY_BUTTON_0
+				var btn_o_sp = gs_sp.get_button_circle(0) if (gs_sp and gs_sp.has_method("get_button_circle")) else JOY_BUTTON_1
+				var btn_sq_sp = gs_sp.get_button_square(0) if (gs_sp and gs_sp.has_method("get_button_square")) else JOY_BUTTON_2
+				var btn_tr_sp = gs_sp.get_button_triangle(0) if (gs_sp and gs_sp.has_method("get_button_triangle")) else JOY_BUTTON_3
+				var cross_down: bool = Input.is_action_pressed("psp_cross") or Input.is_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, btn_x_sp)
+				var circle_down: bool = Input.is_action_pressed("psp_circle") or Input.is_key_pressed(KEY_X) or Input.is_joy_button_pressed(0, btn_o_sp)
+				var square_down: bool = Input.is_action_pressed("psp_square") or Input.is_key_pressed(KEY_A) or Input.is_joy_button_pressed(0, btn_sq_sp)
+				var tri_down: bool = Input.is_action_pressed("psp_triangle") or Input.is_key_pressed(KEY_S) or Input.is_joy_button_pressed(0, btn_tr_sp)
+
+				if r_type in ["free_kick", "offside"] and is_ryu_taker and "pending_restart_team" in mr and mr.pending_restart_team == 1:
+					velocity = Vector3.ZERO
+					expected_move_speed = 0.0
+					KitPalette.update_pitch_locomotion(self, 0.0, false, _pitch_action_timer)
+					_handle_player_free_kick_stoppage(delta, mr, input_2d, cross_down, circle_down, square_down, tri_down)
+					_update_field_indicators(true)
+					prev_btn_cross = cross_down
+					prev_btn_circle = circle_down
+					prev_btn_square = square_down
+					prev_btn_triangle = tri_down
+					return
+				elif r_type in ["kickoff", "match_start"] or is_ryu_taker:
 					velocity = Vector3.ZERO
 					expected_move_speed = 0.0
 					KitPalette.update_pitch_locomotion(self, 0.0, false, _pitch_action_timer)
@@ -297,12 +319,13 @@ func _physics_process(delta: float) -> void:
 					translation.x = clamp(translation.x, -field_half_x, field_half_x)
 					translation.z = clamp(translation.z, -field_half_z, field_half_z)
 					if "pending_restart_team" in mr and mr.pending_restart_team != 1 and "pending_restart_spot" in mr:
+						var min_dist_sp: float = 9.15 if (r_type in ["free_kick", "offside"]) else 6.2
 						var diff_spot = translation - mr.pending_restart_spot
 						diff_spot.y = 0.0
-						if diff_spot.length() < 6.2:
+						if diff_spot.length() < min_dist_sp:
 							var push_out = diff_spot.normalized() if diff_spot.length() > 0.01 else Vector3(0.0, 0.0, 1.0)
-							translation.x = clamp(mr.pending_restart_spot.x + push_out.x * 6.2, -field_half_x, field_half_x)
-							translation.z = clamp(mr.pending_restart_spot.z + push_out.z * 6.2, -field_half_z, field_half_z)
+							translation.x = clamp(mr.pending_restart_spot.x + push_out.x * min_dist_sp, -field_half_x, field_half_x)
+							translation.z = clamp(mr.pending_restart_spot.z + push_out.z * min_dist_sp, -field_half_z, field_half_z)
 					var stop_look: Vector3 = translation + facing_direction
 					stop_look.y = translation.y
 					if translation.distance_squared_to(stop_look) > 0.001:
@@ -313,6 +336,9 @@ func _physics_process(delta: float) -> void:
 				if "awaiting_player_restart" in mr and mr.awaiting_player_restart and cross_down and not prev_btn_cross:
 					mr.execute_player_restart(facing_direction)
 				prev_btn_cross = cross_down
+				prev_btn_circle = circle_down
+				prev_btn_square = square_down
+				prev_btn_triangle = tri_down
 				return
 
 	# Botón R: Correr (Sprint) / Esprintar -> W | R1 (PS) / RB (Xbox)
@@ -485,6 +511,81 @@ func _physics_process(delta: float) -> void:
 	KitPalette.update_pitch_locomotion(self, horiz_speed, is_sprinting and not is_exhausted, _pitch_action_timer)
 	_update_indicator_ring_color()
 	_update_field_indicators(false)
+
+func _handle_player_free_kick_stoppage(delta: float, mr, input_2d: Vector2, cross_down: bool, circle_down: bool, square_down: bool, tri_down: bool) -> void:
+	var spot: Vector3 = mr.pending_restart_spot if ("pending_restart_spot" in mr) else global_transform.origin
+	var goal_pos := Vector3(0.0, 0.25, -field_half_z)
+	var base_to_goal: Vector3 = goal_pos - spot
+	base_to_goal.y = 0.0
+	var base_dir: Vector3 = base_to_goal.normalized() if base_to_goal.length_squared() > 0.01 else Vector3(0.0, 0.0, -1.0)
+
+	# Ajuste suave de apuntado horizontal con Flechas Izq/Der o Stick X
+	if abs(input_2d.x) > 0.12:
+		_fk_aim_offset = clamp(_fk_aim_offset + input_2d.x * 0.85 * delta, -0.52, 0.52)
+	var aim_dir: Vector3 = base_dir.rotated(Vector3.UP, -_fk_aim_offset).normalized()
+	facing_direction = aim_dir
+	var look_pt: Vector3 = translation + facing_direction
+	look_pt.y = translation.y
+	if translation.distance_squared_to(look_pt) > 0.001:
+		look_at(look_pt, Vector3.UP)
+
+	var can_kick_now: bool = ("awaiting_player_restart" in mr and mr.awaiting_player_restart) or ("set_piece_pause_timer" in mr and mr.set_piece_pause_timer <= 0.35)
+	if not can_kick_now:
+		return
+
+	var scheme: int = _get_control_scheme()
+	var shoot_down: bool = circle_down if scheme == 0 else square_down
+	var lob_just: bool = (square_down and not prev_btn_square) if scheme == 0 else (circle_down and not prev_btn_circle)
+	var cross_just: bool = cross_down and not prev_btn_cross
+	var tri_just: bool = tri_down and not prev_btn_triangle
+
+	# 1. Carga progresiva de potencia para chute en tiro libre (actualiza barra TIRO 0%-100%)
+	if shoot_down:
+		is_charging = true
+		shot_charge = min(1.0, shot_charge + 1.15 * delta)
+		if "player_restart_timeout" in mr:
+			mr.player_restart_timeout = max(mr.player_restart_timeout, 1.5)
+		if shot_charge >= 1.0:
+			_fk_full_hold_timer += delta
+			if _fk_full_hold_timer >= 0.16:
+				_fire_player_free_kick(mr, "shoot", aim_dir, shot_charge, input_2d)
+		else:
+			_fk_full_hold_timer = 0.0
+		return
+	elif is_charging:
+		_fire_player_free_kick(mr, "shoot", aim_dir, shot_charge, input_2d)
+		return
+
+	# 2. Pase corto (Z / Cruz) al compañero en apoyo cercano
+	if cross_just:
+		_fire_player_free_kick(mr, "short_pass", aim_dir, 0.0, input_2d)
+		return
+
+	# 3. Pase al hueco (S / Triángulo) o Centro bombeado (□ / O) hacia los compañeros que atacan el área
+	if tri_just:
+		_fire_player_free_kick(mr, "through_pass", aim_dir, 0.0, input_2d)
+		return
+	if lob_just:
+		_fire_player_free_kick(mr, "lob_pass", aim_dir, 0.0, input_2d)
+		return
+
+func _fire_player_free_kick(mr, action_type: String, aim_dir: Vector3, charge: float, input_2d: Vector2) -> void:
+	is_charging = false
+	shot_charge = 0.0
+	_fk_full_hold_timer = 0.0
+	_fk_aim_offset = 0.0
+	if mr and mr.has_method("execute_player_free_kick"):
+		mr.execute_player_free_kick(action_type, aim_dir, charge, input_2d, kick_power_mult)
+	if action_type == "shoot":
+		_trigger_camera_juice(0.24 + charge * 0.28, 2.2 + charge * 3.2)
+		if ball_ref and is_instance_valid(ball_ref):
+			_spawn_impact_ring(ball_ref.global_transform.origin, Color(1.0, 0.65, 0.22, 0.92), 0.38, 1.9 + charge * 0.65, 0.30)
+			_spawn_ball_shot_trail(0.42, Color(1.0, 0.65, 0.20, 0.85))
+		drain_stamina(8.0 + charge * 12.0)
+		add_fury(12.0 * fury_gain_mult)
+	else:
+		drain_stamina(5.0)
+		add_fury(8.0 * fury_gain_mult)
 
 func _ensure_field_indicators() -> void:
 	var host = get_parent() if get_parent() else self
@@ -1359,8 +1460,11 @@ func _execute_kick() -> void:
 	var kick_impulse: Vector3 = _calculate_kick_vector(kick_dir, shot_charge)
 
 	_align_ball_to_dominant_foot(kick_dir, 0.82)
-	ball_ref.apply_central_impulse(kick_impulse)
+	ball_ref.linear_velocity = kick_impulse
 	ball_ref.angular_velocity = Vector3(kick_impulse.z * 1.4, 2.5, -kick_impulse.x * 1.4)
+	if ball_ref.has_method("set_spin"):
+		var subtle_spin: float = clamp(move_input_dir.x * 1.4, -1.8, 1.8)
+		ball_ref.set_spin(subtle_spin, 1.2 if shot_charge >= 0.55 else 0.0)
 	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
 	_trigger_camera_juice(0.22 + shot_charge * 0.26, 2.0 + shot_charge * 3.5)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(1.0, 0.65, 0.22, 0.92), 0.38, 1.85 + shot_charge * 0.65, 0.30)
@@ -1369,7 +1473,7 @@ func _execute_kick() -> void:
 	var stamina_cost = 8.0 + shot_charge * 14.0
 	drain_stamina(stamina_cost)
 	add_fury(12.0 * fury_gain_mult)
-	kick_cooldown = 0.25
+	kick_cooldown = 0.28
 	is_dribbling = false
 	is_ball_controlled = false
 	print("[PPSSPP] Botón □ (Cuadrado): Disparo ejecutado -> Potencia: ", stepify(shot_charge * 100, 1), "% | Vector: ", kick_impulse)
@@ -1632,22 +1736,24 @@ func _on_button_l_pressed() -> void:
 	print("[Futbol] Botón L (Q / L1): Balón suelto sin compañeros cerca (< 4.5m); petición ignorada.")
 		
 func _calculate_kick_vector(kick_dir: Vector3, charge: float) -> Vector3:
-	var charge_clamped = clamp(charge, 0.0, 1.0)
-	var shot_vy = lerp(1.2, 4.8, charge_clamped)
-	if mechanics:
-		if mechanics.has_method("calculate_kick_force"):
-			var res = mechanics.calculate_kick_force(kick_dir.x, kick_dir.z, charge)
-			if typeof(res) == TYPE_VECTOR3:
-				return Vector3(res.x, max(res.y, shot_vy), res.z)
-			elif typeof(res) == TYPE_REAL or typeof(res) == TYPE_INT:
-				var mag = float(res)
-				return Vector3(kick_dir.x * mag, shot_vy, kick_dir.z * mag)
+	var charge_clamped: float = clamp(charge, 0.0, 1.0)
+	var shot_vy: float = lerp(1.4, 4.2, charge_clamped)
+	var raw_force: float = lerp(fallback_base_kick_force, fallback_max_kick_force, charge_clamped)
+	var stamina_ratio: float = fallback_stamina / max(fallback_max_stamina, 1.0)
+	var stamina_factor: float = 1.0 if stamina_ratio >= 0.3 else (0.65 + 0.35 * (stamina_ratio / 0.3))
+	var scaled_force: float = clamp(raw_force * stamina_factor * kick_power_mult, 21.0, 42.0)
 
-	var raw_force = fallback_base_kick_force + (fallback_max_kick_force - fallback_base_kick_force) * charge_clamped
-	var stamina_ratio = fallback_stamina / fallback_max_stamina
-	var stamina_factor = 1.0 if stamina_ratio >= 0.3 else (0.5 + 0.5 * (stamina_ratio / 0.3))
-	var final_force = raw_force * stamina_factor
-	return Vector3(kick_dir.x * final_force, shot_vy, kick_dir.z * final_force)
+	if mechanics and mechanics.has_method("calculate_kick_force"):
+		var res = mechanics.calculate_kick_force(kick_dir.x, kick_dir.z, charge_clamped)
+		if typeof(res) == TYPE_VECTOR3:
+			var h_mag: float = Vector2(res.x, res.z).length()
+			var eff_mag: float = clamp(max(h_mag, scaled_force), 21.0, 42.0)
+			return Vector3(kick_dir.x * eff_mag, clamp(max(res.y, shot_vy), 1.4, 4.2), kick_dir.z * eff_mag)
+		elif typeof(res) == TYPE_REAL or typeof(res) == TYPE_INT:
+			var eff_m: float = clamp(max(float(res), scaled_force), 21.0, 42.0)
+			return Vector3(kick_dir.x * eff_m, shot_vy, kick_dir.z * eff_m)
+
+	return Vector3(kick_dir.x * scaled_force, shot_vy, kick_dir.z * scaled_force)
 
 func drain_stamina(amount: float) -> void:
 	if not enable_stamina_fatigue:

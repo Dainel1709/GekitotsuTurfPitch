@@ -53,6 +53,8 @@ var possession_cooldown: float = 0.0
 var kick_cooldown: float = 0.0
 var tackle_cooldown: float = 0.0
 var _pitch_action_timer: float = 0.0
+var _wall_jump_timer: float = 0.0
+const WALL_JUMP_DURATION: float = 0.44
 
 var current_matchday: int = 1
 var matchday_press_intensity: float = 0.0
@@ -295,6 +297,12 @@ func _physics_process(delta: float) -> void:
 		tackle_cooldown = max(0.0, tackle_cooldown - delta)
 	if _pitch_action_timer > 0.0:
 		_pitch_action_timer = max(0.0, _pitch_action_timer - delta)
+	if _wall_jump_timer > 0.0:
+		_wall_jump_timer = max(0.0, _wall_jump_timer - delta)
+		var jp: float = 1.0 - (_wall_jump_timer / WALL_JUMP_DURATION)
+		translation.y = 0.8 + sin(jp * PI) * 0.62
+	elif abs(translation.y - 0.8) > 0.02:
+		translation.y = 0.8
 
 	if has_ball:
 		ball_hold_time += delta
@@ -422,6 +430,11 @@ func _physics_process(delta: float) -> void:
 				if dist_r < separation_radius and dist_r > 0.001:
 					translation += diff_r.normalized() * (separation_radius - dist_r) * 0.85 * delta
 
+func trigger_wall_jump() -> void:
+	if is_sent_off or role == "goalkeeper":
+		return
+	_wall_jump_timer = WALL_JUMP_DURATION
+
 func on_incoming_pass() -> void:
 	expecting_pass = true
 	pass_receive_timer = 2.5
@@ -433,6 +446,12 @@ func _process_set_piece_movement(delta: float, rules: Node) -> void:
 	pass_receive_timer = 0.0
 	if _pitch_action_timer > 0.0:
 		_pitch_action_timer = max(0.0, _pitch_action_timer - delta)
+	if _wall_jump_timer > 0.0:
+		_wall_jump_timer = max(0.0, _wall_jump_timer - delta)
+		var jp: float = 1.0 - (_wall_jump_timer / WALL_JUMP_DURATION)
+		translation.y = 0.8 + sin(jp * PI) * 0.62
+	elif abs(translation.y - 0.8) > 0.02:
+		translation.y = 0.8
 
 	var target_pos: Vector3 = global_transform.origin
 	if rules and rules.has_method("get_set_piece_target_for_actor"):
@@ -461,6 +480,23 @@ func _process_set_piece_movement(delta: float, rules: Node) -> void:
 	if target_facing.length_squared() > 0.001:
 		facing_direction = facing_direction.linear_interpolate(target_facing, clamp(8.5 * delta, 0.0, 1.0)).normalized()
 	velocity = move_and_slide(velocity, Vector3.UP)
+
+	# En tiro libre activo, impedir que cualquier jugador defensor avance a menos de 9.15 m del balón
+	if rules and ("is_taking_free_kick" in rules and rules.is_taking_free_kick or ("free_kick_pause_timer" in rules and rules.free_kick_pause_timer > 0.0)):
+		var is_defending_fk: bool = ("pending_restart_team" in rules and (is_player_team != (rules.pending_restart_team == 1)))
+		if is_defending_fk and role != "goalkeeper" and "pending_restart_spot" in rules:
+			var spot_fk: Vector3 = rules.pending_restart_spot
+			var diff_fk: Vector3 = translation - spot_fk
+			diff_fk.y = 0.0
+			if diff_fk.length() < 9.15:
+				var push_fk: Vector3 = diff_fk.normalized() if diff_fk.length() > 0.01 else Vector3(0.0, 0.0, -rules.pending_restart_team)
+				translation.x = clamp(spot_fk.x + push_fk.x * 9.15, -32.8, 32.8)
+				translation.z = clamp(spot_fk.z + push_fk.z * 9.15, -50.8, 50.8)
+			var to_ball_fk: Vector3 = spot_fk - translation
+			to_ball_fk.y = 0.0
+			if to_ball_fk.length_squared() > 0.01:
+				facing_direction = to_ball_fk.normalized()
+				target_facing = facing_direction
 
 	var target_look: Vector3 = translation + facing_direction
 	target_look.y = translation.y
@@ -522,15 +558,17 @@ func _process_goalkeeper(_delta: float, decision_ready: bool = true) -> void:
 
 		if in_save_area and kick_cooldown <= 0.0:
 			var ball_speed: float = ball_ref.linear_velocity.length()
-			if ball_speed < 26.0:
+			if ball_speed < 30.5:
 				var atk_dir: float = -1.0 if is_player_team else 1.0
 				var clear_target: Vector3 = _find_gk_distribution_target(ball_pos, atk_dir)
 				var clear_vec: Vector3 = clear_target - ball_pos
 				clear_vec.y = 0.0
 				var clear_dir: Vector3 = clear_vec.normalized() if clear_vec.length_squared() > 0.01 else Vector3(0.0, 0.0, atk_dir)
-				var clear_speed: float = clamp(clear_vec.length() * 0.65 + 7.5, 14.5, 21.0)
-				var clear_impulse = Vector3(clear_dir.x * clear_speed, 2.2, clear_dir.z * clear_speed)
+				var clear_speed: float = clamp(clear_vec.length() * 0.72 + 10.5, 18.0, 26.5)
+				var clear_impulse = Vector3(clear_dir.x * clear_speed, 3.0, clear_dir.z * clear_speed)
 				ball_ref.linear_velocity = clear_impulse
+				if ball_ref.has_method("clear_spin"):
+					ball_ref.clear_spin()
 				_record_ball_touch()
 				kick_cooldown = 0.55
 				print("[AI Goalkeeper] Parada y despeje en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])
@@ -840,11 +878,13 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			var shot_vec = shot_target - ball_pos
 			var shot_dist: float = Vector2(shot_vec.x, shot_vec.z).length()
 			var shot_dir = shot_vec.normalized()
-			var shot_spd: float = clamp(18.5 + shot_dist * 0.28, 19.5, 24.8)
-			var shot_vy: float = clamp(rand_range(1.2, 2.8) + shot_dist * 0.03, 1.3, 3.4)
+			var shot_spd: float = clamp(22.5 + shot_dist * 0.35, 23.0, 29.5)
+			var shot_vy: float = clamp(rand_range(1.4, 3.0) + shot_dist * 0.035, 1.5, 3.8)
 			var shot_impulse = Vector3(shot_dir.x * shot_spd, shot_vy, shot_dir.z * shot_spd)
 			ball_ref.linear_velocity = shot_impulse
-			ball_ref.angular_velocity = Vector3(shot_impulse.z * 1.3, 1.8, -shot_impulse.x * 1.3)
+			ball_ref.angular_velocity = Vector3(shot_impulse.z * 1.4, 1.8, -shot_impulse.x * 1.4)
+			if ball_ref.has_method("clear_spin"):
+				ball_ref.clear_spin()
 			has_ball = false
 			is_dribbling = false
 			ball_hold_time = 0.5
@@ -863,8 +903,10 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			var clear_dir = (target - ball_pos)
 			clear_dir.y = 0.0
 			clear_dir = clear_dir.normalized() if clear_dir.length_squared() > 0.01 else Vector3(0, 0, ctx["attack_dir_z"])
-			var clear_imp = Vector3(clear_dir.x * 21.0, 4.0, clear_dir.z * 21.0)
+			var clear_imp = Vector3(clear_dir.x * 24.5, 4.4, clear_dir.z * 24.5)
 			ball_ref.linear_velocity = clear_imp
+			if ball_ref.has_method("clear_spin"):
+				ball_ref.clear_spin()
 			has_ball = false
 			is_dribbling = false
 			ball_hold_time = 0.5
@@ -920,6 +962,20 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 		else:
 			target_velocity = Vector3.ZERO
 		return
+
+	# Si el equipo acaba de cobrar un tiro libre, atacar segundo palo / punto de penalti / rechaces
+	var fk_rules = _find_match_rules()
+	if fk_rules and "free_kick_post_kick_timer" in fk_rules and fk_rules.free_kick_post_kick_timer > 0.0 and not carrier:
+		var my_id: int = get_instance_id()
+		if "free_kick_attack_run_targets" in fk_rules and fk_rules.free_kick_attack_run_targets.has(my_id):
+			var run_pt: Vector3 = fk_rules.free_kick_attack_run_targets[my_id]
+			var to_run: Vector3 = run_pt - my_pos
+			to_run.y = 0.0
+			if to_run.length() > 0.55:
+				target_facing = to_run.normalized()
+				var run_spd: float = sprint_speed if not (enable_stamina_fatigue and is_exhausted) else move_speed
+				target_velocity = target_facing * run_spd * speed_mult
+				return
 
 	# Sin balón: ejecución de movimiento según árbol táctico
 	var to_dest = target - my_pos
