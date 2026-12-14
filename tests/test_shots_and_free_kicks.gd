@@ -189,6 +189,40 @@ func _init():
 	assert(ok_short == true and ball.linear_velocity.length() >= 10.0, "Pase corto en tiro libre debe ejecutarse con precisión")
 	print("  -> Disparo tenso descendente y pase corto en tiro libre: OK")
 
+	# --- 6. Sensibilidad de centros/pases bombeados (tap rápido vs mantener pulsado) ---
+	player.manual_aim_mode = true
+	player.kick_cooldown = 0.0
+	player.global_transform.origin = Vector3(-18.0, 0.8, -32.0)
+	player.facing_direction = Vector3(0.85, 0.0, -0.52).normalized()
+	ball.global_transform.origin = player.global_transform.origin + player.facing_direction * 0.9
+	player.is_ball_in_kick_area = true
+	player._execute_lob_pass(0.08)
+	var tap_lob_spd: float = Vector2(ball.linear_velocity.x, ball.linear_velocity.z).length()
+	var tap_lob_vy: float = ball.linear_velocity.y
+	assert(abs(player.kick_cooldown - 0.28) < 0.001, "Centro debe dejar kick_cooldown = 0.28")
+
+	player.kick_cooldown = 0.0
+	ball.global_transform.origin = player.global_transform.origin + player.facing_direction * 0.9
+	player._execute_lob_pass(0.95)
+	var hold_lob_spd: float = Vector2(ball.linear_velocity.x, ball.linear_velocity.z).length()
+	var hold_lob_vy: float = ball.linear_velocity.y
+	assert(hold_lob_spd > tap_lob_spd + 5.0, "Mantener pulsado centro debe dar mayor potencia que tap (%.1f vs %.1f)" % [hold_lob_spd, tap_lob_spd])
+	assert(hold_lob_vy > tap_lob_vy + 2.5, "Mantener pulsado centro debe elevar más que tap (%.1f vs %.1f)" % [hold_lob_vy, tap_lob_vy])
+	print("  -> Sensibilidad de centros (tap %.1f/vy %.1f vs hold %.1f/vy %.1f): OK" % [tap_lob_spd, tap_lob_vy, hold_lob_spd, hold_lob_vy])
+
+	# --- 7. Dinámica y colisiones del portero ---
+	opp_gk.ball_ref = ball
+	opp_gk.kick_cooldown = 0.0
+	opp_gk._gk_reaction_timer = 0.0
+	opp_gk.global_transform.origin = Vector3(5.0, 0.8, -53.0) # Fuera de zona
+	ball.global_transform.origin = Vector3(0.0, 0.5, -52.8) # Ya cruzó línea de gol
+	ball.linear_velocity = Vector3(0.0, 0.0, -15.0)
+	opp_gk._process_goalkeeper(0.016, true)
+	assert(abs(opp_gk.translation.x) <= 3.25, "Portero debe mantenerse dentro de los postes (|X| <= 3.25)")
+	assert(opp_gk.translation.z >= -51.40 and opp_gk.translation.z <= -46.75, "Portero rival debe quedarse dentro del área chica")
+	assert(ball.linear_velocity.z < -10.0, "Portero NO debe bloquear ni desviar un balón que ya cruzó la línea de gol")
+	print("  -> Dinámica y límites seguros del portero: OK")
+
 	# Limpieza
 	player.free()
 	ball.free()

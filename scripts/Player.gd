@@ -35,7 +35,8 @@ export var kick_reach: float = 1.75
 export var dribble_distance: float = 1.2
 export var dribble_control_radius: float = 1.65
 export var turn_speed: float = 16.0
-export var charge_speed: float = 2.4 # Carga completa en ~0.42 segundos
+export var charge_speed: float = 1.95 # Carga completa en ~0.51 segundos (sensible a tap vs mantener)
+export var lob_charge_speed: float = 2.0 # Carga progresiva de centros / pases bombeados
 export var field_half_x: float = 34.0
 export var field_half_z: float = 52.5
 const TECHNICAL_ZONE_MARGIN: float = 1.2
@@ -43,6 +44,9 @@ const TECHNICAL_ZONE_MARGIN: float = 1.2
 # Estado de Controles PPSSPP y Balón
 var shot_charge: float = 0.0
 var is_charging: bool = false
+var lob_charge: float = 0.0
+var is_charging_lob: bool = false
+var _lob_full_hold_timer: float = 0.0
 var _fk_aim_offset: float = 0.0
 var _fk_full_hold_timer: float = 0.0
 var manual_aim_mode: bool = false
@@ -434,9 +438,9 @@ func _physics_process(delta: float) -> void:
 	elif is_dribbling or is_ball_controlled:
 		current_speed *= 0.95
 
-	# Reducción de velocidad mientras prepara un tiro cargado con Botón Cuadrado
-	if is_charging:
-		current_speed *= 0.65
+	# Reducción de velocidad mientras prepara un tiro o centro cargado
+	if is_charging or is_charging_lob:
+		current_speed *= 0.72
 
 	expected_move_speed = current_speed if is_moving else 0.0
 	velocity.x = move_direction.x * current_speed
@@ -978,27 +982,40 @@ func _handle_ppsspp_actions(delta: float) -> void:
 			return
 
 	var shoot_pressed: bool = false
-	var lob_pressed: bool = false
+	var lob_down: bool = false
 
 	if scheme == 0:
 		# Clásico (FIFA): Círculo = Disparo | Cuadrado = Centro / Pase bombeado
 		shoot_pressed = raw_circle_pressed
-		if raw_square_pressed and not prev_btn_square:
-			lob_pressed = true
+		lob_down = raw_square_pressed
 	else:
 		# Alternativo (PES / PPSSPP): Cuadrado = Disparo | Círculo = Centro / Pase bombeado
 		shoot_pressed = raw_square_pressed
-		if raw_circle_pressed and not prev_btn_circle:
-			lob_pressed = true
+		lob_down = raw_circle_pressed
 
 	prev_btn_circle = raw_circle_pressed
 	prev_btn_square = raw_square_pressed
 
-	# Ejecutar centro / pase bombeado
-	if lob_pressed:
-		_execute_lob_pass()
+	# Ejecutar centro / pase bombeado sensible al tiempo de pulsación (tap = corto/tenso, mantener = largo/bombeado)
+	if lob_down and not is_charging:
+		is_charging_lob = true
+		lob_charge = min(1.0, lob_charge + lob_charge_speed * delta)
+		if lob_charge >= 1.0:
+			_lob_full_hold_timer += delta
+			if _lob_full_hold_timer >= 0.16:
+				_execute_lob_pass(lob_charge)
+				is_charging_lob = false
+				lob_charge = 0.0
+				_lob_full_hold_timer = 0.0
+		else:
+			_lob_full_hold_timer = 0.0
+	elif is_charging_lob:
+		_execute_lob_pass(lob_charge)
+		is_charging_lob = false
+		lob_charge = 0.0
+		_lob_full_hold_timer = 0.0
 
-	# Ejecutar disparo / remate con carga
+	# Ejecutar disparo / remate con carga progresiva sensible al tiempo de pulsación
 	if shoot_pressed:
 		is_charging = true
 		shot_charge = min(1.0, shot_charge + charge_speed * delta)
@@ -1351,21 +1368,23 @@ func _execute_short_pass() -> void:
 	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
 	print("[PPSSPP] Botón X (Cruz): Pase corto ejecutado -> ", pass_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
 
-# --- Botón O: Centro / Pase Bombeado ---
-func _execute_lob_pass() -> void:
+# --- Botón O / □: Centro / Pase Bombeado (sensible a duración de pulsación) ---
+func _execute_lob_pass(charge_override: float = -1.0) -> void:
 	if not _can_kick_ball():
 		return
 
+	var ch: float = clamp(lob_charge if charge_override < 0.0 else charge_override, 0.0, 1.0)
 	var base_dir = _get_action_direction()
 	var assist_data = _get_assisted_pass_vector(base_dir, "lob")
 	var pass_dir: Vector3 = assist_data["dir"]
 	if not assist_data["assisted"]:
 		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
 		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
-	_align_ball_to_dominant_foot(pass_dir, 0.80)
+	_align_ball_to_dominant_foot(pass_dir, 0.84)
 
-	var pass_speed: float = clamp(fallback_lob_force, 11.0, 15.5)
-	var lob_vy: float = 6.2
+	# Tap rápido (ch bajo): centro corto/tenso; sostener (ch alto): centro largo y bombeado hacia el área
+	var pass_speed: float = lerp(12.5, 23.5, ch)
+	var lob_vy: float = lerp(3.0, 8.2, ch)
 	if assist_data["assisted"]:
 		var dist_exact: float = assist_data["dist"]
 		if assist_data.has("target_pos"):
@@ -1374,8 +1393,9 @@ func _execute_lob_pass() -> void:
 			if to_exact.length_squared() > 0.04:
 				pass_dir = to_exact.normalized()
 				dist_exact = to_exact.length()
-		pass_speed = clamp(dist_exact * 0.72 + 6.2, 10.5, 18.5)
-		lob_vy = clamp(5.8 + dist_exact * 0.08, 5.8, 7.6)
+		var assisted_spd: float = clamp(dist_exact * 0.72 + 6.2, 11.5, 21.0)
+		pass_speed = clamp(lerp(assisted_spd * 0.88, max(assisted_spd * 1.18, 22.5), ch), 11.5, 24.5)
+		lob_vy = clamp(lerp(3.2, clamp(6.6 + dist_exact * 0.07, 6.8, 8.4), ch), 3.0, 8.4)
 
 	var lob_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
 
@@ -1388,19 +1408,22 @@ func _execute_lob_pass() -> void:
 			target_node.on_incoming_pass()
 
 	ball_ref.linear_velocity = lob_impulse
-	ball_ref.angular_velocity = Vector3.ZERO
+	ball_ref.angular_velocity = Vector3(lob_impulse.z * 0.9, move_input_dir.x * 2.2, -lob_impulse.x * 0.9)
+	if ball_ref.has_method("set_spin"):
+		var cross_spin: float = clamp(move_input_dir.x * (1.2 + ch * 2.4), -3.6, 3.6)
+		ball_ref.set_spin(cross_spin, 0.0)
 	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
-	_trigger_camera_juice(0.20, 1.8)
-	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.95, 0.82, 0.28, 0.88), 0.35, 1.55, 0.26)
-	_spawn_ball_shot_trail(0.28, Color(0.95, 0.85, 0.35, 0.75))
+	_trigger_camera_juice(0.16 + ch * 0.14, 1.4 + ch * 1.4)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.95, 0.82, 0.28, 0.88), 0.35, 1.45 + ch * 0.45, 0.26)
+	_spawn_ball_shot_trail(0.28 + ch * 0.12, Color(0.95, 0.85, 0.35, 0.75))
 	_record_player_touch()
-	drain_stamina(6.0)
+	drain_stamina(5.0 + ch * 5.0)
 	add_fury(10.0 * fury_gain_mult)
-	kick_cooldown = 0.25
+	kick_cooldown = 0.28
 	is_dribbling = false
 	is_ball_controlled = false
 	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
-	print("[PPSSPP] Botón O (Círculo): Pase bombeado / Centro ejecutado -> ", lob_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
+	print("[PPSSPP] Centro / Pase bombeado (carga %.0f%%) -> %s (Asistido: %s)" % [ch * 100.0, str(lob_impulse), str(assist_data["assisted"])])
 
 # --- Botón Δ: Pase en Profundidad / al Hueco ---
 func _execute_through_pass() -> void:
@@ -1789,6 +1812,9 @@ func _resolve_ball_reference() -> void:
 
 func get_shot_charge() -> float:
 	return shot_charge
+
+func get_lob_charge() -> float:
+	return lob_charge
 
 func on_incoming_pass() -> void:
 	expecting_pass = true

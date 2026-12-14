@@ -314,14 +314,14 @@ func apply_ally_formation_4213() -> void:
 			p.set("initial_position", Vector3(0.0, 0.8, 0.6))
 			p.global_transform.origin = Vector3(0.0, 0.8, 0.6)
 
-	# 2. Portero Aliado en Sur (Z = +26.8, X = 0.0 — centrado sobre la línea de meta)
+	# 2. Portero Aliado en Sur (Z = +50.2, X = 0.0 — centrado en portería FIFA 105m)
 	for gk in get_tree().get_nodes_in_group("goalkeepers"):
 		if "is_player_team" in gk and gk.is_player_team:
 			gk.tactical_slot = "GK"
-			gk.home_position = Vector3(0.0, 0.8, 26.8)
-			gk.initial_position = Vector3(0.0, 0.8, 26.8)
+			gk.home_position = Vector3(0.0, 0.8, 50.2)
+			gk.initial_position = Vector3(0.0, 0.8, 50.2)
 			gk.formation_name = "4-2-1-3"
-			gk.global_transform.origin = Vector3(0.0, 0.8, 26.8)
+			gk.global_transform.origin = Vector3(0.0, 0.8, 50.2)
 
 	# 3. 9 Compañeros IA en 4-2-1-3 (todos en campo Sur, Z >= 0.0, ancho 68m)
 	var slots = [
@@ -350,14 +350,14 @@ func set_rival_formation(form_name: String) -> void:
 	if current_rival_formation_idx == -1:
 		current_rival_formation_idx = 0
 
-	# Portero Rival en Norte (Z = -26.8, X = 0.0 — centrado sobre la línea de meta)
+	# Portero Rival en Norte (Z = -50.2, X = 0.0 — centrado en portería FIFA 105m)
 	for gk in get_tree().get_nodes_in_group("goalkeepers"):
 		if "is_player_team" in gk and not gk.is_player_team:
 			gk.tactical_slot = "GK"
-			gk.home_position = Vector3(0.0, 0.8, -26.8)
-			gk.initial_position = Vector3(0.0, 0.8, -26.8)
+			gk.home_position = Vector3(0.0, 0.8, -50.2)
+			gk.initial_position = Vector3(0.0, 0.8, -50.2)
 			gk.formation_name = form_name
-			gk.global_transform.origin = Vector3(0.0, 0.8, -26.8)
+			gk.global_transform.origin = Vector3(0.0, 0.8, -50.2)
 
 	# Todas las posiciones rivales en campo Norte (Z <= -1.5, ancho 68m) para respetar saque inicial
 	var formation_slots = {

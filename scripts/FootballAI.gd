@@ -54,7 +54,12 @@ var kick_cooldown: float = 0.0
 var tackle_cooldown: float = 0.0
 var _pitch_action_timer: float = 0.0
 var _wall_jump_timer: float = 0.0
+var _gk_reaction_timer: float = 0.0
 const WALL_JUMP_DURATION: float = 0.44
+const GK_MAX_X: float = 3.22
+const GK_LINE_Z: float = 50.2
+const GK_MIN_DEPTH_Z: float = 46.8
+const GK_MAX_DEPTH_Z: float = 51.35
 
 var current_matchday: int = 1
 var matchday_press_intensity: float = 0.0
@@ -369,9 +374,10 @@ func _physics_process(delta: float) -> void:
 		to_b.y = 0.0
 		ball_ref.linear_velocity = to_b * 9.0 + velocity * 0.85
 
-	# Mantener dentro de los límites del campo (excepto porteros)
-	# Regla estricta: ningún defensa/jugador de campo baja más atrás que su portero
-	if role != "goalkeeper":
+	# Mantener dentro de los límites del campo (porteros en área chica sin tocar postes/línea de gol)
+	if role == "goalkeeper":
+		_clamp_goalkeeper_zone()
+	else:
 		translation.x = clamp(translation.x, -34.0, 34.0)
 		if is_player_team:
 			translation.z = clamp(translation.z, -52.5, 50.0)
@@ -509,71 +515,125 @@ func _process_set_piece_movement(delta: float, rules: Node) -> void:
 # -------------------------------------------------------------------------
 # 1. COMPORTAMIENTO DE PORTEROS ("goalkeeper")
 # -------------------------------------------------------------------------
-func _process_goalkeeper(_delta: float, decision_ready: bool = true) -> void:
+func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 	if not ball_ref or not is_instance_valid(ball_ref):
 		target_velocity = Vector3.ZERO
 		return
 
+	if _gk_reaction_timer > 0.0:
+		_gk_reaction_timer = max(0.0, _gk_reaction_timer - delta)
+
 	var ball_pos: Vector3 = ball_ref.global_transform.origin
+	var ball_vel: Vector3 = ball_ref.linear_velocity
 	var my_pos: Vector3 = global_transform.origin
 	var own_goal_z: float = 52.5 if is_player_team else -52.5
+	var atk_dir: float = -1.0 if is_player_team else 1.0
 	var ball_dist_z: float = abs(ball_pos.z - own_goal_z)
 
-	# Movimiento lateral en X estrictamente dentro de los postes (±3.6 m) cerrando ángulo
-	var track_factor: float = 1.0 if ball_dist_z <= 14.0 else 0.55
-	var target_x: float = clamp(ball_pos.x * track_factor, -3.55, 3.55)
+	# Si el balón ya cruzó la línea de gol, no desviarlo ni atajarlo de forma antinatural
+	var ball_already_in_goal: bool = (ball_pos.z >= 52.35) if is_player_team else (ball_pos.z <= -52.35)
+	if ball_already_in_goal:
+		target_velocity = Vector3.ZERO
+		_clamp_goalkeeper_zone()
+		return
+
+	# Lectura de disparos entrantes vs centros altos vs posesión lejana
+	var h_ball_vel := Vector3(ball_vel.x, 0.0, ball_vel.z)
+	var h_ball_spd: float = h_ball_vel.length()
+	var moving_towards_goal: bool = ((ball_vel.z > 4.0) if is_player_team else (ball_vel.z < -4.0)) and ball_dist_z <= 34.0
+	var is_incoming_shot: bool = moving_towards_goal and h_ball_spd >= 8.5 and abs(ball_pos.x) <= 22.0
+	var is_high_cross: bool = (ball_pos.y > 1.35) and ball_dist_z <= 12.5 and abs(ball_pos.x) <= 11.5
+
+	var target_x: float = 0.0
+	var move_cap_x: float = move_speed
+	if is_incoming_shot and abs(ball_vel.z) > 0.5:
+		var t_cross: float = clamp((my_pos.z - ball_pos.z) / ball_vel.z, 0.0, 1.1)
+		var pred_x: float = ball_pos.x + ball_vel.x * t_cross
+		target_x = clamp(pred_x, -GK_MAX_X, GK_MAX_X)
+		move_cap_x = sprint_speed
+	elif is_high_cross:
+		target_x = clamp(ball_pos.x * 0.85, -GK_MAX_X, GK_MAX_X)
+		move_cap_x = sprint_speed * 0.92
+	else:
+		var track_factor: float = 0.72 if ball_dist_z <= 18.0 else 0.42
+		target_x = clamp(ball_pos.x * track_factor, -GK_MAX_X, GK_MAX_X)
+
 	var diff_x: float = target_x - my_pos.x
 	if abs(diff_x) > 0.08:
-		target_velocity.x = sign(diff_x) * min(abs(diff_x) * 6.5, move_speed)
+		target_velocity.x = sign(diff_x) * min(abs(diff_x) * 7.5, move_cap_x)
 	else:
 		target_velocity.x = 0.0
 
-	# Posición Z en el arco real (±50.2 m en campo 105 m; achica 1.2 m cuando el balón entra en el área)
-	var base_gk_z: float = 50.2 if is_player_team else -50.2
-	var step_out: float = (-1.1 if is_player_team else 1.1) if (ball_dist_z <= 17.0 and abs(ball_pos.x) <= 18.0) else 0.0
+	# Posición Z controlada dentro del área chica (nunca cruza la línea de gol ni sale desbocado)
+	var base_gk_z: float = GK_LINE_Z if is_player_team else -GK_LINE_Z
+	var step_out: float = 0.0
+	if is_high_cross and ball_dist_z <= 8.0 and abs(ball_pos.x) <= 6.5:
+		step_out = atk_dir * 1.9
+	elif ball_dist_z <= 16.0 and abs(ball_pos.x) <= 16.0:
+		step_out = atk_dir * 1.15
 	var target_z: float = base_gk_z + step_out
+	if is_player_team:
+		target_z = clamp(target_z, GK_MIN_DEPTH_Z, GK_MAX_DEPTH_Z)
+	else:
+		target_z = clamp(target_z, -GK_MAX_DEPTH_Z, -GK_MIN_DEPTH_Z)
+
 	var diff_z: float = target_z - my_pos.z
-	target_velocity.z = clamp(diff_z * 4.5, -move_speed, move_speed)
+	target_velocity.z = clamp(diff_z * 5.0, -move_speed, move_speed)
 	target_velocity.y = 0.0
 
-	translation.x = clamp(translation.x, -3.6, 3.6)
+	_clamp_goalkeeper_zone()
 
 	var to_ball_look: Vector3 = ball_pos - my_pos
 	to_ball_look.y = 0.0
 	if to_ball_look.length_squared() > 0.05:
 		target_facing = to_ball_look.normalized()
 
-	# Detección de parada / despeje inteligente hacia banda abierta o compañero libre
-	if decision_ready:
-		var dist_to_ball: float = my_pos.distance_to(ball_pos)
-		var in_save_area: bool = false
-		if is_player_team:
-			if ball_pos.z >= 44.0 and ball_pos.z <= 52.8 and abs(ball_pos.x) <= 4.5:
-				in_save_area = true
-		else:
-			if ball_pos.z <= -44.0 and ball_pos.z >= -52.8 and abs(ball_pos.x) <= 4.5:
-				in_save_area = true
-		if dist_to_ball <= 2.2:
-			in_save_area = true
-
-		if in_save_area and kick_cooldown <= 0.0:
-			var ball_speed: float = ball_ref.linear_velocity.length()
-			if ball_speed < 30.5:
-				var atk_dir: float = -1.0 if is_player_team else 1.0
-				var clear_target: Vector3 = _find_gk_distribution_target(ball_pos, atk_dir)
-				var clear_vec: Vector3 = clear_target - ball_pos
-				clear_vec.y = 0.0
-				var clear_dir: Vector3 = clear_vec.normalized() if clear_vec.length_squared() > 0.01 else Vector3(0.0, 0.0, atk_dir)
-				var clear_speed: float = clamp(clear_vec.length() * 0.72 + 10.5, 18.0, 26.5)
-				var clear_impulse = Vector3(clear_dir.x * clear_speed, 3.0, clear_dir.z * clear_speed)
+	# Parada / despeje limpio con alcance realista y respeto de altura del larguero (2.55m)
+	if kick_cooldown <= 0.0 and _gk_reaction_timer <= 0.0 and ball_pos.y <= 2.55:
+		var dist_xz: float = Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length()
+		var ball_speed: float = ball_vel.length()
+		var save_reach: float = 2.15 if (is_incoming_shot or is_high_cross) else 1.75
+		var in_box_reach: bool = (ball_dist_z <= 7.5 and abs(ball_pos.x) <= 4.6 and dist_xz <= save_reach)
+		if dist_xz <= save_reach or in_box_reach:
+			if ball_speed < 31.5:
+				var clear_dir: Vector3
+				var clear_speed: float
+				var clear_vy: float
+				if is_incoming_shot and ball_speed >= 24.0:
+					# Desvío seguro hacia la banda/córner lejos de la boca de portería (sin rebotes al centro)
+					var parry_side: float = sign(ball_pos.x) if abs(ball_pos.x) > 0.35 else (1.0 if randf() >= 0.5 else -1.0)
+					clear_dir = Vector3(parry_side * 0.82, 0.0, atk_dir * 0.57).normalized()
+					clear_speed = clamp(ball_speed * 0.58, 12.5, 19.0)
+					clear_vy = 2.0
+				else:
+					# Atrapa/controla y despeja limpio hacia compañero o banda abierta
+					var clear_target: Vector3 = _find_gk_distribution_target(ball_pos, atk_dir)
+					var clear_vec: Vector3 = clear_target - ball_pos
+					clear_vec.y = 0.0
+					clear_dir = clear_vec.normalized() if clear_vec.length_squared() > 0.01 else Vector3(0.0, 0.0, atk_dir)
+					clear_speed = clamp(clear_vec.length() * 0.72 + 10.5, 18.5, 26.0)
+					clear_vy = 2.8
+				var clear_impulse = Vector3(clear_dir.x * clear_speed, clear_vy, clear_dir.z * clear_speed)
 				ball_ref.linear_velocity = clear_impulse
+				ball_ref.angular_velocity = Vector3(clear_impulse.z * 0.8, 0.0, -clear_impulse.x * 0.8)
 				if ball_ref.has_method("clear_spin"):
 					ball_ref.clear_spin()
 				_record_ball_touch()
-				kick_cooldown = 0.55
-				print("[AI Goalkeeper] Parada y despeje en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])
+				kick_cooldown = 0.65
+				_gk_reaction_timer = 0.16
+				_pitch_action_timer = 0.55
+				KitPalette.trigger_pitch_action(self, "gk_despeje", 1.15)
+				print("[AI Goalkeeper] Parada y despeje limpio en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])
 			else:
+				_gk_reaction_timer = 0.18
 				print("[AI Goalkeeper] Disparo imparable superó al portero! Vel: %.1f" % ball_speed)
+
+func _clamp_goalkeeper_zone() -> void:
+	translation.x = clamp(translation.x, -GK_MAX_X, GK_MAX_X)
+	if is_player_team:
+		translation.z = clamp(translation.z, GK_MIN_DEPTH_Z, GK_MAX_DEPTH_Z)
+	else:
+		translation.z = clamp(translation.z, -GK_MAX_DEPTH_Z, -GK_MIN_DEPTH_Z)
 
 func _find_gk_distribution_target(ball_pos: Vector3, atk_dir: float) -> Vector3:
 	var tree = get_tree()

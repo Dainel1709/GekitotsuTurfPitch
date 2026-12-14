@@ -42,7 +42,12 @@ func _init():
 	assert(admin.visible == true, "F12 debe mostrar AdminStoryTree")
 	admin._input(f12_ev)
 	assert(admin.visible == false, "F12 por segunda vez debe ocultar AdminStoryTree")
-	print("  -> Instanciación, ocultamiento inicial y toggle F12 OK")
+	var bg = admin.get_node_or_null("AdminBG")
+	assert(bg != null and bg.color.a >= 0.99, "AdminBG debe ser completamente opaco (a == 1.0)")
+	assert(admin.header_panel != null, "HeaderPanel debe existir para evitar solapamientos")
+	assert(admin.branch_legend_label != null and "Hijos Izquierdos" in admin.branch_legend_label.text, "BranchLegendLabel debe mostrar la leyenda de ramas")
+	assert(admin.scroll_container.margin_top >= admin.header_panel.margin_bottom, "ScrollContainer no debe solaparse con HeaderPanel")
+	print("  -> Instanciación, fondo opaco, cabecera sin solapes y toggle F12 OK")
 
 	# --------------------------------------------------------------------------
 	# 2. Verificar saltos a todas las fases válidas

@@ -59,20 +59,20 @@ func _init():
 	print("  -> Total en Cancha: 22 jugadores simultaneos: OK")
 
 	# --------------------------------------------------------------------------
-	# PARTE 2: Posiciones exactas de Porteros (Z = ±26.8, X = 0.0)
+	# PARTE 2: Posiciones exactas de Porteros (Z = ±50.2, X = 0.0)
 	# --------------------------------------------------------------------------
-	print("\n--- 2. Verificando Porteros centrados en arco (Z = ±26.8, X = 0.0) ---")
+	print("\n--- 2. Verificando Porteros centrados en arco (Z = ±50.2, X = 0.0) ---")
 	
 	assert(abs(ally_gk.home_position.x - 0.0) < 0.01, "Portero aliado X debe ser 0.0 (actual: %.2f)" % ally_gk.home_position.x)
-	assert(abs(ally_gk.home_position.z - 26.8) < 0.01, "Portero aliado Z debe ser 26.8 (actual: %.2f)" % ally_gk.home_position.z)
+	assert(abs(ally_gk.home_position.z - 50.2) < 0.01, "Portero aliado Z debe ser 50.2 (actual: %.2f)" % ally_gk.home_position.z)
 	assert(abs(ally_gk.global_transform.origin.x - 0.0) < 0.1, "Portero aliado origin.x debe ser ~0.0")
-	assert(abs(ally_gk.global_transform.origin.z - 26.8) < 0.1, "Portero aliado origin.z debe ser ~26.8")
+	assert(abs(ally_gk.global_transform.origin.z - 50.2) < 0.1, "Portero aliado origin.z debe ser ~50.2")
 	print("  -> Portero Aliado: home_position = %s, origin = %s: OK" % [str(ally_gk.home_position), str(ally_gk.global_transform.origin)])
 
 	assert(abs(rival_gk.home_position.x - 0.0) < 0.01, "Portero rival X debe ser 0.0 (actual: %.2f)" % rival_gk.home_position.x)
-	assert(abs(rival_gk.home_position.z - (-26.8)) < 0.01, "Portero rival Z debe ser -26.8 (actual: %.2f)" % rival_gk.home_position.z)
+	assert(abs(rival_gk.home_position.z - (-50.2)) < 0.01, "Portero rival Z debe ser -50.2 (actual: %.2f)" % rival_gk.home_position.z)
 	assert(abs(rival_gk.global_transform.origin.x - 0.0) < 0.1, "Portero rival origin.x debe ser ~0.0")
-	assert(abs(rival_gk.global_transform.origin.z - (-26.8)) < 0.1, "Portero rival origin.z debe ser ~-26.8")
+	assert(abs(rival_gk.global_transform.origin.z - (-50.2)) < 0.1, "Portero rival origin.z debe ser ~-50.2")
 	print("  -> Portero Rival: home_position = %s, origin = %s: OK" % [str(rival_gk.home_position), str(rival_gk.global_transform.origin)])
 
 	# --------------------------------------------------------------------------
@@ -192,14 +192,14 @@ func _init():
 		var opp = opponents[i]
 		assert(opp.global_transform.origin.distance_to(opp.home_position) < 0.1, "Rival %d debe reiniciarse en su home_position" % i)
 
-	# Verificar que porteros vuelven a Z = ±26.8 tras gol
-	assert(abs(ally_gk.global_transform.origin.z - 26.8) < 0.1, "Portero aliado tras gol debe estar en Z=26.8")
-	assert(abs(rival_gk.global_transform.origin.z - (-26.8)) < 0.1, "Portero rival tras gol debe estar en Z=-26.8")
+	# Verificar que porteros vuelven a Z = ±50.2 tras gol
+	assert(abs(ally_gk.global_transform.origin.z - 50.2) < 0.1, "Portero aliado tras gol debe estar en Z=50.2")
+	assert(abs(rival_gk.global_transform.origin.z - (-50.2)) < 0.1, "Portero rival tras gol debe estar en Z=-50.2")
 	assert(abs(ally_gk.global_transform.origin.x) < 0.1, "Portero aliado tras gol debe estar en X=0.0")
 	assert(abs(rival_gk.global_transform.origin.x) < 0.1, "Portero rival tras gol debe estar en X=0.0")
 
 	print("  -> Reinicio tras gol de los 22 actores a sus respectivas home_positions: OK")
-	print("  -> Porteros vuelven a Z = ±26.8, X = 0.0 tras gol: OK")
+	print("  -> Porteros vuelven a Z = ±50.2, X = 0.0 tras gol: OK")
 
 	print("\n==================================================")
 	print("TODOS LOS TESTS 11v11 PASARON CON ÉXITO")

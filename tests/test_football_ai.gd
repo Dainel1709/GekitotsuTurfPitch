@@ -47,13 +47,13 @@ func _init():
 	assert(abs(teammate1.separation_radius - 4.5) < 0.01, "separation_radius debe ser 4.5 (actual: %.2f)" % teammate1.separation_radius)
 	print("[Test] separation_radius = 4.5: OK")
 
-	# Verificar posición de porteros
+	# Verificar posición de porteros (portería FIFA 105m -> Z = ±50.2)
 	print("\n--- Verificando posición de porteros ---")
-	assert(abs(ally_gk.home_position.z - 26.8) < 0.01, "Portero aliado Z debe ser 26.8")
+	assert(abs(ally_gk.home_position.z - 50.2) < 0.01, "Portero aliado Z debe ser 50.2")
 	assert(abs(ally_gk.home_position.x) < 0.01, "Portero aliado X debe ser 0.0")
-	assert(abs(rival_gk.home_position.z - (-26.8)) < 0.01, "Portero rival Z debe ser -26.8")
+	assert(abs(rival_gk.home_position.z - (-50.2)) < 0.01, "Portero rival Z debe ser -50.2")
 	assert(abs(rival_gk.home_position.x) < 0.01, "Portero rival X debe ser 0.0")
-	print("[Test] Porteros en Z = ±26.8, X = 0.0: OK")
+	print("[Test] Porteros en Z = ±50.2, X = 0.0: OK")
 
 	print("\n==================================================")
 	print("TODOS LOS TESTS DE FOOTBALL AI PASARON CON ÉXITO")

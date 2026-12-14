@@ -6,9 +6,11 @@ extends Control
 
 var scroll_container = null
 var tree_canvas = null
+var header_panel = null
 var title_label = null
 var info_label = null
 var balance_viewer_label = null
+var branch_legend_label = null
 var toolbar_hbox = null
 
 # Colores por tipo de nodo
@@ -34,7 +36,8 @@ class TreeCanvas extends Control:
 			var side = edge["side"] # "left" o "right"
 			var is_active = edge["active"]
 			var col = edge["highlight_color"] if is_active else Color(0.28, 0.30, 0.36, 0.55)
-			var width = 4.0 if is_active else 1.5
+			var width = 4.5 if is_active else 1.6
+			var glow_col = Color(col.r, col.g, col.b, 0.24)
 
 			var start_pt = Vector2.ZERO
 			var end_pt = Vector2.ZERO
@@ -42,6 +45,8 @@ class TreeCanvas extends Control:
 				# Hijo izquierdo: sale por abajo del padre hacia arriba del hijo
 				start_pt = Vector2(r_from.position.x + r_from.size.x * 0.5, r_from.position.y + r_from.size.y)
 				end_pt = Vector2(r_to.position.x + r_to.size.x * 0.5, r_to.position.y)
+				if is_active:
+					draw_line(start_pt, end_pt, glow_col, 9.0, true)
 				draw_line(start_pt, end_pt, col, width, true)
 			else:
 				# Hijo derecho: sale por el lado derecho del padre hacia el lado izquierdo del hijo
@@ -50,6 +55,10 @@ class TreeCanvas extends Control:
 				var mid_x = (start_pt.x + end_pt.x) * 0.5
 				var p1 = Vector2(mid_x, start_pt.y)
 				var p2 = Vector2(mid_x, end_pt.y)
+				if is_active:
+					draw_line(start_pt, p1, glow_col, 9.0, true)
+					draw_line(p1, p2, glow_col, 9.0, true)
+					draw_line(p2, end_pt, glow_col, 9.0, true)
 				draw_line(start_pt, p1, col, width, true)
 				draw_line(p1, p2, col, width, true)
 				draw_line(p2, end_pt, col, width, true)
@@ -74,78 +83,111 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = preload("res://scenes/fonts/MenuTheme.tres")
 
-	# Fondo semitransparente
+	# Fondo completamente opaco y oscuro para máxima legibilidad sobre cualquier pantalla
 	var bg = ColorRect.new()
 	bg.name = "AdminBG"
 	bg.anchor_right = 1.0
 	bg.anchor_bottom = 1.0
-	bg.color = Color(0.05, 0.05, 0.09, 0.94)
+	bg.color = Color(0.04, 0.05, 0.09, 1.0)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bg)
+
+	# Cabecera estructurada en PanelContainer + VBoxContainer (garantiza 0 solapamientos)
+	header_panel = PanelContainer.new()
+	header_panel.name = "HeaderPanel"
+	header_panel.anchor_left = 0.015
+	header_panel.anchor_right = 0.985
+	header_panel.anchor_top = 0.0
+	header_panel.anchor_bottom = 0.0
+	header_panel.margin_top = 8.0
+	header_panel.margin_bottom = 186.0
+	var header_sb = StyleBoxFlat.new()
+	header_sb.bg_color = Color(0.07, 0.09, 0.15, 1.0)
+	header_sb.border_width_left = 2
+	header_sb.border_width_top = 2
+	header_sb.border_width_right = 2
+	header_sb.border_width_bottom = 2
+	header_sb.border_color = Color(0.22, 0.55, 0.85, 0.85)
+	header_sb.corner_radius_top_left = 6
+	header_sb.corner_radius_top_right = 6
+	header_sb.corner_radius_bottom_left = 6
+	header_sb.corner_radius_bottom_right = 6
+	header_sb.content_margin_left = 12.0
+	header_sb.content_margin_right = 12.0
+	header_sb.content_margin_top = 8.0
+	header_sb.content_margin_bottom = 8.0
+	header_panel.add_stylebox_override("panel", header_sb)
+	add_child(header_panel)
+
+	var header_vbox = VBoxContainer.new()
+	header_vbox.name = "HeaderVBox"
+	header_vbox.add_constant_override("separation", 5)
+	header_panel.add_child(header_vbox)
+
+	var body_font = preload("res://scenes/fonts/BodyGamesFont.tres")
 
 	# Título
 	title_label = Label.new()
 	title_label.name = "AdminTitle"
-	title_label.text = "PANEL ADMIN — ÁRBOL BINARIO NARRATIVO DeSiGNAR (F12)"
+	title_label.text = "ÁRBOL BINARIO NARRATIVO (F12) — FÚTBOL 11v11, LIGA (8 JORNADAS) Y PELEAS CALLEJERAS"
 	title_label.align = Label.ALIGN_CENTER
-	title_label.anchor_left = 0.0
-	title_label.anchor_right = 1.0
-	title_label.margin_top = 6.0
-	title_label.margin_bottom = 28.0
-	title_label.modulate = Color(1.0, 0.9, 0.2)
-	add_child(title_label)
+	title_label.modulate = Color(1.0, 0.9, 0.22)
+	title_label.add_font_override("font", body_font)
+	title_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+	title_label.add_constant_override("shadow_offset_x", 1)
+	title_label.add_constant_override("shadow_offset_y", 2)
+	header_vbox.add_child(title_label)
 
 	# Info actual
 	info_label = Label.new()
 	info_label.name = "AdminInfo"
-	info_label.anchor_left = 0.0
-	info_label.anchor_right = 1.0
-	info_label.margin_top = 28.0
-	info_label.margin_bottom = 50.0
 	info_label.align = Label.ALIGN_CENTER
 	info_label.autowrap = true
-	info_label.modulate = Color(0.8, 0.9, 1.0)
-	info_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	info_label.modulate = Color(0.82, 0.92, 1.0)
+	info_label.add_font_override("font", body_font)
 	info_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
 	info_label.add_constant_override("shadow_offset_x", 1)
 	info_label.add_constant_override("shadow_offset_y", 2)
-	add_child(info_label)
+	header_vbox.add_child(info_label)
 
 	# Visor de Balanceo DeSiGNAR en vivo
 	balance_viewer_label = Label.new()
 	balance_viewer_label.name = "BalanceViewerLabel"
-	balance_viewer_label.anchor_left = 0.02
-	balance_viewer_label.anchor_right = 0.98
-	balance_viewer_label.margin_top = 52.0
-	balance_viewer_label.margin_bottom = 88.0
 	balance_viewer_label.align = Label.ALIGN_CENTER
 	balance_viewer_label.autowrap = true
+	balance_viewer_label.rect_min_size = Vector2(0, 38)
 	balance_viewer_label.modulate = Color(1.0, 0.9, 0.35)
-	balance_viewer_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	balance_viewer_label.add_font_override("font", body_font)
 	balance_viewer_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
 	balance_viewer_label.add_constant_override("shadow_offset_x", 1)
 	balance_viewer_label.add_constant_override("shadow_offset_y", 2)
-	add_child(balance_viewer_label)
+	header_vbox.add_child(balance_viewer_label)
+
+	# Leyenda clara de ramas (sin solapamiento)
+	branch_legend_label = Label.new()
+	branch_legend_label.name = "BranchLegendLabel"
+	branch_legend_label.text = "Hijos Izquierdos: Prólogo -> Cantera -> Jornadas 1..8 -> Golden Boy   |   Hijos Derechos: Desvíos / Finales de Liga y Pelea balanceados por stats"
+	branch_legend_label.align = Label.ALIGN_CENTER
+	branch_legend_label.autowrap = true
+	branch_legend_label.modulate = Color(0.68, 0.86, 0.96)
+	branch_legend_label.add_font_override("font", body_font)
+	header_vbox.add_child(branch_legend_label)
 
 	# Barra superior fija de ajuste rápido y acciones
 	toolbar_hbox = HBoxContainer.new()
 	toolbar_hbox.name = "QuickAdjustToolbar"
-	toolbar_hbox.anchor_left = 0.02
-	toolbar_hbox.anchor_right = 0.98
-	toolbar_hbox.margin_top = 92.0
-	toolbar_hbox.margin_bottom = 126.0
 	toolbar_hbox.add_constant_override("separation", 6)
-	add_child(toolbar_hbox)
+	header_vbox.add_child(toolbar_hbox)
 	_build_quick_adjust_toolbar()
 
-	# ScrollContainer para el lienzo del árbol binario
+	# ScrollContainer para el lienzo del árbol binario (siempre debajo de la cabecera)
 	scroll_container = ScrollContainer.new()
 	scroll_container.name = "AdminScroll"
-	scroll_container.anchor_left = 0.02
-	scroll_container.anchor_right = 0.98
+	scroll_container.anchor_left = 0.015
+	scroll_container.anchor_right = 0.985
 	scroll_container.anchor_top = 0.0
 	scroll_container.anchor_bottom = 1.0
-	scroll_container.margin_top = 132.0
+	scroll_container.margin_top = 196.0
 	scroll_container.margin_bottom = -10.0
 	scroll_container.scroll_horizontal_enabled = true
 	scroll_container.scroll_vertical_enabled = true
@@ -153,7 +195,7 @@ func _ready() -> void:
 
 	tree_canvas = TreeCanvas.new()
 	tree_canvas.name = "TreeCanvas"
-	tree_canvas.rect_min_size = Vector2(1200, 1440)
+	tree_canvas.rect_min_size = Vector2(1380, 1520)
 	scroll_container.add_child(tree_canvas)
 
 	refresh_tree()
@@ -293,32 +335,39 @@ func refresh_tree() -> void:
 
 	var win_color = COLOR_EDGE_ELITE if delta_val >= 10 else COLOR_EDGE_ACTIVE
 
-	# Cabeceras de columnas del árbol binario
-	_add_column_header(Vector2(30, 6), 330, "HIJOS IZQUIERDOS: EJE PRINCIPAL + GOLDEN BOY", COLOR_LEAGUE)
-	_add_column_header(Vector2(430, 6), 330, "HIJOS DERECHOS: DESVÍOS TEMPRANOS (J2-J7)", COLOR_BRANCH)
-	_add_column_header(Vector2(820, 6), 340, "HIJOS DERECHOS: FINALES BALANCEADOS", COLOR_ENDING_GOOD)
+	# Cabeceras de columnas del árbol binario (ancho generoso sin solapes)
+	_add_column_header(Vector2(28, 8), 390, "HIJOS IZQUIERDOS: PRÓLOGO -> J1..J8 -> GOLDEN BOY", COLOR_LEAGUE)
+	_add_column_header(Vector2(485, 8), 390, "HIJOS DERECHOS: DESVÍOS (J2-J8)", COLOR_BRANCH)
+	_add_column_header(Vector2(945, 8), 405, "HIJOS DERECHOS: FINALES BALANCEADOS", COLOR_ENDING_GOOD)
 
 	var rects = {}
+	var col_l_x = 28
+	var col_m_x = 485
+	var col_r_x = 945
+	var col_l_w = 390
+	var col_m_w = 390
+	var col_r_w = 405
+	var card_h = 76
 
 	# --- COLUMNA IZQUIERDA (EJE PRINCIPAL) ---
 	rects["CREATE_PLAYER"] = _create_node_card(
-		"CREATE_PLAYER", Vector2(30, 36), Vector2(330, 66),
+		"CREATE_PLAYER", Vector2(col_l_x, 44), Vector2(col_l_w, card_h),
 		"Crear Jugador", "Nombre y perfil inicial", COLOR_LEAGUE, "CREATE_PLAYER", true
 	)
 	rects["PROLOGUE_HIT"] = _create_node_card(
-		"PROLOGUE_HIT", Vector2(30, 124), Vector2(330, 66),
+		"PROLOGUE_HIT", Vector2(col_l_x, 140), Vector2(col_l_w, card_h),
 		"Prólogo: El Balonazo", "Escena inicial del golpe", COLOR_LEAGUE, "PROLOGUE_HIT", true
 	)
 	rects["SELECT_ACADEMY"] = _create_node_card(
-		"SELECT_ACADEMY", Vector2(30, 212), Vector2(330, 66),
+		"SELECT_ACADEMY", Vector2(col_l_x, 236), Vector2(col_l_w, card_h),
 		"Cantera", "Estudiantes / Barça / Real Madrid", COLOR_LEAGUE, "SELECT_ACADEMY", true
 	)
 
-	var md_y_start = 306
-	var md_step = 88
+	var md_y_start = 336
+	var md_step = 96
 	for i in range(1, 9):
 		var key = "J%d" % i
-		var pos = Vector2(30, md_y_start + (i - 1) * md_step)
+		var pos = Vector2(col_l_x, md_y_start + (i - 1) * md_step)
 		var is_active_md = true
 		if i > 2 and early_expelled:
 			is_active_md = false
@@ -326,74 +375,74 @@ func refresh_tree() -> void:
 			is_active_md = false
 		elif i > 6 and early_j6:
 			is_active_md = false
-		var subtitle = "Partido J%d + decisiones" % i
+		var subtitle = "Partido 11v11 J%d + decisiones" % i
 		if i == 4:
 			subtitle = "J4 — Check Combate ≥ 22"
 		elif i == 6:
 			subtitle = "J6 — Check Disciplina < 10"
 		elif i == 8:
-			subtitle = "J8 — Cierre de Temporada"
+			subtitle = "J8 — Cierre de Liga (8 Jornadas)"
 		rects[key] = _create_node_card(
-			"LEAGUE_J%d" % i, pos, Vector2(330, 66),
+			"LEAGUE_J%d" % i, pos, Vector2(col_l_w, card_h),
 			"Jornada %d" % i, subtitle, COLOR_LEAGUE, "LEAGUE_J%d" % i, is_active_md,
 			(current_phase == "LEAGUE" and matchday == i)
 		)
 
 	# Hijo Izquierdo de Jornada 8: GOLDEN BOY
 	rects["GOLDEN_BOY_CHAMPION"] = _create_node_card(
-		"GOLDEN_BOY_CHAMPION", Vector2(30, 1028), Vector2(330, 78),
+		"GOLDEN_BOY_CHAMPION", Vector2(col_l_x, 1118), Vector2(col_l_w, 82),
 		"🏆 Premio Golden Boy", "≥ 19 pts (1.º) + G+A > 11", COLOR_ENDING_SUPREME, "GOLDEN_BOY_CHAMPION", is_golden_boy
 	)
 
 	# --- COLUMNA CENTRAL / HIJOS DERECHOS DE J2-J7 Y POST-J8 ---
 	rects["EXPELLED_EARLY"] = _create_node_card(
-		"EXPELLED_EARLY", Vector2(430, 394), Vector2(330, 68),
+		"EXPELLED_EARLY", Vector2(col_m_x, 432), Vector2(col_m_w, card_h),
 		"❌ Expulsado (J2-J7)", "disc ≤ 0 ó rojas ≥ 2", COLOR_ENDING_BAD, "EXPELLED_EARLY", early_expelled
 	)
 	rects["MID_J4_OFFER"] = _create_node_card(
-		"MID_J4_OFFER", Vector2(430, 570), Vector2(330, 68),
+		"MID_J4_OFFER", Vector2(col_m_x, 624), Vector2(col_m_w, card_h),
 		"⚔ Oferta Promotor J4", "J4 (md=5) + comb ≥ 22", COLOR_BRANCH, "MID_J4_OFFER", early_j4
 	)
 	rects["AMBUSH_J6_BRAWL"] = _create_node_card(
-		"AMBUSH_J6_BRAWL", Vector2(430, 746), Vector2(330, 68),
+		"AMBUSH_J6_BRAWL", Vector2(col_m_x, 816), Vector2(col_m_w, card_h),
 		"🌙 Emboscada J6", "J6 (md=7) + disc < 10", COLOR_BRANCH, "AMBUSH_J6_BRAWL", early_j6
 	)
 	rects["POST_J8_CHOICE"] = _create_node_card(
-		"POST_J8_CHOICE", Vector2(430, 922), Vector2(330, 68),
+		"POST_J8_CHOICE", Vector2(col_m_x, 1008), Vector2(col_m_w, card_h),
 		"🏟 Bifurcación Final J8", "Finales balanceados (V=3, E=1)", COLOR_BRANCH, "POST_J8_CHOICE", goes_to_j8_right
 	)
 	rects["FINAL_BRAWL"] = _create_node_card(
-		"FINAL_BRAWL", Vector2(430, 1110), Vector2(330, 68),
+		"FINAL_BRAWL", Vector2(col_m_x, 1210), Vector2(col_m_w, card_h),
 		"⚔ Pelea Final J8", "Acepta el reto callejero", COLOR_BRANCH, "FINAL_BRAWL", is_brawl_j8
 	)
 
 	# --- COLUMNA DERECHA (FINALES BALANCEADOS) ---
 	rects["PRO_FIGHTER_EARLY"] = _create_node_card(
-		"PRO_FIGHTER_EARLY", Vector2(820, 570), Vector2(340, 68),
+		"PRO_FIGHTER_EARLY", Vector2(col_r_x, 624), Vector2(col_r_w, card_h),
 		"🥊 Peleador Pro Temprano", "Acepta oferta J4 (comb ≥ 22)", COLOR_ENDING_ALT, "PRO_FIGHTER_EARLY", early_j4
 	)
 	rects["HOSPITAL_DREAM_J6"] = _create_node_card(
-		"HOSPITAL_DREAM_J6", Vector2(820, 746), Vector2(340, 68),
+		"HOSPITAL_DREAM_J6", Vector2(col_r_x, 816), Vector2(col_r_w, card_h),
 		"💀 Hospital / Sueño (J6)", "Pierde emboscada J6 (disc < 10)", COLOR_ENDING_BAD, "HOSPITAL_DREAM_BAD", early_j6
 	)
 	rects["LEAGUE_CHAMPION"] = _create_node_card(
-		"LEAGUE_CHAMPION", Vector2(820, 860), Vector2(340, 68),
+		"LEAGUE_CHAMPION", Vector2(col_r_x, 924), Vector2(col_r_w, card_h),
 		"🏆 Ganó la Liga", "≥ 19 pts (1.º puesto con Copa)", COLOR_ENDING_GOOD, "LEAGUE_CHAMPION", projected_ending == "LEAGUE_CHAMPION"
 	)
 	rects["PRO_RUNNER_UP"] = _create_node_card(
-		"PRO_RUNNER_UP", Vector2(820, 944), Vector2(340, 68),
+		"PRO_RUNNER_UP", Vector2(col_r_x, 1018), Vector2(col_r_w, card_h),
 		"🥈 Quedó Segundo", "15–18 pts (Ascenso Pro)", COLOR_ENDING_GOOD, "PRO_RUNNER_UP", projected_ending == "PRO_RUNNER_UP"
 	)
 	rects["RELEASED_BAD"] = _create_node_card(
-		"RELEASED_BAD", Vector2(820, 1028), Vector2(340, 68),
-		"❌ No pasó nada / Descartado", "< 15 pts (3.º o peor)", COLOR_ENDING_BAD, "RELEASED_BAD", projected_ending == "RELEASED_BAD"
+		"RELEASED_BAD", Vector2(col_r_x, 1112), Vector2(col_r_w, card_h),
+		"❌ Descartado de Liga", "< 15 pts (3.º o peor)", COLOR_ENDING_BAD, "RELEASED_BAD", projected_ending == "RELEASED_BAD"
 	)
 	rects["PRO_FIGHTER_J8"] = _create_node_card(
-		"PRO_FIGHTER_J8", Vector2(820, 1112), Vector2(340, 68),
-		"🥊 Camino del Pelea", "Gana J8 + (comb ≥ 25 o C > F)", COLOR_ENDING_ALT, "PRO_FIGHTER_J8", projected_ending == "PRO_FIGHTER_J8"
+		"PRO_FIGHTER_J8", Vector2(col_r_x, 1210), Vector2(col_r_w, card_h),
+		"🥊 Camino de Pelea", "Gana J8 + (comb ≥ 25 o C > F)", COLOR_ENDING_ALT, "PRO_FIGHTER_J8", projected_ending == "PRO_FIGHTER_J8"
 	)
 	rects["HOSPITAL_DREAM_J8"] = _create_node_card(
-		"HOSPITAL_DREAM_J8", Vector2(820, 1196), Vector2(340, 68),
+		"HOSPITAL_DREAM_J8", Vector2(col_r_x, 1304), Vector2(col_r_w, card_h),
 		"💀 Derrota Final — Hospital", "Pierde pelea final J8", COLOR_ENDING_BAD, "HOSPITAL_DREAM_BAD", (projected_ending == "HOSPITAL_DREAM_BAD" and not early_j6)
 	)
 
@@ -431,9 +480,14 @@ func _add_column_header(pos: Vector2, width: float, text: String, color: Color) 
 	var lbl = Label.new()
 	lbl.text = text
 	lbl.rect_position = pos
-	lbl.rect_size = Vector2(width, 22)
+	lbl.rect_size = Vector2(width, 28)
 	lbl.align = Label.ALIGN_CENTER
+	lbl.valign = Label.VALIGN_CENTER
 	lbl.modulate = color
+	lbl.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+	lbl.add_constant_override("shadow_offset_x", 1)
+	lbl.add_constant_override("shadow_offset_y", 2)
 	tree_canvas.add_child(lbl)
 
 func _create_node_card(node_id: String, pos: Vector2, size: Vector2, title_txt: String, desc_txt: String, color: Color, jump_target: String, is_favored: bool, force_current: bool = false) -> Rect2:
@@ -503,7 +557,7 @@ func _create_node_card(node_id: String, pos: Vector2, size: Vector2, title_txt: 
 
 	var btn = Button.new()
 	btn.text = "SALTAR"
-	btn.rect_min_size = Vector2(72, 34)
+	btn.rect_min_size = Vector2(88, 36)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.connect("pressed", self, "_on_jump_pressed", [jump_target])
 	hbox.add_child(btn)

@@ -858,13 +858,18 @@ func _update_player_card_stats(p: Node) -> void:
 			stamina_val_lbl.text = "AGOT" if ("is_exhausted" in p and p.is_exhausted) else ("%d%%" % int(round((st / max(mst, 1.0)) * 100.0)))
 	if shot_bar and p.has_method("get_shot_charge"):
 		var ch = float(p.get_shot_charge())
+		var lch = float(p.get_lob_charge()) if p.has_method("get_lob_charge") else 0.0
+		var is_lob_active: bool = (lch > 0.01 and ch <= 0.01)
+		var display_ch: float = lch if is_lob_active else ch
 		shot_bar.max_value = 100.0
-		shot_bar.value = clamp(ch * 100.0, 0.0, 100.0)
+		shot_bar.value = clamp(display_ch * 100.0, 0.0, 100.0)
 		var sfg = shot_bar.get_stylebox("fg")
 		if sfg is StyleBoxFlat:
-			if ch >= 0.78:
+			if is_lob_active:
+				sfg.bg_color = Color(0.25, 0.92, 0.78, 1.0)
+			elif display_ch >= 0.78:
 				sfg.bg_color = Color(1.0, 0.22, 0.28, 1.0)
-			elif ch >= 0.40:
+			elif display_ch >= 0.40:
 				sfg.bg_color = Color(1.0, 0.78, 0.24, 1.0)
 			else:
 				sfg.bg_color = Color(0.0, 0.83, 1.0, 1.0)
@@ -875,8 +880,8 @@ func _update_player_card_stats(p: Node) -> void:
 			if "is_taking_free_kick" in mr_hud and mr_hud.is_taking_free_kick and "pending_restart_team" in mr_hud and mr_hud.pending_restart_team == 1:
 				in_fk_charge = true
 		if shot_val_lbl:
-			if ch > 0.01 or in_fk_charge:
-				shot_val_lbl.text = "%d%%" % int(round(ch * 100.0))
+			if display_ch > 0.01 or in_fk_charge:
+				shot_val_lbl.text = "%d%%" % int(round(display_ch * 100.0))
 			else:
 				shot_val_lbl.text = "--"
 
