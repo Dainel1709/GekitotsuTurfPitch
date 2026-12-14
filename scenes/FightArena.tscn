@@ -1,9 +1,10 @@
-[gd_scene load_steps=10 format=2]
+[gd_scene load_steps=11 format=2]
 
 [ext_resource path="res://scripts/FightArena.gd" type="Script" id=1]
 [ext_resource path="res://scripts/Fighter.gd" type="Script" id=2]
 [ext_resource path="res://assets/models/playerfutblue.glb" type="PackedScene" id=3]
 [ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=4]
+[ext_resource path="res://scenes/StreetArena3D.tscn" type="PackedScene" id=5]
 
 [sub_resource type="RectangleShape2D" id=1]
 extents = Vector2( 512, 30 )
@@ -92,6 +93,20 @@ shape = SubResource( 3 )
 position = Vector2( 512, 300 )
 current = true
 
+[node name="Arena3DViewportContainer" type="ViewportContainer" parent="."]
+margin_right = 1024.0
+margin_bottom = 600.0
+mouse_filter = 2
+stretch = true
+
+[node name="Arena3DViewport" type="Viewport" parent="Arena3DViewportContainer"]
+size = Vector2( 1024, 600 )
+own_world = true
+handle_input_locally = false
+render_target_update_mode = 3
+
+[node name="StreetArena3D" parent="Arena3DViewportContainer/Arena3DViewport" instance=ExtResource( 5 )]
+
 [node name="Player" type="KinematicBody2D" parent="." groups=["fighters", "player"]]
 position = Vector2( 260, 475 )
 script = ExtResource( 2 )
@@ -132,7 +147,7 @@ margin_bottom = -51.0
 color = Color( 0.94902, 0.85098, 0.4, 1 )
 
 [node name="ModelViewport" type="Viewport" parent="Player"]
-size = Vector2( 320, 200 )
+size = Vector2( 448, 280 )
 own_world = true
 transparent_bg = true
 render_target_v_flip = true
@@ -142,15 +157,13 @@ render_target_v_flip = true
 [node name="playerfutblue" parent="Player/ModelViewport/ModelRoot" instance=ExtResource( 3 )]
 transform = Transform( 0.422618, 0, 0.906308, 0, 1, 0, -0.906308, 0, 0.422618, 0, 0, 0 )
 
-[node name="AnimationPlayer" parent="Player/ModelViewport/ModelRoot/playerfutblue" index="1"]
-autoplay = ""
-
 [node name="Camera" type="Camera" parent="Player/ModelViewport/ModelRoot"]
 transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 2.05 )
 current = true
 
 [node name="DirectionalLight" type="DirectionalLight" parent="Player/ModelViewport"]
 transform = Transform( 0.906308, -0.144544, 0.397131, 0, 0.939693, 0.34202, -0.422618, -0.309976, 0.851651, 0, 0, 0 )
+light_energy = 1.25
 
 [node name="FighterSprite3D" type="Sprite" parent="Player"]
 position = Vector2( 0, -62 )
@@ -198,7 +211,7 @@ margin_bottom = -51.0
 color = Color( 1, 0.4, 0.2, 1 )
 
 [node name="ModelViewport" type="Viewport" parent="Rival"]
-size = Vector2( 320, 200 )
+size = Vector2( 448, 280 )
 own_world = true
 transparent_bg = true
 render_target_v_flip = true
@@ -208,15 +221,13 @@ render_target_v_flip = true
 [node name="playerfutblue" parent="Rival/ModelViewport/ModelRoot" instance=ExtResource( 3 )]
 transform = Transform( 0.422618, 0, -0.906308, 0, 1, 0, 0.906308, 0, 0.422618, 0, 0, 0 )
 
-[node name="AnimationPlayer" parent="Rival/ModelViewport/ModelRoot/playerfutblue" index="1"]
-autoplay = ""
-
 [node name="Camera" type="Camera" parent="Rival/ModelViewport/ModelRoot"]
 transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 2.05 )
 current = true
 
 [node name="DirectionalLight" type="DirectionalLight" parent="Rival/ModelViewport"]
 transform = Transform( 0.906308, -0.144544, 0.397131, 0, 0.939693, 0.34202, -0.422618, -0.309976, 0.851651, 0, 0, 0 )
+light_energy = 1.25
 
 [node name="FighterSprite3D" type="Sprite" parent="Rival"]
 position = Vector2( 0, -62 )
@@ -228,25 +239,25 @@ texture = SubResource( 5 )
 anchor_left = 0.5
 anchor_right = 0.5
 margin_left = -400.0
-margin_top = 20.0
+margin_top = 44.0
 margin_right = 400.0
-margin_bottom = 120.0
+margin_bottom = 140.0
 
 [node name="HBox" type="HBoxContainer" parent="CanvasLayer/TopPanel"]
 margin_left = 7.0
 margin_top = 7.0
 margin_right = 793.0
-margin_bottom = 93.0
+margin_bottom = 107.0
 custom_constants/separation = 20
 
 [node name="PlayerBox" type="VBoxContainer" parent="CanvasLayer/TopPanel/HBox"]
 margin_right = 358.0
-margin_bottom = 86.0
+margin_bottom = 100.0
 size_flags_horizontal = 3
 
 [node name="PlayerName" type="Label" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
 margin_right = 358.0
-margin_bottom = 14.0
+margin_bottom = 19.0
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
@@ -254,18 +265,18 @@ custom_fonts/font = ExtResource( 4 )
 text = "RYU HAYAMA (CANTERANO)"
 
 [node name="PlayerHPBar" type="ProgressBar" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
-margin_top = 18.0
+margin_top = 23.0
 margin_right = 358.0
-margin_bottom = 33.0
+margin_bottom = 38.0
 rect_min_size = Vector2( 0, 15 )
 size_flags_horizontal = 3
 step = 1.0
 value = 100.0
 
 [node name="PlayerHPLabel" type="Label" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
-margin_top = 37.0
+margin_top = 42.0
 margin_right = 358.0
-margin_bottom = 51.0
+margin_bottom = 61.0
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
@@ -273,18 +284,18 @@ custom_fonts/font = ExtResource( 4 )
 text = "Ryu Hayama: 100 / 100 HP"
 
 [node name="PlayerFuryBar" type="ProgressBar" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
-margin_top = 55.0
+margin_top = 65.0
 margin_right = 358.0
-margin_bottom = 67.0
+margin_bottom = 77.0
 rect_min_size = Vector2( 0, 12 )
 size_flags_horizontal = 3
 step = 1.0
 percent_visible = false
 
 [node name="PlayerFuryLabel" type="Label" parent="CanvasLayer/TopPanel/HBox/PlayerBox"]
-margin_top = 71.0
+margin_top = 81.0
 margin_right = 358.0
-margin_bottom = 85.0
+margin_bottom = 100.0
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
@@ -293,9 +304,9 @@ text = "Furia: 0%"
 
 [node name="VSLabel" type="Label" parent="CanvasLayer/TopPanel/HBox"]
 margin_left = 378.0
-margin_top = 36.0
+margin_top = 40.0
 margin_right = 408.0
-margin_bottom = 50.0
+margin_bottom = 59.0
 rect_min_size = Vector2( 30, 0 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
@@ -308,12 +319,12 @@ valign = 1
 [node name="RivalBox" type="VBoxContainer" parent="CanvasLayer/TopPanel/HBox"]
 margin_left = 428.0
 margin_right = 786.0
-margin_bottom = 86.0
+margin_bottom = 100.0
 size_flags_horizontal = 3
 
 [node name="RivalName" type="Label" parent="CanvasLayer/TopPanel/HBox/RivalBox"]
 margin_right = 358.0
-margin_bottom = 14.0
+margin_bottom = 19.0
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2
@@ -322,18 +333,18 @@ text = "PANDILLERO (ASFALTO)"
 align = 2
 
 [node name="RivalHPBar" type="ProgressBar" parent="CanvasLayer/TopPanel/HBox/RivalBox"]
-margin_top = 18.0
+margin_top = 23.0
 margin_right = 358.0
-margin_bottom = 33.0
+margin_bottom = 38.0
 rect_min_size = Vector2( 0, 15 )
 size_flags_horizontal = 3
 step = 1.0
 value = 100.0
 
 [node name="RivalHPLabel" type="Label" parent="CanvasLayer/TopPanel/HBox/RivalBox"]
-margin_top = 37.0
+margin_top = 42.0
 margin_right = 358.0
-margin_bottom = 51.0
+margin_bottom = 61.0
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
 custom_constants/shadow_offset_x = 1
 custom_constants/shadow_offset_y = 2

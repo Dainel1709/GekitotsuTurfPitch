@@ -37,11 +37,11 @@ stretch_mode = 7
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-color = Color( 0.02, 0.03, 0.07, 0.28 )
+color = Color( 0.02, 0.03, 0.07, 0.36 )
 
 [node name="SparksRed" type="CPUParticles2D" parent="Background"]
 position = Vector2( 80, 560 )
-amount = 28
+amount = 22
 lifetime = 3.2
 preprocess = 1.0
 emission_shape = 2
@@ -51,13 +51,13 @@ spread = 22.0
 gravity = Vector2( 0, -18 )
 initial_velocity = 155.0
 initial_velocity_random = 0.35
-scale_amount = 3.5
+scale_amount = 3.0
 scale_amount_random = 0.5
-color = Color( 1, 0.164706, 0.235294, 0.85 )
+color = Color( 1, 0.164706, 0.235294, 0.78 )
 
 [node name="SparksBlue" type="CPUParticles2D" parent="Background"]
 position = Vector2( 940, 560 )
-amount = 28
+amount = 22
 lifetime = 3.2
 preprocess = 1.0
 emission_shape = 2
@@ -67,9 +67,9 @@ spread = 22.0
 gravity = Vector2( 0, -18 )
 initial_velocity = 145.0
 initial_velocity_random = 0.35
-scale_amount = 3.2
+scale_amount = 2.8
 scale_amount_random = 0.5
-color = Color( 0, 0.831373, 1, 0.85 )
+color = Color( 0, 0.831373, 1, 0.78 )
 
 [node name="MainLayout" type="MarginContainer" parent="."]
 anchor_right = 1.0
@@ -86,14 +86,14 @@ margin_top = 68.0
 margin_right = 968.0
 margin_bottom = 556.0
 mouse_filter = 2
-custom_constants/separation = 14
+custom_constants/separation = 16
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="MainLayout/ContentVBox"]
-margin_top = 74.0
+margin_top = 129.0
 margin_right = 912.0
-margin_bottom = 146.0
-rect_min_size = Vector2( 0, 54 )
+margin_bottom = 201.0
+rect_min_size = Vector2( 0, 58 )
 custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.92 )
 custom_constants/shadow_offset_x = 3
@@ -103,9 +103,9 @@ text = "GEKITOTSU TURF PITCH"
 valign = 1
 
 [node name="SubtitleLabel" type="Label" parent="MainLayout/ContentVBox"]
-margin_top = 160.0
+margin_top = 217.0
 margin_right = 912.0
-margin_bottom = 179.0
+margin_bottom = 236.0
 custom_colors/font_color = Color( 0, 0.831373, 1, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.92 )
 custom_constants/shadow_offset_x = 2
@@ -115,61 +115,62 @@ text = "Futbol de Cantera de Dia - Asfalto y Combate de Noche"
 valign = 1
 
 [node name="IntroLabel" type="Label" parent="MainLayout/ContentVBox"]
-margin_top = 193.0
-margin_right = 540.0
-margin_bottom = 300.0
-rect_min_size = Vector2( 540, 64 )
+visible = false
+margin_top = 239.0
+margin_right = 520.0
+margin_bottom = 258.0
+rect_min_size = Vector2( 520, 0 )
 size_flags_horizontal = 0
 custom_colors/font_color = Color( 0.94, 0.96, 0.99, 1 )
-custom_colors/font_color_shadow = Color( 0, 0, 0, 0.92 )
-custom_constants/shadow_offset_x = 2
-custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 4 )
-text = "Un balonazo fortuito en la calle te abre las puertas de una cantera juvenil por 8 jornadas decisivas. Forja tu camino en la cancha o en el callejon: cada decision y estadistica equilibra tu destino."
+text = "8 jornadas decisivas entre la cantera y el callejon."
 valign = 1
 autowrap = true
 
 [node name="ButtonsVBox" type="VBoxContainer" parent="MainLayout/ContentVBox"]
-margin_top = 314.0
+margin_top = 252.0
 margin_right = 340.0
-margin_bottom = 414.0
+margin_bottom = 358.0
 size_flags_horizontal = 0
-custom_constants/separation = 12
+custom_constants/separation = 14
 
 [node name="StartButton" type="Button" parent="MainLayout/ContentVBox/ButtonsVBox"]
 margin_right = 340.0
-margin_bottom = 44.0
-rect_min_size = Vector2( 340, 44 )
+margin_bottom = 46.0
+rect_min_size = Vector2( 340, 46 )
 size_flags_horizontal = 0
 custom_fonts/font = ExtResource( 5 )
 text = "Iniciar Nueva Carrera"
+align = 0
 
 [node name="ContinueButton" type="Button" parent="MainLayout/ContentVBox/ButtonsVBox"]
-margin_top = 56.0
+margin_top = 60.0
 margin_right = 340.0
-margin_bottom = 100.0
-rect_min_size = Vector2( 340, 44 )
+margin_bottom = 106.0
+rect_min_size = Vector2( 340, 46 )
 size_flags_horizontal = 0
 custom_fonts/font = ExtResource( 5 )
 text = "Continuar Carrera Guardada"
+align = 0
 
 [node name="AdminButton" type="Button" parent="MainLayout/ContentVBox/ButtonsVBox"]
 visible = false
-margin_top = 112.0
+margin_top = 120.0
 margin_right = 340.0
-margin_bottom = 156.0
-rect_min_size = Vector2( 340, 44 )
+margin_bottom = 166.0
+rect_min_size = Vector2( 340, 46 )
 size_flags_horizontal = 0
 custom_fonts/font = ExtResource( 5 )
 text = "ADMIN: Arbol de Historia (F12)"
+align = 0
 
 [node name="ConfigButton" type="Button" parent="."]
 anchor_left = 1.0
 anchor_right = 1.0
-margin_left = -156.0
-margin_top = 50.0
-margin_right = -18.0
-margin_bottom = 88.0
-rect_min_size = Vector2( 138, 38 )
+margin_left = -168.0
+margin_top = 24.0
+margin_right = -24.0
+margin_bottom = 64.0
+rect_min_size = Vector2( 144, 40 )
 custom_fonts/font = ExtResource( 5 )
-text = "Config"
+text = "Opciones"

@@ -165,9 +165,8 @@ func _on_btn_mouse_entered(btn) -> void:
 func _on_btn_mouse_exited(btn) -> void:
 	if not btn or not is_inside_tree():
 		return
-	if btn.has_focus():
-		btn.release_focus()
-	_reset_btn_x(btn)
+	if not btn.has_focus():
+		_reset_btn_x(btn)
 
 func _on_btn_focus_entered(btn, idx: int) -> void:
 	if not btn or not is_inside_tree():

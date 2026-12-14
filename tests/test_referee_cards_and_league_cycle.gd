@@ -106,10 +106,10 @@ func _init():
 	# Simular fin del 1er duelo con victoria de Ryu
 	player._on_brawl_finished(true, null, opponent)
 	assert(player.pitch_brawls_count == 1, "pitch_brawls_count debe ser 1 tras el 1er duelo")
-	assert(opponent.stun_timer == 7.0, "Rival debe recibir 7.0s de aturdimiento tras victoria de Ryu")
+	assert(opponent.stun_timer == 14.0, "Rival debe recibir 14.0s de aturdimiento tras victoria de Ryu")
 	var stats_after_1 = root.get_meta("gtp_stats")
 	assert(stats_after_1["discipline"] < 50, "Debe descontarse Disciplina tras el 1er duelo")
-	print("  -> 1er Duelo: Tarjeta Amarilla, disciplina descontada y rival aturdido 7.0s: OK")
+	print("  -> 1er Duelo: Tarjeta Amarilla, disciplina descontada y rival aturdido 14.0s: OK")
 
 	# 3.2 Segundo duelo: Tarjeta Roja y finalización por descalificación
 	# Instanciar un Fighter2D en grupo player para validar explícitamente que no se asigne Vector3

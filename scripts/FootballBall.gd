@@ -16,7 +16,7 @@ var _reset_position: Vector3 = Vector3(0.0, BALL_RADIUS, 0.0)
 var _out_of_bounds_cooldown: float = 0.0
 
 onready var shadow_node: MeshInstance = get_node_or_null("BallShadow") if get_node_or_null("BallShadow") else get_node_or_null("Shadow")
-onready var mesh_node: MeshInstance = get_node_or_null("BallMesh")
+onready var mesh_node: Spatial = get_node_or_null("BallMesh") as Spatial
 
 func _ready() -> void:
 	add_to_group("ball")

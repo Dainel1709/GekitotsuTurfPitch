@@ -1,7 +1,9 @@
 extends Object
 
-# Constructor de diagrama visual de controles (Mando PS4/PS5 + Teclado)
-# para los menús de pausa de PitchHUD y FightArena.
+# Constructor de diagrama visual adaptativo usando Kenney Input Prompts 1.5
+# y silueta estilizada del mando segun dispositivo activo (Mando o Teclado).
+
+const PROMPTS_DIR = "res://assets/textures/ui/prompts/"
 
 static func _make_box_style(bg: Color, border: Color, radius: int = 6, bw: int = 1) -> StyleBoxFlat:
 	var sb = StyleBoxFlat.new()
@@ -47,28 +49,81 @@ static func _make_line(x: float, y: float, w: float, h: float, col: Color) -> Co
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return line
 
-static func _make_keycap(key_txt: String, action_txt: String, accent: Color) -> HBoxContainer:
-	var row = HBoxContainer.new()
-	row.add_constant_override("separation", 6)
-	var cap = PanelContainer.new()
-	var sb = _make_box_style(Color(0.08, 0.11, 0.18, 0.96), accent, 4, 1)
-	sb.content_margin_left = 6.0
-	sb.content_margin_right = 6.0
-	sb.content_margin_top = 2.0
-	sb.content_margin_bottom = 2.0
-	cap.add_stylebox_override("panel", sb)
-	cap.rect_min_size = Vector2(72, 22)
-	var kl = _make_lbl(key_txt, Color(1, 1, 1, 1), 11, Label.ALIGN_CENTER)
-	cap.add_child(kl)
-	row.add_child(cap)
-	var al = _make_lbl("-> " + action_txt, Color(0.86, 0.92, 0.98, 1), 11, Label.ALIGN_LEFT)
-	row.add_child(al)
-	return row
+static func _make_dot(cx: float, cy: float, sz: float, col: Color) -> Panel:
+	var dot = Panel.new()
+	dot.rect_position = Vector2(cx - sz * 0.5, cy - sz * 0.5)
+	dot.rect_size = Vector2(sz, sz)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.add_stylebox_override("panel", _make_box_style(col, Color(0.02, 0.04, 0.08, 0.9), int(sz / 2), 1))
+	return dot
+
+static func _make_icon(fname: String, sz: Vector2) -> TextureRect:
+	var tr = TextureRect.new()
+	tr.rect_min_size = sz
+	tr.rect_size = sz
+	tr.expand = true
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var path = PROMPTS_DIR + fname
+	if ResourceLoader.exists(path):
+		tr.texture = load(path)
+	else:
+		var img := Image.new()
+		if img.load(path) == OK:
+			var tex := ImageTexture.new()
+			tex.create_from_image(img)
+			tr.texture = tex
+	return tr
+
+static func _place_icon_row(canvas: Control, x: float, y: float, fname: String, icon_sz: Vector2, txt: String, col: Color, icon_on_left: bool = true, row_w: float = 175.0) -> void:
+	var hbox = HBoxContainer.new()
+	hbox.rect_position = Vector2(x, y)
+	hbox.rect_size = Vector2(row_w, max(icon_sz.y, 22))
+	hbox.add_constant_override("separation", 6)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic = _make_icon(fname, icon_sz)
+	var lb = _make_lbl(txt, col, 11, Label.ALIGN_LEFT if icon_on_left else Label.ALIGN_RIGHT)
+	lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if icon_on_left:
+		hbox.add_child(ic)
+		hbox.add_child(lb)
+	else:
+		hbox.add_child(lb)
+		hbox.add_child(ic)
+	canvas.add_child(hbox)
+
+static func _place_kb_key(canvas: Control, x: float, y: float, fname: String, key_sz: Vector2, label_txt: String, col: Color, below: bool = true) -> void:
+	var ic = _make_icon(fname, key_sz)
+	ic.rect_position = Vector2(x, y)
+	canvas.add_child(ic)
+	if label_txt != "":
+		var lb = _make_lbl(label_txt, col, 10, Label.ALIGN_CENTER)
+		lb.rect_size = Vector2(max(key_sz.x + 42, 84), 16)
+		lb.rect_position = Vector2(x + key_sz.x * 0.5 - lb.rect_size.x * 0.5, (y + key_sz.y + 1) if below else (y - 16))
+		canvas.add_child(lb)
+
+static func _get_device_state(root_panel: Node) -> Dictionary:
+	var gs = null
+	if root_panel and root_panel.is_inside_tree() and root_panel.get_tree():
+		gs = root_panel.get_tree().get_root().get_node_or_null("GameSettings")
+	if gs == null:
+		var ml = Engine.get_main_loop()
+		if ml is SceneTree and ml.root:
+			gs = ml.root.get_node_or_null("GameSettings")
+	var using_pad = false
+	var is_ps = false
+	if gs:
+		if gs.has_method("is_using_gamepad"):
+			using_pad = gs.is_using_gamepad()
+		if gs.has_method("is_playstation_controller"):
+			is_ps = gs.is_playstation_controller(0)
+	return {"gamepad": using_pad, "ps": is_ps}
 
 static func build_diagram_panel(mode: String = "FOOTBALL", is_pes: bool = false) -> PanelContainer:
 	var root_panel = PanelContainer.new()
 	root_panel.name = "ControlsDiagramPanel"
-	var root_sb = _make_box_style(Color(0.03, 0.05, 0.09, 0.92), Color(0.0, 0.831373, 1.0, 0.75), 10, 2)
+	var root_sb = _make_box_style(Color(0.04, 0.06, 0.10, 0.92), Color(0.0, 0.831373, 1.0, 0.55), 8, 1)
+	root_sb.border_width_left = 4
 	root_sb.content_margin_left = 12.0
 	root_sb.content_margin_right = 12.0
 	root_sb.content_margin_top = 8.0
@@ -77,17 +132,18 @@ static func build_diagram_panel(mode: String = "FOOTBALL", is_pes: bool = false)
 
 	var main_vbox = VBoxContainer.new()
 	main_vbox.name = "DiagramVBox"
-	main_vbox.add_constant_override("separation", 8)
+	main_vbox.add_constant_override("separation", 4)
 	root_panel.add_child(main_vbox)
 
-	var header = _make_lbl("CONTROLES (MANDO PS4/PS5 Y TECLADO)", Color(1.0, 0.82, 0.4, 1.0), 15, Label.ALIGN_CENTER)
+	var header = _make_lbl("CONTROLES", Color(1.0, 0.82, 0.4, 1.0), 14, Label.ALIGN_CENTER)
+	header.name = "DiagramHeader"
 	main_vbox.add_child(header)
 
-	var cols = HBoxContainer.new()
-	cols.name = "Columns"
-	cols.add_constant_override("separation", 16)
-	cols.alignment = BoxContainer.ALIGN_CENTER
-	main_vbox.add_child(cols)
+	var body_holder = CenterContainer.new()
+	body_holder.name = "Columns"
+	body_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_vbox.add_child(body_holder)
 
 	update_diagram_panel(root_panel, mode, is_pes)
 	return root_panel
@@ -95,172 +151,177 @@ static func build_diagram_panel(mode: String = "FOOTBALL", is_pes: bool = false)
 static func update_diagram_panel(root_panel: PanelContainer, mode: String = "FOOTBALL", is_pes: bool = false) -> void:
 	if not root_panel:
 		return
-	var cols = root_panel.find_node("Columns", true, false)
-	if not cols:
+	var st = _get_device_state(root_panel)
+	var use_pad: bool = st["gamepad"]
+	var is_ps: bool = st["ps"]
+
+	var header = root_panel.find_node("DiagramHeader", true, false)
+	if header and header is Label:
+		var dev_tag = ("MANDO PLAYSTATION" if is_ps else "MANDO XBOX") if use_pad else "TECLADO"
+		if mode == "FIGHT":
+			header.text = "CONTROLES PELEA // " + dev_tag
+		else:
+			var sch = "PES" if is_pes else "FIFA"
+			header.text = "CONTROLES (%s) // %s" % [sch, dev_tag]
+
+	var holder = root_panel.find_node("Columns", true, false)
+	if not holder:
 		return
-	for c in cols.get_children():
+	for c in holder.get_children():
 		c.queue_free()
 
-	# --- COLUMNA 1: MANDO PS4 / PS5 ---
-	var pad_box = VBoxContainer.new()
-	pad_box.add_constant_override("separation", 4)
-	pad_box.add_child(_make_lbl("MANDO PS4 / PS5", Color(0.0, 0.831373, 1.0, 1.0), 13, Label.ALIGN_CENTER))
-
 	var canvas = Control.new()
-	canvas.rect_min_size = Vector2(360, 200)
+	canvas.rect_min_size = Vector2(588, 294)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad_box.add_child(canvas)
+	holder.add_child(canvas)
 
-	# Silueta del mando
-	var body = Panel.new()
-	body.rect_position = Vector2(85, 58)
-	body.rect_size = Vector2(190, 84)
-	body.add_stylebox_override("panel", _make_box_style(Color(0.11, 0.14, 0.21, 0.98), Color(0.38, 0.52, 0.72, 0.9), 22, 2))
-	canvas.add_child(body)
-
-	var grip_l = Panel.new()
-	grip_l.rect_position = Vector2(85, 114)
-	grip_l.rect_size = Vector2(46, 56)
-	grip_l.add_stylebox_override("panel", _make_box_style(Color(0.11, 0.14, 0.21, 0.98), Color(0.38, 0.52, 0.72, 0.9), 16, 2))
-	canvas.add_child(grip_l)
-
-	var grip_r = Panel.new()
-	grip_r.rect_position = Vector2(229, 114)
-	grip_r.rect_size = Vector2(46, 56)
-	grip_r.add_stylebox_override("panel", _make_box_style(Color(0.11, 0.14, 0.21, 0.98), Color(0.38, 0.52, 0.72, 0.9), 16, 2))
-	canvas.add_child(grip_r)
-
-	# Touchpad + Share / Options
-	var touchpad = Panel.new()
-	touchpad.rect_position = Vector2(146, 66)
-	touchpad.rect_size = Vector2(68, 32)
-	touchpad.add_stylebox_override("panel", _make_box_style(Color(0.06, 0.08, 0.13, 1.0), Color(0.28, 0.36, 0.5, 0.9), 4, 1))
-	canvas.add_child(touchpad)
-
-	# L1 / R1
-	var l1 = Panel.new()
-	l1.rect_position = Vector2(98, 46)
-	l1.rect_size = Vector2(42, 14)
-	l1.add_stylebox_override("panel", _make_box_style(Color(0.18, 0.24, 0.34, 1.0), Color(0.0, 0.83, 1.0, 1.0), 4, 1))
-	canvas.add_child(l1)
-	var l1_txt = _make_lbl("L1", Color(1, 1, 1, 1), 10, Label.ALIGN_CENTER)
-	l1_txt.rect_position = Vector2(98, 45)
-	l1_txt.rect_size = Vector2(42, 14)
-	canvas.add_child(l1_txt)
-
-	var r1 = Panel.new()
-	r1.rect_position = Vector2(220, 46)
-	r1.rect_size = Vector2(42, 14)
-	r1.add_stylebox_override("panel", _make_box_style(Color(0.18, 0.24, 0.34, 1.0), Color(1.0, 0.25, 0.32, 1.0), 4, 1))
-	canvas.add_child(r1)
-	var r1_txt = _make_lbl("R1", Color(1, 1, 1, 1), 10, Label.ALIGN_CENTER)
-	r1_txt.rect_position = Vector2(220, 45)
-	r1_txt.rect_size = Vector2(42, 14)
-	canvas.add_child(r1_txt)
-
-	# Cruceta + Stick Izq
-	var dpad = Panel.new()
-	dpad.rect_position = Vector2(102, 74)
-	dpad.rect_size = Vector2(30, 30)
-	dpad.add_stylebox_override("panel", _make_box_style(Color(0.05, 0.07, 0.1, 1.0), Color(0.45, 0.55, 0.7, 0.9), 4, 1))
-	canvas.add_child(dpad)
-	var l_stick = Panel.new()
-	l_stick.rect_position = Vector2(138, 108)
-	l_stick.rect_size = Vector2(24, 24)
-	l_stick.add_stylebox_override("panel", _make_box_style(Color(0.05, 0.07, 0.1, 1.0), Color(0.0, 0.83, 1.0, 0.9), 12, 2))
-	canvas.add_child(l_stick)
-
-	# Botones frontales (Triángulo, Círculo, Cruz, Cuadrado)
-	var btn_specs = [
-		{"t": "Δ", "pos": Vector2(234, 68), "col": Color(0.25, 0.9, 0.45, 1.0)},
-		{"t": "O", "pos": Vector2(250, 82), "col": Color(1.0, 0.28, 0.32, 1.0)},
-		{"t": "X", "pos": Vector2(234, 96), "col": Color(0.28, 0.68, 1.0, 1.0)},
-		{"t": "□", "pos": Vector2(218, 82), "col": Color(0.92, 0.42, 0.82, 1.0)}
-	]
-	for b in btn_specs:
-		var bp = Panel.new()
-		bp.rect_position = b["pos"]
-		bp.rect_size = Vector2(15, 15)
-		bp.add_stylebox_override("panel", _make_box_style(Color(0.05, 0.07, 0.1, 1.0), b["col"], 7, 1))
-		canvas.add_child(bp)
-		var bl = _make_lbl(b["t"], b["col"], 10, Label.ALIGN_CENTER)
-		bl.rect_position = b["pos"] - Vector2(0, 1)
-		bl.rect_size = Vector2(15, 15)
-		canvas.add_child(bl)
-
-	# Líneas y etiquetas señalando cada control
-	canvas.add_child(_make_line(118, 22, 1, 24, Color(0.0, 0.83, 1.0, 0.8)))
-	var l1_lbl = _make_lbl("L1: Control/Pedir" if mode == "FOOTBALL" else "L1: Guardia", Color(0.75, 0.93, 1.0, 1), 10)
-	l1_lbl.rect_position = Vector2(4, 6)
-	canvas.add_child(l1_lbl)
-
-	canvas.add_child(_make_line(241, 22, 1, 24, Color(1.0, 0.35, 0.4, 0.8)))
-	var r1_lbl = _make_lbl("R1: Sprint/2x Auto" if mode == "FOOTBALL" else "R1: Esquive", Color(1.0, 0.75, 0.78, 1), 10)
-	r1_lbl.rect_position = Vector2(210, 6)
-	canvas.add_child(r1_lbl)
-
-	var l1r1_lbl = _make_lbl("L1+R1: Duelo (Furia 100%)", Color(1.0, 0.85, 0.25, 1.0), 10, Label.ALIGN_CENTER)
-	l1r1_lbl.rect_position = Vector2(85, 24)
-	l1r1_lbl.rect_size = Vector2(190, 16)
-	canvas.add_child(l1r1_lbl)
-
-	canvas.add_child(_make_line(62, 88, 40, 1, Color(0.6, 0.8, 1.0, 0.7)))
-	var move_lbl = _make_lbl("Stick/Cruceta:\nMover", Color(0.9, 0.95, 1.0, 1), 10)
-	move_lbl.rect_position = Vector2(2, 74)
-	canvas.add_child(move_lbl)
-
-	var sys_lbl = _make_lbl("Share: Tactica | Options: Pausa", Color(0.78, 0.84, 0.92, 1), 10, Label.ALIGN_CENTER)
-	sys_lbl.rect_position = Vector2(40, 176)
-	sys_lbl.rect_size = Vector2(280, 18)
-	canvas.add_child(sys_lbl)
-
-	var face_txt = ""
-	if mode == "FIGHT":
-		face_txt = "□: Combo | Δ: Fuerte | X: Patada\nL1+R1: Furia"
-	elif is_pes:
-		face_txt = "X: Pase | □: Tiro\nO: Centro | Δ: Hueco"
+	if use_pad:
+		_draw_gamepad_diagram(canvas, mode, is_pes, is_ps)
 	else:
-		face_txt = "X: Pase | O: Tiro\n□: Centro | Δ: Hueco"
-	canvas.add_child(_make_line(266, 88, 20, 1, Color(1.0, 0.85, 0.4, 0.8)))
-	var face_lbl = _make_lbl(face_txt, Color(1.0, 0.9, 0.55, 1), 10)
-	face_lbl.rect_position = Vector2(268, 72)
-	canvas.add_child(face_lbl)
+		_draw_keyboard_diagram(canvas, mode, is_pes)
 
-	cols.add_child(pad_box)
+static func _draw_gamepad_diagram(canvas: Control, mode: String, is_pes: bool, is_ps: bool) -> void:
+	# Silueta central limpia del mando (generada acorde al estilo cyan/asfalto)
+	var sil = _make_icon("controller_silhouette.png", Vector2(268, 198))
+	sil.rect_position = Vector2(152, 62)
+	canvas.add_child(sil)
 
-	# --- COLUMNA 2: TECLADO ---
-	var kb_box = VBoxContainer.new()
-	kb_box.add_constant_override("separation", 4)
-	kb_box.add_child(_make_lbl("TECLADO (SIN WASD)", Color(1.0, 0.82, 0.4, 1.0), 13, Label.ALIGN_CENTER))
+	var ic_lb = "playstation_trigger_l1.png" if is_ps else "xbox_lb.png"
+	var ic_rb = "playstation_trigger_r1.png" if is_ps else "xbox_rb.png"
+	var ic_stk = "playstation_stick_l.png" if is_ps else "xbox_stick_l.png"
+	var ic_sh = "playstation4_button_share.png" if is_ps else "xbox_button_view.png"
+	var ic_op = "playstation4_button_options.png" if is_ps else "xbox_button_menu.png"
+	var ic_top = "playstation_button_color_triangle.png" if is_ps else "xbox_button_color_y.png"
+	var ic_left = "playstation_button_color_square.png" if is_ps else "xbox_button_color_x.png"
+	var ic_right = "playstation_button_color_circle.png" if is_ps else "xbox_button_color_b.png"
+	var ic_bot = "playstation_button_color_cross.png" if is_ps else "xbox_button_color_a.png"
 
-	var keys = []
+	# Superior centro: [LB] + [RB] Duelo / Furia
+	var top_bar = HBoxContainer.new()
+	top_bar.rect_position = Vector2(158, 6)
+	top_bar.rect_size = Vector2(272, 26)
+	top_bar.alignment = BoxContainer.ALIGN_CENTER
+	top_bar.add_constant_override("separation", 4)
+	top_bar.add_child(_make_icon(ic_lb, Vector2(26, 20)))
+	top_bar.add_child(_make_lbl("+", Color(1, 0.84, 0.25, 1), 12, Label.ALIGN_CENTER))
+	top_bar.add_child(_make_icon(ic_rb, Vector2(26, 20)))
+	top_bar.add_child(_make_lbl("Duelo Furia 100%" if mode == "FOOTBALL" else "Ataque Furia", Color(1.0, 0.84, 0.25, 1.0), 11, Label.ALIGN_LEFT))
+	canvas.add_child(top_bar)
+
+	# Lado izquierdo: LB/L1 + Stick/Cruceta
+	var lb_desc = "Pedir / Manual" if mode == "FOOTBALL" else "Guardia"
+	_place_icon_row(canvas, 4, 46, ic_lb, Vector2(30, 22), lb_desc, Color(0.65, 0.92, 1.0, 1.0), false, 150.0)
+	canvas.add_child(_make_line(156, 56, 56, 2, Color(0.0, 0.83, 1.0, 0.75)))
+	canvas.add_child(_make_line(212, 56, 2, 22, Color(0.0, 0.83, 1.0, 0.75)))
+	canvas.add_child(_make_dot(212, 78, 6, Color(0.0, 0.83, 1.0, 0.95)))
+
+	var mv_txt = "Mover y Apuntar" if mode == "FOOTBALL" else "Mover / Saltar"
+	_place_icon_row(canvas, 4, 157, ic_stk, Vector2(26, 26), mv_txt, Color(0.90, 0.95, 1.0, 1.0), false, 150.0)
+	canvas.add_child(_make_line(156, 170, 88, 2, Color(0.85, 0.94, 1.0, 0.80)))
+	canvas.add_child(_make_dot(244, 170, 7, Color(0.85, 0.94, 1.0, 0.95)))
+
+	# Lado derecho superior: RB/R1
+	var rb_desc = "Sprint / 2x Auto" if mode == "FOOTBALL" else "Esquive"
+	_place_icon_row(canvas, 412, 46, ic_rb, Vector2(30, 22), rb_desc, Color(1.0, 0.72, 0.76, 1.0), true, 174.0)
+	canvas.add_child(_make_line(362, 56, 46, 2, Color(1.0, 0.35, 0.4, 0.75)))
+	canvas.add_child(_make_line(362, 56, 2, 22, Color(1.0, 0.35, 0.4, 0.75)))
+	canvas.add_child(_make_dot(362, 78, 6, Color(1.0, 0.35, 0.4, 0.95)))
+
+	# Lado derecho: 4 Botones Kenney con acciones claras y rutas L sin cruces
+	var act_top = "Pase al hueco" if mode == "FOOTBALL" else "Golpe Fuerte"
+	var act_left = ("Tiro (Mantener)" if is_pes else "Centro / Robo") if mode == "FOOTBALL" else "Combo Rapido"
+	var act_right = ("Centro / Robo" if is_pes else "Tiro (Mantener)") if mode == "FOOTBALL" else "Esquive"
+	var act_bot = "Pase / Robo" if mode == "FOOTBALL" else "Patada"
+
+	var col_top = Color(0.28, 0.92, 0.50, 1.0)
+	var col_right = Color(1.0, 0.38, 0.42, 1.0)
+	var col_bot = Color(0.36, 0.76, 1.0, 1.0)
+	var col_left = Color(0.94, 0.48, 0.84, 1.0)
+
+	# 1. Top (Y / Triangulo) -> centro en (364, 110)
+	canvas.add_child(_make_line(364, 110, 44, 2, col_top))
+	canvas.add_child(_make_dot(364, 110, 6, col_top))
+	_place_icon_row(canvas, 412, 98, ic_top, Vector2(24, 24), act_top, col_top, true, 174.0)
+
+	# 2. Right (B / Circulo) -> centro en (386, 129)
+	canvas.add_child(_make_line(386, 129, 2, 8, col_right))
+	canvas.add_child(_make_line(386, 136, 22, 2, col_right))
+	canvas.add_child(_make_dot(386, 129, 6, col_right))
+	_place_icon_row(canvas, 412, 124, ic_right, Vector2(24, 24), act_right, col_right, true, 174.0)
+
+	# 3. Bottom (A / Cruz) -> centro en (366, 148)
+	canvas.add_child(_make_line(366, 148, 2, 17, col_bot))
+	canvas.add_child(_make_line(366, 164, 42, 2, col_bot))
+	canvas.add_child(_make_dot(366, 148, 6, col_bot))
+	_place_icon_row(canvas, 412, 152, ic_bot, Vector2(24, 24), act_bot, col_bot, true, 174.0)
+
+	# 4. Left (X / Cuadrado) -> centro en (346, 129)
+	canvas.add_child(_make_line(346, 129, 2, 64, col_left))
+	canvas.add_child(_make_line(346, 192, 62, 2, col_left))
+	canvas.add_child(_make_dot(346, 129, 6, col_left))
+	_place_icon_row(canvas, 412, 180, ic_left, Vector2(24, 24), act_left, col_left, true, 174.0)
+
+	# Inferior centro: Tactica + Pausa
+	var sys_bar = HBoxContainer.new()
+	sys_bar.rect_position = Vector2(80, 260)
+	sys_bar.rect_size = Vector2(428, 26)
+	sys_bar.alignment = BoxContainer.ALIGN_CENTER
+	sys_bar.add_constant_override("separation", 10)
+	if mode == "FOOTBALL":
+		sys_bar.add_child(_make_icon(ic_sh, Vector2(22, 22)))
+		sys_bar.add_child(_make_lbl("Tactica", Color(0.84, 0.90, 0.98, 1.0), 11))
+		sys_bar.add_child(_make_lbl("  |  ", Color(0.45, 0.55, 0.70, 1.0), 11))
+	sys_bar.add_child(_make_icon(ic_op, Vector2(22, 22)))
+	sys_bar.add_child(_make_lbl("Pausa", Color(0.84, 0.90, 0.98, 1.0), 11))
+	canvas.add_child(sys_bar)
+
+static func _draw_keyboard_diagram(canvas: Control, mode: String, is_pes: bool) -> void:
+	# Teclas reales de Kenney Input Prompts
+	var q_txt = "Pedir/Manual" if mode == "FOOTBALL" else "Guardia"
+	var w_txt = "Sprint / 2x" if mode == "FOOTBALL" else "Esquive"
+	_place_kb_key(canvas, 38, 32, "keyboard_q.png", Vector2(44, 44), q_txt, Color(0.35, 0.90, 1.0, 1.0), false)
+	_place_kb_key(canvas, 148, 32, "keyboard_w.png", Vector2(44, 44), w_txt, Color(1.0, 0.40, 0.44, 1.0), false)
+
+	var a_txt = ("Tiro" if is_pes else "Centro") if mode == "FOOTBALL" else "Combo"
+	var s_txt = "Pase Hueco" if mode == "FOOTBALL" else "Fuerte"
+	_place_kb_key(canvas, 56, 98, "keyboard_a.png", Vector2(44, 44), a_txt, Color(0.94, 0.48, 0.84, 1.0), true)
+	_place_kb_key(canvas, 166, 98, "keyboard_s.png", Vector2(44, 44), s_txt, Color(0.28, 0.92, 0.50, 1.0), true)
+
+	var z_txt = "Pase / Robo" if mode == "FOOTBALL" else "Combo"
+	var x_txt = ("Centro" if is_pes else "Tiro (Carga)") if mode == "FOOTBALL" else "Fuerte"
+	_place_kb_key(canvas, 76, 174, "keyboard_z.png", Vector2(44, 44), z_txt, Color(0.36, 0.76, 1.0, 1.0), true)
+	_place_kb_key(canvas, 186, 174, "keyboard_x.png", Vector2(44, 44), x_txt, Color(1.0, 0.38, 0.42, 1.0), true)
+
 	if mode == "FIGHT":
-		keys = [
-			["Flechas", "Moverse / Saltar (Arriba)", Color(0.0, 0.83, 1.0, 0.9)],
-			["A / Z", "Golpe Combo", Color(0.92, 0.42, 0.82, 0.9)],
-			["X / S", "Golpe Fuerte", Color(0.25, 0.9, 0.45, 0.9)],
-			["C", "Patada", Color(0.28, 0.68, 1.0, 0.9)],
-			["A + X", "Ataque Furia", Color(1.0, 0.82, 0.3, 0.9)],
-			["Q / W", "Guardia / Esquive", Color(1.0, 0.28, 0.32, 0.9)],
-			["Enter/Esc", "Pausa / Opciones", Color(0.7, 0.8, 0.9, 0.9)]
-		]
-	else:
-		var z_act = "Pase corto"
-		var x_act = "Centro" if is_pes else "Disparo a puerta"
-		var s_act = "Disparo a puerta" if is_pes else "Centro / Bombeado"
-		keys = [
-			["Flechas", "Mover jugador", Color(0.0, 0.83, 1.0, 0.9)],
-			["Q", "Control / Pedir pase", Color(0.0, 0.83, 1.0, 0.9)],
-			["W", "Sprint / 2x Autopase", Color(1.0, 0.28, 0.32, 0.9)],
-			["Q + W", "Duelo en cancha (100%)", Color(1.0, 0.82, 0.3, 0.9)],
-			["Z", z_act, Color(0.28, 0.68, 1.0, 0.9)],
-			["X", x_act, Color(1.0, 0.28, 0.32, 0.9)],
-			["S", s_act, Color(0.92, 0.42, 0.82, 0.9)],
-			["A", "Pase al hueco", Color(0.25, 0.9, 0.45, 0.9)],
-			["Espacio", "Tactica (Share)", Color(0.7, 0.8, 0.9, 0.9)],
-			["Enter/Esc", "Pausa / Opciones", Color(0.7, 0.8, 0.9, 0.9)]
-		]
-	for k in keys:
-		kb_box.add_child(_make_keycap(k[0], k[1], k[2]))
+		_place_kb_key(canvas, 278, 174, "keyboard_c.png", Vector2(44, 44), "Patada", Color(0.36, 0.76, 1.0, 1.0), true)
 
-	cols.add_child(kb_box)
+	# Zona derecha: Tab, Enter/Esc y Cruceta de Flechas Kenney
+	_place_kb_key(canvas, 358, 30, "keyboard_tab.png", Vector2(46, 44), "Tactica" if mode == "FOOTBALL" else "", Color(0.8, 0.88, 0.96, 1.0), false)
+	_place_kb_key(canvas, 442, 30, "keyboard_enter.png", Vector2(46, 44), "Pausa", Color(1.0, 0.84, 0.35, 1.0), false)
+	_place_kb_key(canvas, 494, 30, "keyboard_escape.png", Vector2(46, 44), "", Color(1.0, 0.84, 0.35, 1.0), false)
+
+	_place_kb_key(canvas, 430, 108, "keyboard_arrow_up.png", Vector2(42, 42), "Saltar" if mode == "FIGHT" else "", Color(0.75, 0.90, 1.0, 1.0), false)
+	_place_kb_key(canvas, 384, 152, "keyboard_arrow_left.png", Vector2(42, 42), "", Color(0.75, 0.90, 1.0, 1.0), true)
+	_place_kb_key(canvas, 430, 152, "keyboard_arrow_down.png", Vector2(42, 42), "Mover y Apuntar", Color(0.84, 0.92, 1.0, 1.0), true)
+	_place_kb_key(canvas, 476, 152, "keyboard_arrow_right.png", Vector2(42, 42), "", Color(0.75, 0.90, 1.0, 1.0), true)
+
+	# Franja inferior: combinacion Furia / Tactica con iconos reales
+	var tip_bar = HBoxContainer.new()
+	tip_bar.rect_position = Vector2(40, 254)
+	tip_bar.rect_size = Vector2(508, 28)
+	tip_bar.alignment = BoxContainer.ALIGN_CENTER
+	tip_bar.add_constant_override("separation", 5)
+	if mode == "FOOTBALL":
+		tip_bar.add_child(_make_icon("keyboard_q.png", Vector2(24, 24)))
+		tip_bar.add_child(_make_lbl("+", Color(1, 0.84, 0.25, 1), 12))
+		tip_bar.add_child(_make_icon("keyboard_w.png", Vector2(24, 24)))
+		tip_bar.add_child(_make_lbl("Duelo (100%)", Color(1.0, 0.84, 0.25, 1.0), 11))
+		tip_bar.add_child(_make_lbl("   |   ", Color(0.45, 0.55, 0.70, 1.0), 11))
+		tip_bar.add_child(_make_icon("keyboard_space.png", Vector2(36, 24)))
+		tip_bar.add_child(_make_lbl("Cambiar Tactica", Color(0.84, 0.90, 0.98, 1.0), 11))
+	else:
+		tip_bar.add_child(_make_icon("keyboard_a.png", Vector2(24, 24)))
+		tip_bar.add_child(_make_lbl("+", Color(1, 0.84, 0.25, 1), 12))
+		tip_bar.add_child(_make_icon("keyboard_x.png", Vector2(24, 24)))
+		tip_bar.add_child(_make_lbl("Ataque Furia (100%)", Color(1.0, 0.84, 0.25, 1.0), 11))
+	canvas.add_child(tip_bar)

@@ -120,6 +120,7 @@ func _process_goal(ball: Node) -> void:
 
 	# Emitir señal para notificar a la UI u otros controladores
 	emit_signal("goal_scored", is_rival_goal, player_score, opponent_score)
+	_trigger_goal_celebration_juice(is_rival_goal)
 
 	# Reiniciar posición del balón al centro del campo (reseteando velocidad lineal y angular)
 	if ball.has_method("reset_ball"):
@@ -130,8 +131,59 @@ func _process_goal(ball: Node) -> void:
 			ball.angular_velocity = Vector3.ZERO
 		ball.global_transform.origin = reset_point
 
-	# Reiniciar posición de todos los actores (Jugador, IA)
+	# Reiniciar posición de todos los actores (Jugador, IA) y pausar brevemente para saque de centro
 	_reset_all_actors()
+	var tree = get_tree()
+	if tree:
+		for r in tree.get_nodes_in_group("match_rules"):
+			if r.has_method("trigger_kickoff_pause"):
+				r.trigger_kickoff_pause(is_rival_goal)
+				break
+
+func _trigger_goal_celebration_juice(is_player_goal: bool) -> void:
+	var tree = get_tree()
+	if not tree:
+		return
+	for c in tree.get_nodes_in_group("pitch_camera"):
+		if is_instance_valid(c) and c.has_method("add_trauma"):
+			c.add_trauma(0.48, 7.0)
+			break
+	var host = get_parent() if get_parent() else self
+	var burst = CPUParticles.new()
+	var smesh = SphereMesh.new()
+	smesh.radius = 0.22
+	smesh.height = 0.44
+	smesh.radial_segments = 8
+	smesh.rings = 4
+	var col = Color(0.25, 0.90, 1.0, 0.95) if is_player_goal else Color(1.0, 0.35, 0.22, 0.95)
+	var mat = SpatialMaterial.new()
+	mat.flags_transparent = true
+	mat.flags_unshaded = true
+	mat.albedo_color = col
+	smesh.material = mat
+	burst.mesh = smesh
+	burst.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	burst.amount = 36
+	burst.lifetime = 1.4
+	burst.one_shot = true
+	burst.explosiveness = 0.92
+	burst.direction = Vector3(0.0, 1.0, 0.0)
+	burst.spread = 65.0
+	burst.gravity = Vector3(0.0, -9.8, 0.0)
+	burst.initial_velocity = 11.5
+	burst.initial_velocity_random = 0.45
+	burst.scale_amount = 1.0
+	burst.scale_amount_random = 0.4
+	burst.color = col
+	burst.translation = global_transform.origin + Vector3(0.0, 1.4, 0.0)
+	burst.emitting = true
+	host.add_child(burst)
+	var t = Timer.new()
+	t.wait_time = 2.0
+	t.one_shot = true
+	t.autostart = true
+	t.connect("timeout", burst, "queue_free")
+	burst.add_child(t)
 
 func _find_mechanics() -> Object:
 	# 1. Buscar en nodos del grupo "player" (donde Player.gd instancia FootballMechanics)

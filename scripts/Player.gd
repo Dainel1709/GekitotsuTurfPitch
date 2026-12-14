@@ -2,6 +2,8 @@ extends KinematicBody
 
 class_name Player
 
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
 signal fury_changed(new_fury, max_fury)
 signal special_shot_executed()
 signal training_pass_executed(assisted)
@@ -85,34 +87,46 @@ var stun_timer: float = 0.0
 var is_in_brawl: bool = false
 var prev_both_triggers: bool = false
 var pitch_brawls_count: int = 0
+var _has_brawl_anchor: bool = false
+var _brawl_grants_ball: bool = false
+var _brawl_player_pos: Vector3 = Vector3.ZERO
+var _brawl_rival_pos: Vector3 = Vector3.ZERO
+var _brawl_player_facing: Vector3 = Vector3(0.0, 0.0, -1.0)
 
-var fallback_base_speed: float = 10.0
+var fallback_base_speed: float = 8.2
 var stamina: float = 100.0 setget set_stamina, get_stamina
 var max_stamina: float = 100.0 setget set_max_stamina, get_max_stamina
 var fallback_stamina: float = 100.0
 var fallback_max_stamina: float = 100.0
 
 var velocity: Vector3 = Vector3.ZERO
+var move_input_dir: Vector3 = Vector3.ZERO
+var expected_move_speed: float = 0.0
+var _pitch_action_timer: float = 0.0
+var _pass_target_ring: MeshInstance = null
+var _aim_arrow: MeshInstance = null
+var _brawl_target_ring: MeshInstance = null
 
 func _ready() -> void:
 	add_to_group("player")
 	_sync_pitch_bounds()
 
-	# Asignar material visual exclusivo para el jugador principal (azul eléctrico brillante)
-	var player_mat = SpatialMaterial.new()
-	player_mat.albedo_color = Color(0.10, 0.60, 1.0)
-	player_mat.roughness = 0.3
-	player_mat.emission_enabled = true
-	player_mat.emission = Color(0.05, 0.25, 0.5)
-	player_mat.emission_energy = 0.35
-	var player_mesh = get_node_or_null("PlayerMesh")
-	if player_mesh and player_mesh is MeshInstance:
-		player_mesh.material_override = player_mat
-	else:
-		for child in get_children():
-			if child is MeshInstance and child.name != "IndicatorRing":
-				child.material_override = player_mat
-				break
+	# Si FootballPitch aún no adjuntó el modelo 3D estilizado, mantener fallback azul en PlayerMesh
+	if not has_node("CharacterVisual"):
+		var player_mat = SpatialMaterial.new()
+		player_mat.albedo_color = Color(0.10, 0.60, 1.0)
+		player_mat.roughness = 0.3
+		player_mat.emission_enabled = true
+		player_mat.emission = Color(0.05, 0.25, 0.5)
+		player_mat.emission_energy = 0.35
+		var player_mesh = get_node_or_null("PlayerMesh")
+		if player_mesh and player_mesh is MeshInstance:
+			player_mesh.material_override = player_mat
+		else:
+			for child in get_children():
+				if child is MeshInstance and child.name != "IndicatorRing":
+					child.material_override = player_mat
+					break
 
 	# Conectar KickArea si existe en la escena
 	if has_node("KickArea"):
@@ -192,8 +206,13 @@ func _physics_process(delta: float) -> void:
 	if not can_move or stun_timer > 0.0:
 		if stun_timer > 0.0:
 			stun_timer = max(0.0, stun_timer - delta)
+			KitPalette.show_stun_ring(self, stun_timer > 0.0)
+		else:
+			KitPalette.show_stun_ring(self, false)
+		_hide_field_indicators()
 		velocity = Vector3.ZERO
 		return
+	KitPalette.show_stun_ring(self, false)
 
 	# 1. Resolver referencia al balón si es necesario
 	_resolve_ball_reference()
@@ -209,6 +228,8 @@ func _physics_process(delta: float) -> void:
 		tackle_cooldown = max(0.0, tackle_cooldown - delta)
 	if pass_receive_timer > 0.0:
 		pass_receive_timer = max(0.0, pass_receive_timer - delta)
+	if _pitch_action_timer > 0.0:
+		_pitch_action_timer = max(0.0, _pitch_action_timer - delta)
 		if pass_receive_timer <= 0.0:
 			expecting_pass = false
 	if foul_cooldown > 0.0:
@@ -241,6 +262,7 @@ func _physics_process(delta: float) -> void:
 	# 3. Transformar input 2D en movimiento 3D restringido a X y Z (Y = 0)
 	var move_direction := Vector3(input_2d.x, 0.0, input_2d.y)
 	var is_moving: bool = move_direction.length_squared() > 0.001
+	move_input_dir = move_direction.normalized() if is_moving else Vector3.ZERO
 
 	# Suavizado de facing_direction hacia las flechas de dirección o stick izquierdo (turn_speed = 16.0)
 	if is_moving:
@@ -250,15 +272,44 @@ func _physics_process(delta: float) -> void:
 		var smoothed_angle = lerp_angle(cur_angle, target_angle, clamp(turn_speed * delta, 0.0, 1.0))
 		facing_direction = Vector3(sin(smoothed_angle), 0.0, cos(smoothed_angle)).normalized()
 
-	# Pausa arbitral en saque de banda / meta / córner: permitir apuntar con flechas y sacar con Z
+	# Pausa arbitral: permitir a Ryu moverse libremente para desmarcarse en banda/córner/tiro libre/meta (salvo si él mismo saca o en saque inicial)
 	var tree_rules = get_tree()
 	if tree_rules:
 		var rules_list = tree_rules.get_nodes_in_group("match_rules")
 		if rules_list.size() > 0:
 			var mr = rules_list[0]
 			if "state" in mr and mr.state == 1: # MatchState.STOPPAGE
-				velocity = Vector3.ZERO
+				is_dribbling = false
+				is_ball_controlled = false
+				var r_type: String = mr.pending_restart_type if ("pending_restart_type" in mr) else ""
+				var is_ryu_taker: bool = ("active_restart_taker" in mr and mr.active_restart_taker == self)
 				var cross_down: bool = Input.is_action_pressed("psp_cross") or Input.is_key_pressed(KEY_Z)
+				if r_type in ["kickoff", "match_start"] or is_ryu_taker:
+					velocity = Vector3.ZERO
+					expected_move_speed = 0.0
+					KitPalette.update_pitch_locomotion(self, 0.0, false, _pitch_action_timer)
+				else:
+					var stop_sprint: bool = (Input.is_action_pressed("psp_r") or Input.is_key_pressed(KEY_W) or Input.is_joy_button_pressed(0, JOY_BUTTON_5)) and not is_exhausted
+					var stop_spd: float = fallback_base_speed * (1.48 if stop_sprint else 1.0)
+					expected_move_speed = stop_spd if is_moving else 0.0
+					velocity = Vector3(move_direction.x * stop_spd, 0.0, move_direction.z * stop_spd)
+					velocity = move_and_slide(velocity, Vector3.UP)
+					translation.x = clamp(translation.x, -field_half_x, field_half_x)
+					translation.z = clamp(translation.z, -field_half_z, field_half_z)
+					if "pending_restart_team" in mr and mr.pending_restart_team != 1 and "pending_restart_spot" in mr:
+						var diff_spot = translation - mr.pending_restart_spot
+						diff_spot.y = 0.0
+						if diff_spot.length() < 6.2:
+							var push_out = diff_spot.normalized() if diff_spot.length() > 0.01 else Vector3(0.0, 0.0, 1.0)
+							translation.x = clamp(mr.pending_restart_spot.x + push_out.x * 6.2, -field_half_x, field_half_x)
+							translation.z = clamp(mr.pending_restart_spot.z + push_out.z * 6.2, -field_half_z, field_half_z)
+					var stop_look: Vector3 = translation + facing_direction
+					stop_look.y = translation.y
+					if translation.distance_squared_to(stop_look) > 0.001:
+						look_at(stop_look, Vector3.UP)
+					var horiz_stop: float = Vector2(velocity.x, velocity.z).length()
+					KitPalette.update_pitch_locomotion(self, horiz_stop, stop_sprint, _pitch_action_timer)
+				_update_field_indicators(true)
 				if "awaiting_player_restart" in mr and mr.awaiting_player_restart and cross_down and not prev_btn_cross:
 					mr.execute_player_restart(facing_direction)
 				prev_btn_cross = cross_down
@@ -335,7 +386,7 @@ func _physics_process(delta: float) -> void:
 			mechanics.set_stamina(stamina)
 
 		var fatigue_mult: float = 0.8 if is_exhausted else 1.0
-		var sprint_mult: float = 1.6 if (is_sprinting and not is_exhausted) else 1.0
+		var sprint_mult: float = 1.48 if (is_sprinting and not is_exhausted) else 1.0
 		current_speed = fallback_base_speed * sprint_mult * fatigue_mult
 	else:
 		# Si enable_stamina_fatigue == false, ninguno sufre penalización de velocidad por cansancio
@@ -344,7 +395,7 @@ func _physics_process(delta: float) -> void:
 		fallback_stamina = max_stamina
 		if mechanics and mechanics.has_method("set_stamina"):
 			mechanics.set_stamina(max_stamina)
-		var sprint_mult: float = 1.6 if is_sprinting else 1.0
+		var sprint_mult: float = 1.48 if is_sprinting else 1.0
 		current_speed = fallback_base_speed * sprint_mult
 
 	# Impulso temporal de velocidad por autopase largo (knock-on boost = 0.45 s con 1.22x)
@@ -354,11 +405,14 @@ func _physics_process(delta: float) -> void:
 	# Conducción en Corto con botón L presionado (velocidad al 80% para recortes precisos)
 	if cur_btn_l and (is_dribbling or is_ball_controlled):
 		current_speed *= 0.8
+	elif is_dribbling or is_ball_controlled:
+		current_speed *= 0.95
 
 	# Reducción de velocidad mientras prepara un tiro cargado con Botón Cuadrado
 	if is_charging:
 		current_speed *= 0.65
 
+	expected_move_speed = current_speed if is_moving else 0.0
 	velocity.x = move_direction.x * current_speed
 	velocity.y = 0.0
 	velocity.z = move_direction.z * current_speed
@@ -403,17 +457,18 @@ func _physics_process(delta: float) -> void:
 				if foul_cooldown <= 0.0:
 					receive_foul(col.collider)
 
-	# Detección de contacto o disputa cercana con rivales para recibir falta
+	# Detección de contacto real o entrada cercana con rivales para recibir falta (sin falsos positivos por roce suave)
 	if foul_cooldown <= 0.0 and not is_in_brawl:
 		var opponents = get_tree().get_nodes_in_group("opponents")
 		for opp in opponents:
 			if opp != self and is_instance_valid(opp):
 				var opp_pos = opp.global_transform.origin
 				var dist_opp = global_transform.origin.distance_to(opp_pos)
+				var opp_spd: float = opp.velocity.length() if ("velocity" in opp) else 0.0
 				var ball_near: bool = false
 				if ball_ref and is_instance_valid(ball_ref):
-					ball_near = global_transform.origin.distance_to(ball_ref.global_transform.origin) <= 2.2
-				if dist_opp <= 1.4 and (is_dribbling or is_ball_controlled or ball_near):
+					ball_near = global_transform.origin.distance_to(ball_ref.global_transform.origin) <= 1.8
+				if dist_opp <= 1.12 and opp_spd >= 2.8 and (is_dribbling or is_ball_controlled or ball_near):
 					receive_foul(opp)
 					break
 
@@ -425,6 +480,166 @@ func _physics_process(delta: float) -> void:
 	target_look.y = translation.y
 	if translation.distance_squared_to(target_look) > 0.001:
 		look_at(target_look, Vector3.UP)
+
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	KitPalette.update_pitch_locomotion(self, horiz_speed, is_sprinting and not is_exhausted, _pitch_action_timer)
+	_update_indicator_ring_color()
+	_update_field_indicators(false)
+
+func _ensure_field_indicators() -> void:
+	var host = get_parent() if get_parent() else self
+	if not is_instance_valid(_pass_target_ring):
+		_pass_target_ring = MeshInstance.new()
+		_pass_target_ring.name = "PassTargetRing"
+		var c = CylinderMesh.new()
+		c.top_radius = 0.72
+		c.bottom_radius = 0.72
+		c.height = 0.02
+		c.radial_segments = 24
+		_pass_target_ring.mesh = c
+		_pass_target_ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var pm = SpatialMaterial.new()
+		pm.flags_transparent = true
+		pm.flags_unshaded = true
+		pm.albedo_color = Color(0.15, 0.90, 1.0, 0.42)
+		_pass_target_ring.material_override = pm
+		_pass_target_ring.visible = false
+		host.add_child(_pass_target_ring)
+
+	if not is_instance_valid(_brawl_target_ring):
+		_brawl_target_ring = MeshInstance.new()
+		_brawl_target_ring.name = "BrawlTargetRing"
+		var cb = CylinderMesh.new()
+		cb.top_radius = 0.84
+		cb.bottom_radius = 0.84
+		cb.height = 0.02
+		cb.radial_segments = 24
+		_brawl_target_ring.mesh = cb
+		_brawl_target_ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var bm = SpatialMaterial.new()
+		bm.flags_transparent = true
+		bm.flags_unshaded = true
+		bm.albedo_color = Color(1.0, 0.36, 0.14, 0.72)
+		_brawl_target_ring.material_override = bm
+		_brawl_target_ring.visible = false
+		host.add_child(_brawl_target_ring)
+
+	if not is_instance_valid(_aim_arrow):
+		_aim_arrow = MeshInstance.new()
+		_aim_arrow.name = "AimArrow"
+		var cone = CylinderMesh.new()
+		cone.top_radius = 0.01
+		cone.bottom_radius = 0.24
+		cone.height = 0.52
+		cone.radial_segments = 4
+		_aim_arrow.mesh = cone
+		_aim_arrow.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var am = SpatialMaterial.new()
+		am.flags_transparent = true
+		am.flags_unshaded = true
+		am.albedo_color = Color(1.0, 0.84, 0.24, 0.82)
+		_aim_arrow.material_override = am
+		_aim_arrow.visible = false
+		host.add_child(_aim_arrow)
+
+func _hide_field_indicators() -> void:
+	if is_instance_valid(_pass_target_ring):
+		_pass_target_ring.visible = false
+	if is_instance_valid(_brawl_target_ring):
+		_brawl_target_ring.visible = false
+	if is_instance_valid(_aim_arrow):
+		_aim_arrow.visible = false
+
+func _update_field_indicators(in_stoppage: bool = false) -> void:
+	if not is_inside_tree():
+		return
+	_ensure_field_indicators()
+
+	# 1. Receptor de pase asistido
+	var show_pass_ring: bool = (not in_stoppage) and (not manual_aim_mode) and (_is_ball_controlled() or is_dribbling or is_ball_in_kick_area)
+	if show_pass_ring:
+		var cand = _find_assisted_teammate(facing_direction)
+		var mate = cand.get("node", null)
+		if mate and mate is Spatial and is_instance_valid(mate):
+			var mp = mate.global_transform.origin
+			_pass_target_ring.global_transform.origin = Vector3(mp.x, 0.04, mp.z)
+			_pass_target_ring.visible = true
+		else:
+			_pass_target_ring.visible = false
+	else:
+		_pass_target_ring.visible = false
+
+	# 2. Flecha de apuntado en suelo (Manual, Cargando tiro o Saque parado)
+	var mr = _find_match_rules()
+	var is_restarting = (in_stoppage and mr and "awaiting_player_restart" in mr and mr.awaiting_player_restart)
+	var show_aim: bool = manual_aim_mode or is_charging or is_restarting
+	if show_aim:
+		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z).normalized()
+		if fdir.length_squared() < 0.01:
+			fdir = Vector3(0.0, 0.0, -1.0)
+		var my_p = global_transform.origin
+		_aim_arrow.global_transform.origin = Vector3(my_p.x + fdir.x * 1.25, 0.06, my_p.z + fdir.z * 1.25)
+		var yaw = atan2(fdir.x, fdir.z)
+		_aim_arrow.rotation = Vector3(deg2rad(90.0), yaw, 0.0)
+		_aim_arrow.scale = Vector3(1.0, 1.0, 0.22)
+		var am = _aim_arrow.material_override as SpatialMaterial
+		if am:
+			if is_charging:
+				am.albedo_color = Color(1.0, 0.35, 0.25, 0.90)
+			elif is_restarting:
+				am.albedo_color = Color(0.20, 0.92, 0.48, 0.88)
+			else:
+				am.albedo_color = Color(1.0, 0.84, 0.24, 0.82)
+		_aim_arrow.visible = true
+	else:
+		_aim_arrow.visible = false
+
+	# 3. Rival disponible para duelo cuando Furia == 100%
+	if fury >= 100.0 and not in_stoppage and not is_in_brawl:
+		var br_rival = _find_nearest_brawl_rival()
+		if br_rival and br_rival is Spatial and is_instance_valid(br_rival):
+			var rp = br_rival.global_transform.origin
+			var pulse = 0.55 + 0.35 * sin(OS.get_ticks_msec() * 0.01)
+			_brawl_target_ring.global_transform.origin = Vector3(rp.x, 0.045, rp.z)
+			var bm = _brawl_target_ring.material_override as SpatialMaterial
+			if bm:
+				bm.albedo_color.a = pulse
+			_brawl_target_ring.visible = true
+		else:
+			_brawl_target_ring.visible = false
+	else:
+		_brawl_target_ring.visible = false
+
+func _exit_tree() -> void:
+	for ind in [_pass_target_ring, _aim_arrow, _brawl_target_ring]:
+		if is_instance_valid(ind):
+			ind.queue_free()
+
+func _update_indicator_ring_color() -> void:
+	var ring = get_node_or_null("IndicatorRing")
+	if not ring or not (ring is MeshInstance):
+		return
+	var mat = ring.material_override if ring.material_override is SpatialMaterial else ring.get_active_material(0)
+	if not (mat is SpatialMaterial):
+		return
+	var target_col = Color(0.0, 0.82, 1.0, 0.85)
+	var target_scale = Vector3.ONE
+	if is_charging and shot_charge > 0.02:
+		var pulse = 1.0 + shot_charge * 0.42 + sin(OS.get_ticks_msec() * 0.018) * 0.08 * shot_charge
+		target_scale = Vector3(pulse, 1.0, pulse)
+		target_col = Color(0.15, 0.86, 1.0, 0.92).linear_interpolate(Color(1.0, 0.42, 0.16, 0.98), shot_charge)
+	elif is_exhausted:
+		target_col = Color(1.0, 0.22, 0.25, 0.90)
+	elif fury >= 100.0 or knock_on_boost_timer > 0.0:
+		target_col = Color(1.0, 0.82, 0.24, 0.95)
+	ring.scale = target_scale
+	mat.albedo_color = target_col
+	if mat.emission_enabled:
+		mat.emission = Color(target_col.r * 0.7, target_col.g * 0.7, target_col.b * 0.7, 1.0)
+
+func _trigger_pitch_action(anim_name: String, dur: float, speed_scale: float = 1.0) -> void:
+	_pitch_action_timer = dur
+	KitPalette.trigger_pitch_action(self, anim_name, speed_scale)
 
 func _update_ball_dribble(delta: float, is_moving: bool, is_sprinting: bool) -> void:
 	if kick_cooldown > 0.0:
@@ -504,7 +719,9 @@ func _update_ball_dribble(delta: float, is_moving: bool, is_sprinting: bool) -> 
 		else:
 			target_dist = 1.0
 
-		var target_pos: Vector3 = player_pos + facing_direction * target_dist
+		var right_vec: Vector3 = facing_direction.cross(Vector3.UP)
+		right_vec = right_vec.normalized() if right_vec.length_squared() > 0.001 else Vector3(1.0, 0.0, 0.0)
+		var target_pos: Vector3 = player_pos + facing_direction * target_dist + right_vec * 0.24
 		var to_target: Vector3 = target_pos - ball_pos
 		to_target.y = 0.0
 
@@ -585,6 +802,9 @@ func _execute_knock_on() -> void:
 	var knock_dir = facing_direction.normalized()
 	var knock_speed: float = 17.5
 	ball_ref.linear_velocity = Vector3(knock_dir.x * knock_speed, 0.06, knock_dir.z * knock_speed)
+	_trigger_pitch_action("futbol_pase_correr", 0.28, 1.25)
+	_trigger_camera_juice(0.14, 1.5)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.80), 0.32, 1.25, 0.22)
 	var ball_radius: float = 0.25
 	ball_ref.angular_velocity = Vector3(
 		knock_dir.z * knock_speed / ball_radius,
@@ -688,21 +908,22 @@ func _handle_ppsspp_actions(delta: float) -> void:
 			shot_charge = 0.0
 
 func _get_action_direction() -> Vector3:
-	var dir = facing_direction
+	var dir = Vector3(facing_direction.x, 0.0, facing_direction.z)
+	if dir.length_squared() < 0.001:
+		dir = Vector3(0.0, 0.0, -1.0)
+	else:
+		dir = dir.normalized()
 	if manual_aim_mode:
 		return dir
 
 	if not ball_ref or not is_instance_valid(ball_ref):
 		return dir
 
-	var dist_to_ball = translation.distance_to(ball_ref.translation)
+	# Mantener dirección pura de la mirada/movimiento sin desviar hacia la posición lateral del balón
 	if velocity.length_squared() > 1.0:
-		dir = (facing_direction * 0.7 + velocity.normalized() * 0.3).normalized()
-	elif dist_to_ball > 0.01:
-		var to_ball = (ball_ref.global_transform.origin - global_transform.origin)
-		to_ball.y = 0.0
-		if to_ball.length_squared() > 0.01:
-			dir = (facing_direction * 0.4 + to_ball.normalized() * 0.6).normalized()
+		var vel_xz = Vector3(velocity.x, 0.0, velocity.z)
+		if vel_xz.length_squared() > 0.01:
+			dir = (dir * 0.72 + vel_xz.normalized() * 0.28).normalized()
 
 	return dir
 
@@ -778,6 +999,8 @@ func _execute_tackle() -> void:
 		tackle_cooldown = 0.45
 		_record_player_touch()
 		add_fury(8.0 * fury_gain_mult)
+		_trigger_camera_juice(0.22, 1.8)
+		_spawn_impact_ring(my_pos, Color(0.25, 0.95, 0.65, 0.90), 0.35, 1.65, 0.26)
 		print("[Player] ¡ENTRADA / ROBO exitoso! Balón recuperado (Tackle). +8 Furia.")
 	elif dist_to_ball <= 1.8 and ball_ref.linear_velocity.length() < 18.0:
 		# Balón suelto cerca: tomar control directo
@@ -787,6 +1010,8 @@ func _execute_tackle() -> void:
 		tackle_cooldown = 0.45
 		_record_player_touch()
 		add_fury(8.0 * fury_gain_mult)
+		_trigger_camera_juice(0.16, 1.2)
+		_spawn_impact_ring(my_pos, Color(0.25, 0.95, 0.65, 0.85), 0.32, 1.40, 0.22)
 		print("[Player] Balón suelto controlado con entrada. +8 Furia.")
 	else:
 		# Entrada fallida
@@ -864,7 +1089,7 @@ func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
 			continue
 		var dir_to_t: Vector3 = to_t.normalized()
 		var dot: float = base_dir.dot(dir_to_t)
-		if dot < 0.35:
+		if dot < 0.50:
 			continue
 
 		var role_penalty: float = 0.6 if ("role" in t and t.role == "goalkeeper") else 0.0
@@ -896,6 +1121,7 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 		target_node = assist_info["node"]
 		var target_pos: Vector3 = target_node.global_transform.origin
 		var target_dir: Vector3 = assist_info["dir"]
+		var aim_point: Vector3 = target_pos
 
 		if pass_type == "through":
 			var lead_offset: Vector3 = Vector3(0, 0, -3.5)
@@ -906,13 +1132,19 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 			var lead_pos: Vector3 = target_pos + lead_offset
 			lead_pos.x = clamp(lead_pos.x, -field_half_x + 1.5, field_half_x - 1.5)
 			lead_pos.z = clamp(lead_pos.z, -field_half_z + 1.5, field_half_z - 1.5)
+			aim_point = lead_pos
 			var to_lead: Vector3 = lead_pos - global_transform.origin
 			to_lead.y = 0.0
 			if to_lead.length() > 0.5:
 				target_dir = to_lead.normalized()
 				dist = to_lead.length()
-		elif pass_type == "short" and "velocity" in target_node and target_node.velocity.length_squared() > 0.5:
-			var s_lead: Vector3 = target_pos + target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.22, 0.4, 1.6)
+		elif pass_type == "short" and "velocity" in target_node and target_node.velocity.length_squared() > 0.4:
+			var est_spd: float = clamp(dist * 0.85 + 6.8, 10.5, 20.0)
+			var lead_t: float = clamp((dist / est_spd) * 0.45, 0.15, 0.65)
+			var s_lead: Vector3 = target_pos + Vector3(target_node.velocity.x, 0.0, target_node.velocity.z) * lead_t
+			s_lead.x = clamp(s_lead.x, -field_half_x + 1.5, field_half_x - 1.5)
+			s_lead.z = clamp(s_lead.z, -field_half_z + 1.5, field_half_z - 1.5)
+			aim_point = s_lead
 			var to_s: Vector3 = s_lead - global_transform.origin
 			to_s.y = 0.0
 			if to_s.length() > 0.5:
@@ -922,15 +1154,24 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 			var lob_lead: Vector3 = target_pos
 			if "velocity" in target_node and target_node.velocity.length_squared() > 0.5:
 				lob_lead += target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.35, 1.0, 2.8)
+			aim_point = lob_lead
 			var to_l: Vector3 = lob_lead - global_transform.origin
 			to_l.y = 0.0
 			if to_l.length() > 0.5:
 				target_dir = to_l.normalized()
 				dist = to_l.length()
 
-		# Alta precisión hacia el compañero/espacio respetando la orientación elegida
-		var assist_weight: float = 0.82 if pass_type == "short" else 0.78
+		# Máxima precisión hacia el compañero/espacio elegido
+		var assist_weight: float = 0.98 if pass_type == "short" else 0.95
 		final_dir = (base_dir * (1.0 - assist_weight) + target_dir * assist_weight).normalized()
+
+		return {
+			"dir": final_dir,
+			"dist": dist,
+			"assisted": has_assist,
+			"node": target_node,
+			"target_pos": aim_point
+		}
 
 	return {
 		"dir": final_dir,
@@ -938,6 +1179,28 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 		"assisted": has_assist,
 		"node": target_node
 	}
+
+func _align_ball_to_dominant_foot(kick_dir: Vector3, forward_dist: float = 0.78) -> void:
+	if not ball_ref or not is_instance_valid(ball_ref):
+		return
+	var fdir = Vector3(kick_dir.x, 0.0, kick_dir.z)
+	if fdir.length_squared() > 0.001:
+		fdir = fdir.normalized()
+	else:
+		fdir = Vector3(facing_direction.x, 0.0, facing_direction.z).normalized()
+	if fdir.length_squared() < 0.001:
+		fdir = Vector3(0.0, 0.0, -1.0)
+	var right_vec: Vector3 = fdir.cross(Vector3.UP)
+	right_vec = right_vec.normalized() if right_vec.length_squared() > 0.001 else Vector3(1.0, 0.0, 0.0)
+	ball_ref.global_transform.origin = Vector3(
+		global_transform.origin.x + fdir.x * forward_dist + right_vec.x * 0.26,
+		max(ball_ref.global_transform.origin.y, 0.25),
+		global_transform.origin.z + fdir.z * forward_dist + right_vec.z * 0.26
+	)
+
+func _pick_motion_anim(quiet_anim: String, run_anim: String) -> String:
+	var hspd: float = Vector2(velocity.x, velocity.z).length()
+	return run_anim if hspd > 2.2 else quiet_anim
 
 # --- Botón X: Pase Corto Raso ---
 func _execute_short_pass() -> void:
@@ -947,13 +1210,23 @@ func _execute_short_pass() -> void:
 	var base_dir = _get_action_direction()
 	var assist_data = _get_assisted_pass_vector(base_dir, "short")
 	var pass_dir: Vector3 = assist_data["dir"]
-	var pass_impulse: Vector3 = Vector3.ZERO
+	if not assist_data["assisted"]:
+		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
+		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
+	_align_ball_to_dominant_foot(pass_dir, 0.78)
 
 	var pass_speed: float = clamp(fallback_pass_force, 8.5, 12.5)
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.72 + 5.2, 8.5, 16.5)
+		var dist_exact: float = assist_data["dist"]
+		if assist_data.has("target_pos"):
+			var to_exact: Vector3 = assist_data["target_pos"] - ball_ref.global_transform.origin
+			to_exact.y = 0.0
+			if to_exact.length_squared() > 0.04:
+				pass_dir = to_exact.normalized()
+				dist_exact = to_exact.length()
+		pass_speed = clamp(dist_exact * 0.85 + 6.8, 10.5, 20.0)
 
-	pass_impulse = Vector3(pass_dir.x * pass_speed, 0.12, pass_dir.z * pass_speed)
+	var pass_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.12, pass_dir.z * pass_speed)
 
 	var target_node = assist_data.get("node", null)
 	if target_node and is_instance_valid(target_node):
@@ -965,6 +1238,9 @@ func _execute_short_pass() -> void:
 
 	ball_ref.linear_velocity = pass_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	_trigger_pitch_action(_pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.38, 1.15)
+	_trigger_camera_juice(0.12, 0.8)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.85), 0.32, 1.30, 0.24)
 	_record_player_touch()
 	drain_stamina(4.0)
 	add_fury(8.0 * fury_gain_mult)
@@ -982,15 +1258,25 @@ func _execute_lob_pass() -> void:
 	var base_dir = _get_action_direction()
 	var assist_data = _get_assisted_pass_vector(base_dir, "lob")
 	var pass_dir: Vector3 = assist_data["dir"]
-	var lob_impulse: Vector3 = Vector3.ZERO
+	if not assist_data["assisted"]:
+		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
+		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
+	_align_ball_to_dominant_foot(pass_dir, 0.80)
 
 	var pass_speed: float = clamp(fallback_lob_force, 11.0, 15.5)
 	var lob_vy: float = 6.2
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.65 + 5.5, 10.0, 17.5)
-		lob_vy = clamp(5.8 + assist_data["dist"] * 0.08, 5.8, 7.6)
+		var dist_exact: float = assist_data["dist"]
+		if assist_data.has("target_pos"):
+			var to_exact: Vector3 = assist_data["target_pos"] - ball_ref.global_transform.origin
+			to_exact.y = 0.0
+			if to_exact.length_squared() > 0.04:
+				pass_dir = to_exact.normalized()
+				dist_exact = to_exact.length()
+		pass_speed = clamp(dist_exact * 0.72 + 6.2, 10.5, 18.5)
+		lob_vy = clamp(5.8 + dist_exact * 0.08, 5.8, 7.6)
 
-	lob_impulse = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
+	var lob_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, lob_vy, pass_dir.z * pass_speed)
 
 	var target_node = assist_data.get("node", null)
 	if target_node and is_instance_valid(target_node):
@@ -1002,6 +1288,10 @@ func _execute_lob_pass() -> void:
 
 	ball_ref.linear_velocity = lob_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
+	_trigger_camera_juice(0.20, 1.8)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.95, 0.82, 0.28, 0.88), 0.35, 1.55, 0.26)
+	_spawn_ball_shot_trail(0.28, Color(0.95, 0.85, 0.35, 0.75))
 	_record_player_touch()
 	drain_stamina(6.0)
 	add_fury(10.0 * fury_gain_mult)
@@ -1019,13 +1309,23 @@ func _execute_through_pass() -> void:
 	var base_dir = _get_action_direction()
 	var assist_data = _get_assisted_pass_vector(base_dir, "through")
 	var pass_dir: Vector3 = assist_data["dir"]
-	var through_impulse: Vector3 = Vector3.ZERO
+	if not assist_data["assisted"]:
+		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
+		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
+	_align_ball_to_dominant_foot(pass_dir, 0.80)
 
 	var pass_speed: float = clamp(fallback_through_force, 12.0, 16.0)
 	if assist_data["assisted"]:
-		pass_speed = clamp(assist_data["dist"] * 0.78 + 6.0, 11.0, 19.5)
+		var dist_exact: float = assist_data["dist"]
+		if assist_data.has("target_pos"):
+			var to_exact: Vector3 = assist_data["target_pos"] - ball_ref.global_transform.origin
+			to_exact.y = 0.0
+			if to_exact.length_squared() > 0.04:
+				pass_dir = to_exact.normalized()
+				dist_exact = to_exact.length()
+		pass_speed = clamp(dist_exact * 0.88 + 7.2, 12.0, 21.5)
 
-	through_impulse = Vector3(pass_dir.x * pass_speed, 0.25, pass_dir.z * pass_speed)
+	var through_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.25, pass_dir.z * pass_speed)
 
 	var target_node = assist_data.get("node", null)
 	if target_node and is_instance_valid(target_node):
@@ -1037,6 +1337,10 @@ func _execute_through_pass() -> void:
 
 	ball_ref.linear_velocity = through_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	_trigger_pitch_action(_pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.38, 1.15)
+	_trigger_camera_juice(0.16, 1.2)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.35, 0.95, 0.70, 0.88), 0.32, 1.40, 0.24)
+	_spawn_ball_shot_trail(0.25, Color(0.35, 0.95, 0.75, 0.70))
 	_record_player_touch()
 	drain_stamina(7.0)
 	add_fury(12.0 * fury_gain_mult)
@@ -1054,8 +1358,13 @@ func _execute_kick() -> void:
 	var kick_dir = _get_action_direction()
 	var kick_impulse: Vector3 = _calculate_kick_vector(kick_dir, shot_charge)
 
+	_align_ball_to_dominant_foot(kick_dir, 0.82)
 	ball_ref.apply_central_impulse(kick_impulse)
 	ball_ref.angular_velocity = Vector3(kick_impulse.z * 1.4, 2.5, -kick_impulse.x * 1.4)
+	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
+	_trigger_camera_juice(0.22 + shot_charge * 0.26, 2.0 + shot_charge * 3.5)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(1.0, 0.65, 0.22, 0.92), 0.38, 1.85 + shot_charge * 0.65, 0.30)
+	_spawn_ball_shot_trail(0.38, Color(1.0, 0.65, 0.20, 0.85))
 	_record_player_touch()
 	var stamina_cost = 8.0 + shot_charge * 14.0
 	drain_stamina(stamina_cost)
@@ -1089,12 +1398,17 @@ func _execute_special_shot() -> void:
 	var shot_speed: float = 38.0 * kick_power_mult
 	var special_impulse = Vector3(shot_dir.x * shot_speed, 2.8, shot_dir.z * shot_speed)
 
+	_align_ball_to_dominant_foot(shot_dir, 0.84)
 	ball_ref.linear_velocity = special_impulse
 	ball_ref.apply_central_impulse(special_impulse)
 	ball_ref.angular_velocity = Vector3(special_impulse.z * 1.8, 4.0, -special_impulse.x * 1.8)
+	_trigger_pitch_action("futbol_tiro_especial", 0.65, 1.2)
 	_record_player_touch()
 
 	_flash_ball()
+	_trigger_camera_juice(0.55, 6.0)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(1.0, 0.85, 0.20, 1.0), 0.45, 2.8, 0.38)
+	_spawn_ball_shot_trail(0.55, Color(1.0, 0.82, 0.15, 0.95))
 	drain_stamina(12.0)
 	kick_cooldown = 0.35
 	is_dribbling = false
@@ -1118,6 +1432,94 @@ func _flash_ball() -> void:
 				if mat and is_instance_valid(mat):
 					mat.emission_enabled = orig_emission
 					mat.emission = orig_color
+
+func _trigger_camera_juice(trauma: float, fov_impulse: float = 0.0) -> void:
+	var tree = get_tree()
+	if not tree:
+		return
+	var cams = tree.get_nodes_in_group("pitch_camera")
+	for c in cams:
+		if is_instance_valid(c) and c.has_method("add_trauma"):
+			c.add_trauma(trauma, fov_impulse)
+			return
+	var vp = get_viewport()
+	if vp:
+		var cam = vp.get_camera()
+		if cam and is_instance_valid(cam) and cam.has_method("add_trauma"):
+			cam.add_trauma(trauma, fov_impulse)
+
+func _spawn_impact_ring(pos: Vector3, col: Color, start_r: float = 0.35, end_r: float = 1.65, dur: float = 0.28) -> void:
+	var host = get_parent()
+	if not host or not is_inside_tree():
+		return
+	var ring = MeshInstance.new()
+	var torus = TorusMesh.new()
+	torus.inner_radius = 0.78
+	torus.outer_radius = 1.0
+	torus.rings = 24
+	torus.ring_segments = 8
+	ring.mesh = torus
+	ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	var mat = SpatialMaterial.new()
+	mat.flags_transparent = true
+	mat.flags_unshaded = true
+	mat.albedo_color = col
+	ring.material_override = mat
+	ring.translation = Vector3(pos.x, 0.06, pos.z)
+	ring.scale = Vector3(start_r, 0.35, start_r)
+	host.add_child(ring)
+	var tw = Tween.new()
+	ring.add_child(tw)
+	tw.interpolate_property(ring, "scale", Vector3(start_r, 0.35, start_r), Vector3(end_r, 0.15, end_r), dur, Tween.TRANS_CUBIC, Tween.EASE_OUT)
+	tw.interpolate_property(mat, "albedo_color", col, Color(col.r, col.g, col.b, 0.0), dur, Tween.TRANS_QUAD, Tween.EASE_OUT)
+	tw.connect("tween_all_completed", ring, "queue_free")
+	tw.start()
+
+func _spawn_ball_shot_trail(dur: float = 0.32, col: Color = Color(1.0, 0.72, 0.2, 0.75)) -> void:
+	if not ball_ref or not is_instance_valid(ball_ref) or not is_inside_tree():
+		return
+	var p = CPUParticles.new()
+	var smesh = SphereMesh.new()
+	smesh.radius = 0.14
+	smesh.height = 0.28
+	smesh.radial_segments = 8
+	smesh.rings = 4
+	var mat = SpatialMaterial.new()
+	mat.flags_transparent = true
+	mat.flags_unshaded = true
+	mat.albedo_color = col
+	smesh.material = mat
+	p.mesh = smesh
+	p.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	p.amount = 16
+	p.lifetime = dur
+	p.one_shot = true
+	p.explosiveness = 0.15
+	p.local_coords = false
+	p.gravity = Vector3(0.0, -0.5, 0.0)
+	p.initial_velocity = 1.2
+	p.scale_amount = 1.0
+	p.scale_amount_random = 0.3
+	p.color = col
+	p.emitting = true
+	ball_ref.add_child(p)
+	var t = Timer.new()
+	t.wait_time = dur + 0.4
+	t.one_shot = true
+	t.autostart = true
+	t.connect("timeout", p, "queue_free")
+	p.add_child(t)
+
+func get_predicted_velocity() -> Vector3:
+	if move_input_dir.length_squared() > 0.01:
+		var spd: float = max(expected_move_speed, Vector2(velocity.x, velocity.z).length())
+		if spd < 0.5:
+			spd = fallback_base_speed
+		return move_input_dir * spd
+	var hvel := Vector3(velocity.x, 0.0, velocity.z)
+	if hvel.length_squared() > 0.25:
+		return hvel * 0.45
+	return Vector3.ZERO
 
 # --- Detección de Rivales y Compañeros para Posesión de Balón ---
 func _is_rival_near_ball(ball_pos: Vector3, max_dist: float = 2.2) -> bool:
@@ -1383,7 +1785,7 @@ func get_facing_direction() -> Vector3:
 # ---------------------------------------------------------------------------
 # Sistema de Duelo Superpuesto en Cancha (Pitch Brawl) y Aturdimiento
 # ---------------------------------------------------------------------------
-func set_stun(duration: float = 3.5) -> void:
+func set_stun(duration: float = 8.0) -> void:
 	stun_timer = max(0.0, duration)
 	velocity = Vector3.ZERO
 
@@ -1450,6 +1852,38 @@ func _show_brawl_warning_in_hud(msg: String) -> void:
 	if hud and hud.has_method("show_brawl_warning"):
 		hud.show_brawl_warning(msg)
 
+func _should_duel_grant_ball(rival) -> bool:
+	if is_ball_controlled or is_dribbling:
+		return true
+	if not rival or not is_instance_valid(rival):
+		return false
+	if ("has_ball" in rival and rival.has_ball) or ("is_dribbling" in rival and rival.is_dribbling):
+		return true
+	var tree_now = get_tree()
+	if (not ball_ref or not is_instance_valid(ball_ref)) and tree_now:
+		for b in tree_now.get_nodes_in_group("ball"):
+			if b is RigidBody:
+				ball_ref = b
+				break
+	if not ball_ref or not is_instance_valid(ball_ref) or not ("global_transform" in rival):
+		return false
+	var bpos = ball_ref.global_transform.origin
+	var rpos = rival.global_transform.origin
+	var rival_dist = Vector2(rpos.x - bpos.x, rpos.z - bpos.z).length()
+	if not tree_now:
+		return false
+	for grp_n in ["teammates", "opponents", "player"]:
+		for act in tree_now.get_nodes_in_group(grp_n):
+			if act == rival or not (act is Spatial) or not is_instance_valid(act):
+				continue
+			if "is_sent_off" in act and act.is_sent_off:
+				continue
+			var apos = act.global_transform.origin
+			var adist = Vector2(apos.x - bpos.x, apos.z - bpos.z).length()
+			if adist < rival_dist - 0.15:
+				return false
+	return true
+
 func trigger_pitch_brawl(instant: bool = false) -> bool:
 	return _trigger_pitch_brawl(instant)
 
@@ -1465,9 +1899,25 @@ func _trigger_pitch_brawl(instant: bool = false) -> bool:
 
 	is_in_brawl = true
 
-	# 1. Transición cinematográfica: Zoom rápido de PitchCamera al punto medio entre Ryu y el rival
+	# Guardar posición exacta de Ryu y del rival para mantener el dinamismo al volver
 	var my_pos = global_transform.origin
 	var rival_pos = rival.global_transform.origin if "global_transform" in rival else my_pos
+	_has_brawl_anchor = true
+	_brawl_grants_ball = _should_duel_grant_ball(rival)
+	_brawl_player_pos = my_pos
+	_brawl_rival_pos = rival_pos
+	_brawl_player_facing = facing_direction
+	velocity = Vector3.ZERO
+	if (not ball_ref or not is_instance_valid(ball_ref)) and get_tree():
+		for b in get_tree().get_nodes_in_group("ball"):
+			if b is RigidBody:
+				ball_ref = b
+				break
+	if _brawl_grants_ball and ball_ref and is_instance_valid(ball_ref):
+		ball_ref.linear_velocity = Vector3.ZERO
+		ball_ref.angular_velocity = Vector3.ZERO
+
+	# 1. Transición cinematográfica: Zoom rápido de PitchCamera al punto medio entre Ryu y el rival
 	var midpoint: Vector3 = (my_pos + rival_pos) * 0.5
 
 	var cam = _find_pitch_camera()
@@ -1505,6 +1955,20 @@ func start_pitch_brawl(rival = null):
 	is_in_brawl = true
 	var my_pos = global_transform.origin
 	var rival_pos = rival.global_transform.origin if "global_transform" in rival else my_pos
+	_has_brawl_anchor = true
+	_brawl_grants_ball = _should_duel_grant_ball(rival)
+	_brawl_player_pos = my_pos
+	_brawl_rival_pos = rival_pos
+	_brawl_player_facing = facing_direction
+	velocity = Vector3.ZERO
+	if (not ball_ref or not is_instance_valid(ball_ref)) and get_tree():
+		for b in get_tree().get_nodes_in_group("ball"):
+			if b is RigidBody:
+				ball_ref = b
+				break
+	if _brawl_grants_ball and ball_ref and is_instance_valid(ball_ref):
+		ball_ref.linear_velocity = Vector3.ZERO
+		ball_ref.angular_velocity = Vector3.ZERO
 	var midpoint: Vector3 = (my_pos + rival_pos) * 0.5
 
 	var cam = _find_pitch_camera()
@@ -1580,6 +2044,21 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	if brawl_layer and is_instance_valid(brawl_layer):
 		brawl_layer.queue_free()
 
+	# 1b. Restaurar posición exacta donde comenzó el duelo (gane o pierda)
+	var grant_ball: bool = _brawl_grants_ball
+	_brawl_grants_ball = false
+	if _has_brawl_anchor:
+		global_transform.origin = _brawl_player_pos
+		facing_direction = _brawl_player_facing
+		velocity = Vector3.ZERO
+		if rival and is_instance_valid(rival) and "global_transform" in rival:
+			rival.global_transform.origin = _brawl_rival_pos
+			if "velocity" in rival:
+				rival.velocity = Vector3.ZERO
+			if "target_velocity" in rival:
+				rival.target_velocity = Vector3.ZERO
+		_has_brawl_anchor = false
+
 	# 2. Restaurar zoom de PitchCamera suavemente
 	var cam = _find_pitch_camera()
 	if cam and cam.has_method("reset_cinematic_zoom"):
@@ -1594,36 +2073,94 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	if hud and hud.has_method("play_brawl_exit_transition"):
 		hud.play_brawl_exit_transition()
 	if hud and hud.has_method("show_duel_result"):
-		var result_msg = "¡RIVAL NOQUEADO EN EL CÉSPED!" if player_won else "¡RYU ATURDIDO!"
+		var result_msg = ("¡RIVAL NOQUEADO! +BALÓN Y ADRENALINA" if grant_ball else "¡RIVAL NOQUEADO! +ADRENALINA") if player_won else "¡RYU ATURDIDO!"
 		hud.show_duel_result(result_msg, player_won)
 
-	# 5. Aplicar aturdimiento temporal
+	# 5. Recompensas por victoria (balón solo si el rival lo tenía o era el más cercano, adrenalina, debuff rival) o KO a Ryu
+	var tree_now = get_tree()
 	if player_won:
 		if rival and is_instance_valid(rival):
-			if "stun_timer" in rival:
-				rival.stun_timer = 7.0
-			elif rival.has_method("set_stun"):
-				rival.set_stun(7.0)
+			if rival.has_method("set_stun"):
+				rival.set_stun(14.0)
+			elif "stun_timer" in rival:
+				rival.stun_timer = 14.0
+			if "post_stun_debuff_timer" in rival:
+				rival.post_stun_debuff_timer = 15.0
+			if "possession_cooldown" in rival:
+				rival.possession_cooldown = 2.0
 			if "velocity" in rival:
 				rival.velocity = Vector3.ZERO
 			if "target_velocity" in rival:
 				rival.target_velocity = Vector3.ZERO
-		print("[Player] ¡Ryu venció en el duelo! Rival aturdido por 7.0s.")
+		if grant_ball:
+			# Quitar posesión previa a cualquier NPC y entregar balón directo al pie derecho de Ryu
+			if tree_now:
+				for grp_n in ["teammates", "opponents"]:
+					for npc in tree_now.get_nodes_in_group(grp_n):
+						if npc and is_instance_valid(npc):
+							if "has_ball" in npc:
+								npc.has_ball = false
+							if "is_dribbling" in npc:
+								npc.is_dribbling = false
+			if (not ball_ref or not is_instance_valid(ball_ref)) and tree_now:
+				for b in tree_now.get_nodes_in_group("ball"):
+					if b is RigidBody:
+						ball_ref = b
+						break
+			if ball_ref and is_instance_valid(ball_ref):
+				var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
+				fdir = fdir.normalized() if fdir.length_squared() > 0.001 else Vector3(0.0, 0.0, -1.0)
+				var rvec: Vector3 = fdir.cross(Vector3.UP)
+				rvec = rvec.normalized() if rvec.length_squared() > 0.001 else Vector3(1.0, 0.0, 0.0)
+				ball_ref.global_transform.origin = Vector3(
+					global_transform.origin.x + fdir.x * 0.92 + rvec.x * 0.24,
+					0.25,
+					global_transform.origin.z + fdir.z * 0.92 + rvec.z * 0.24
+				)
+				ball_ref.linear_velocity = Vector3.ZERO
+				ball_ref.angular_velocity = Vector3.ZERO
+			is_ball_controlled = true
+			is_dribbling = true
+			kick_cooldown = 0.0
+			expecting_pass = false
+			_record_player_touch()
+		foul_cooldown = 1.6
+		stamina = min(max_stamina, stamina + 35.0)
+		is_exhausted = false
+		fallback_stamina = stamina
+		if mechanics and mechanics.has_method("set_stamina"):
+			mechanics.set_stamina(stamina)
+		print("[Player] ¡Ryu venció en el duelo! Balón recuperado=%s, +35 estamina, rival aturdido 14.0s." % str(grant_ball))
 	else:
-		stun_timer = 3.5
+		stun_timer = 8.0
 		velocity = Vector3.ZERO
-		print("[Player] ¡Ryu fue derrotado en el duelo! Aturdido por 3.5s.")
+		KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15)
+		KitPalette.show_stun_ring(self, true)
+		if cam and cam.has_method("focus_knocked_out_player"):
+			cam.focus_knocked_out_player(global_transform.origin, 2.6)
+		print("[Player] ¡Ryu fue derrotado en el duelo! Aturdido por 8.0s en su posición.")
 
 	# 6. Consecuencia arbitral por pelear en la cancha (SOLO si el árbitro principal ve la jugada)
-	var refs = get_tree().get_nodes_in_group("referee") if get_tree() else []
+	var refs = tree_now.get_nodes_in_group("referee") if tree_now else []
 	var ref = refs[0] if refs.size() > 0 else null
 	var ref_saw: bool = true
 	if ref and ref.has_method("can_see_position"):
 		ref_saw = ref.can_see_position(global_transform.origin)
 
 	if not ref_saw:
-		if hud and hud.has_method("show_foul_notice"):
-			hud.show_foul_notice("¡EL ÁRBITRO NO VIO LA JUGADA! Sin tarjeta")
+		if player_won and tree_now and tree_now.root:
+			var unseen_stats = tree_now.root.get_meta("gtp_stats") if tree_now.root.has_meta("gtp_stats") else {
+				"discipline": discipline_stat, "combat": combat_stat, "money": 0, "reputation": 0
+			}
+			unseen_stats["money"] = int(unseen_stats.get("money", 0)) + 75
+			unseen_stats["reputation"] = int(unseen_stats.get("reputation", 0)) + 5
+			unseen_stats["combat"] = int(unseen_stats.get("combat", combat_stat)) + 2
+			tree_now.root.set_meta("gtp_stats", unseen_stats)
+			apply_rpg_stats(int(unseen_stats["combat"]), int(unseen_stats.get("discipline", discipline_stat)))
+			if hud and hud.has_method("show_referee_card"):
+				hud.show_referee_card("none", "GOLPE LIMPIO (NO VISTO) +$75 +5 REP")
+		elif hud and hud.has_method("show_referee_card"):
+			hud.show_referee_card("none", "SIN TARJETA (NO VISTO)")
 		get_tree().paused = false
 		is_in_brawl = false
 		print("[Player] ¡EL ÁRBITRO NO VIO LA JUGADA! Sin tarjeta tras duelo en cancha.")

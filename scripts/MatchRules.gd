@@ -2,6 +2,8 @@ extends Node
 
 class_name MatchRules
 
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
 # Controlador completo de Reglas del Fútbol 11:
 # - Saque de banda (Throw-in)
 # - Saque de meta (Goal kick) y Tiro de esquina (Corner kick)
@@ -15,7 +17,8 @@ const ENDLINE_Z: float = 52.5
 const GOAL_HALF_WIDTH: float = 3.66
 const PENALTY_BOX_X: float = 20.16
 const PENALTY_BOX_Z: float = 36.0
-const SET_PIECE_PAUSE_TIME: float = 1.35
+const SET_PIECE_PAUSE_TIME: float = 2.2
+const THROW_IN_HOLD_TIME: float = 0.19
 
 const NORTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, -41.5)
 const SOUTH_PENALTY_SPOT: Vector3 = Vector3(0.0, 0.25, 41.5)
@@ -27,6 +30,7 @@ var restart_cooldown: float = 0.0
 var active_restart_taker: Node = null
 var awaiting_player_restart: bool = false
 var player_restart_timeout: float = 0.0
+var _last_countdown_sec: int = -1
 
 var last_touch_team: int = 0 # 1 = Aliado, -1 = Rival, 0 = Ninguno
 var last_touch_actor: Node = null
@@ -83,7 +87,10 @@ func _physics_process(delta: float) -> void:
 	if state == MatchState.STOPPAGE:
 		if awaiting_player_restart:
 			player_restart_timeout -= delta
-			if ball_ref and is_instance_valid(ball_ref):
+			if pending_restart_type == "throw_in":
+				_hold_throw_in_ball_in_hands()
+			elif ball_ref and is_instance_valid(ball_ref):
+				ball_ref.gravity_scale = 1.0
 				ball_ref.linear_velocity = Vector3.ZERO
 				ball_ref.angular_velocity = Vector3.ZERO
 				ball_ref.global_transform.origin = pending_restart_spot
@@ -94,16 +101,37 @@ func _physics_process(delta: float) -> void:
 
 		set_piece_pause_timer = max(0.0, set_piece_pause_timer - delta)
 		stoppage_timer = set_piece_pause_timer
-		if ball_ref and is_instance_valid(ball_ref):
+		if pending_restart_type == "match_start":
+			if ball_ref and is_instance_valid(ball_ref):
+				ball_ref.gravity_scale = 1.0
+				ball_ref.linear_velocity = Vector3.ZERO
+				ball_ref.angular_velocity = Vector3.ZERO
+				ball_ref.global_transform.origin = pending_restart_spot
+			var cur_sec: int = int(ceil(set_piece_pause_timer))
+			if cur_sec > 0 and cur_sec != _last_countdown_sec:
+				_last_countdown_sec = cur_sec
+				_show_hud_notice("SAQUE INICIAL... %d" % cur_sec)
+			if set_piece_pause_timer <= 0.0:
+				_execute_restart()
+			return
+
+		_move_taker_into_position(delta)
+		if pending_restart_type == "throw_in":
+			_hold_throw_in_ball_in_hands()
+		elif ball_ref and is_instance_valid(ball_ref):
+			ball_ref.gravity_scale = 1.0
 			ball_ref.linear_velocity = Vector3.ZERO
 			ball_ref.angular_velocity = Vector3.ZERO
 			ball_ref.global_transform.origin = pending_restart_spot
-		_move_taker_into_position(delta)
 		if set_piece_pause_timer <= 0.0:
-			if pending_restart_team == 1 and pending_restart_type in ["throw_in", "corner", "free_kick"] and _has_active_player():
+			if pending_restart_type == "kickoff":
+				_execute_restart()
+			elif pending_restart_team == 1 and pending_restart_type in ["throw_in", "corner", "free_kick"] and _has_active_player():
 				awaiting_player_restart = true
-				player_restart_timeout = 1.6
-				_show_hud_notice("%s | FLECHAS + Z PARA SACAR" % _get_set_piece_banner(pending_restart_type, pending_restart_team))
+				player_restart_timeout = 3.4
+				var gs = get_node_or_null("/root/GameSettings")
+				var btn_txt = "A / CRUZ" if (gs and gs.has_method("is_using_gamepad") and gs.is_using_gamepad()) else "Z"
+				_show_hud_notice("%s  |  PULSA %s" % [_get_set_piece_banner(pending_restart_type, pending_restart_team), btn_txt])
 			else:
 				_execute_restart()
 		return
@@ -317,9 +345,53 @@ func _handle_red_card(actor: Node) -> void:
 	elif actor.is_in_group("player"):
 		_show_hud_card("red", "¡TARJETA ROJA! Expulsión de Ryu")
 
+func trigger_match_start_countdown(duration: float = 3.0) -> void:
+	_resolve_refs()
+	state = MatchState.STOPPAGE
+	pending_restart_type = "match_start"
+	pending_restart_team = 1
+	pending_restart_spot = Vector3(0.0, 0.25, 0.0)
+	active_restart_taker = null
+	awaiting_player_restart = false
+	player_restart_timeout = 0.0
+	set_piece_pause_timer = duration
+	stoppage_timer = duration
+	restart_cooldown = duration + 0.2
+	_last_countdown_sec = int(ceil(duration))
+	_clear_all_ball_possession()
+	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
+		referee_ref.is_stopped_for_set_piece = true
+	if ball_ref and is_instance_valid(ball_ref):
+		ball_ref.gravity_scale = 1.0
+		ball_ref.linear_velocity = Vector3.ZERO
+		ball_ref.angular_velocity = Vector3.ZERO
+		ball_ref.global_transform.origin = pending_restart_spot
+	_show_hud_notice("SAQUE INICIAL... %d" % _last_countdown_sec)
+
+func trigger_kickoff_pause(scored_by_player: bool) -> void:
+	_resolve_refs()
+	state = MatchState.STOPPAGE
+	pending_restart_type = "kickoff"
+	pending_restart_team = -1 if scored_by_player else 1
+	pending_restart_spot = Vector3(0.0, 0.25, 0.0)
+	active_restart_taker = null
+	awaiting_player_restart = false
+	player_restart_timeout = 0.0
+	set_piece_pause_timer = 2.2
+	stoppage_timer = 2.2
+	restart_cooldown = 2.4
+	_clear_all_ball_possession()
+	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
+		referee_ref.is_stopped_for_set_piece = true
+	if ball_ref and is_instance_valid(ball_ref):
+		ball_ref.linear_velocity = Vector3.ZERO
+		ball_ref.angular_velocity = Vector3.ZERO
+		ball_ref.global_transform.origin = pending_restart_spot
+	_position_players_for_restart()
+
 func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: String) -> void:
 	state = MatchState.STOPPAGE
-	restart_cooldown = 1.8
+	restart_cooldown = 2.2
 	awaiting_player_restart = false
 	player_restart_timeout = 0.0
 	pending_restart_type = rule_type
@@ -330,7 +402,7 @@ func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: St
 	var pause_duration: float = SET_PIECE_PAUSE_TIME
 	if (rule_type == "throw_in" or rule_type == "goal_kick") and active_restart_taker and active_restart_taker is Spatial and is_instance_valid(active_restart_taker):
 		var dist_to_spot = active_restart_taker.global_transform.origin.distance_to(_get_taker_target_pos())
-		pause_duration = clamp(1.0 + dist_to_spot / 10.0, 1.35, 2.5)
+		pause_duration = clamp(1.6 + dist_to_spot / 10.0, 2.0, 3.2)
 	set_piece_pause_timer = pause_duration
 	stoppage_timer = pause_duration
 
@@ -349,6 +421,38 @@ func _trigger_set_piece(rule_type: String, team: int, spot: Vector3, message: St
 	_show_hud_notice(message)
 	emit_signal("rule_triggered", rule_type, team, spot, message)
 	print("[MatchRules] %s | Equipo: %s | Punto: %s" % [message, ("Aliado" if team == 1 else "Rival"), str(spot)])
+
+func _hold_throw_in_ball_in_hands() -> void:
+	if not ball_ref or not is_instance_valid(ball_ref):
+		return
+	var target_pos: Vector3 = _get_taker_target_pos()
+	if active_restart_taker and active_restart_taker is Spatial and is_instance_valid(active_restart_taker):
+		var tpos: Vector3 = active_restart_taker.global_transform.origin
+		var dist_xz: float = Vector2(target_pos.x - tpos.x, target_pos.z - tpos.z).length()
+		if dist_xz <= 1.6:
+			var inward = Vector3(-sign(pending_restart_spot.x), 0.0, 0.0)
+			if inward.length_squared() < 0.01:
+				inward = Vector3(1.0, 0.0, 0.0)
+			if "facing_direction" in active_restart_taker:
+				active_restart_taker.facing_direction = inward
+			if "target_facing" in active_restart_taker:
+				active_restart_taker.target_facing = inward
+			var look_pt: Vector3 = tpos + inward
+			look_pt.y = tpos.y
+			if tpos.distance_squared_to(look_pt) > 0.001:
+				active_restart_taker.look_at(look_pt, Vector3.UP)
+			ball_ref.gravity_scale = 0.0
+			ball_ref.linear_velocity = Vector3.ZERO
+			ball_ref.angular_velocity = Vector3.ZERO
+			ball_ref.global_transform.origin = tpos + Vector3(0.0, 1.35, 0.0) + inward * 0.05
+			if "_pitch_action_timer" in active_restart_taker:
+				active_restart_taker._pitch_action_timer = 0.18
+			KitPalette.hold_pitch_action_frame(active_restart_taker, "futbol_saque_banda", THROW_IN_HOLD_TIME)
+			return
+	ball_ref.gravity_scale = 1.0
+	ball_ref.linear_velocity = Vector3.ZERO
+	ball_ref.angular_velocity = Vector3.ZERO
+	ball_ref.global_transform.origin = pending_restart_spot
 
 func _get_taker_target_pos() -> Vector3:
 	if pending_restart_type == "throw_in":
@@ -390,8 +494,7 @@ func _position_players_for_restart() -> void:
 	if not tree:
 		return
 
-	# Desacelerar suavemente a todos los jugadores; el desplazamiento hacia sus puestos
-	# tácticos de saque ocurre de forma fluida cada frame en FootballAI durante STOPPAGE.
+	# Desacelerar suavemente a todos los jugadores y sacarlos del área rival en saque de meta
 	for grp in ["teammates", "opponents", "goalkeepers", "player"]:
 		for n in tree.get_nodes_in_group(grp):
 			if not (n is Spatial) or not is_instance_valid(n):
@@ -399,11 +502,32 @@ func _position_players_for_restart() -> void:
 			if "is_sent_off" in n and n.is_sent_off:
 				continue
 			if "velocity" in n:
-				n.velocity *= 0.35
+				n.velocity = Vector3.ZERO if pending_restart_type == "kickoff" else (n.velocity * 0.35)
+			if n == active_restart_taker:
+				continue
+			if pending_restart_type == "goal_kick":
+				var n_ally = _is_ally(n)
+				if pending_restart_team == -1 and n_ally and n.global_transform.origin.z < -31.0:
+					n.global_transform.origin.z = -30.5
+					n.global_transform.origin.x = clamp(n.global_transform.origin.x, -22.0, 22.0)
+				elif pending_restart_team == 1 and (not n_ally) and n.global_transform.origin.z > 31.0:
+					n.global_transform.origin.z = 30.5
+					n.global_transform.origin.x = clamp(n.global_transform.origin.x, -22.0, 22.0)
+			elif pending_restart_type in ["free_kick", "corner", "penalty"]:
+				if _is_ally(n) != (pending_restart_team == 1):
+					var d_sp = n.global_transform.origin - pending_restart_spot
+					d_sp.y = 0.0
+					if d_sp.length() < 6.5:
+						var push_d = d_sp.normalized() if d_sp.length() > 0.05 else Vector3(0.0, 0.0, -pending_restart_team)
+						n.global_transform.origin = pending_restart_spot + push_d * 6.5
+						n.global_transform.origin.y = 0.8
 
 func get_set_piece_target_for_actor(actor: Node) -> Vector3:
 	if not actor or not (actor is Spatial) or not is_instance_valid(actor):
 		return Vector3.ZERO
+
+	if pending_restart_type == "kickoff":
+		return actor.home_position if ("home_position" in actor and actor.home_position != Vector3.ZERO) else actor.global_transform.origin
 
 	if actor == active_restart_taker:
 		return _get_taker_target_pos()
@@ -526,19 +650,51 @@ func execute_player_restart(aim_dir: Vector3) -> bool:
 		dir = Vector3(0.0, 0.0, -1.0)
 	else:
 		dir = dir.normalized()
+
+	# Si Ryu no es quien saca, enviar el saque hacia su posición desmarcada cuando esté en rango
+	var tree = get_tree()
+	if tree and pending_restart_team == 1 and pending_restart_type in ["throw_in", "corner"]:
+		for ryu in tree.get_nodes_in_group("player"):
+			if ryu != active_restart_taker and ryu is Spatial and is_instance_valid(ryu):
+				var rpos: Vector3 = ryu.global_transform.origin
+				var lead_vel: Vector3 = ryu.velocity * 0.35 if ("velocity" in ryu) else Vector3.ZERO
+				var target_pt = Vector3(clamp(rpos.x + lead_vel.x, -32.0, 32.0), 0.25, clamp(rpos.z + lead_vel.z, -50.0, 50.0))
+				var to_ryu = target_pt - pending_restart_spot
+				to_ryu.y = 0.0
+				var d_ryu = to_ryu.length()
+				if d_ryu >= 3.0 and d_ryu <= 28.0:
+					dir = to_ryu.normalized()
+					if ryu.has_method("on_incoming_pass"):
+						ryu.on_incoming_pass()
+				break
+
 	_execute_restart(dir)
 	return true
 
 func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 	state = MatchState.LIVE
 	awaiting_player_restart = false
-	restart_cooldown = 1.4
+	restart_cooldown = 1.6
 	if referee_ref and "is_stopped_for_set_piece" in referee_ref:
 		referee_ref.is_stopped_for_set_piece = false
+
+	if pending_restart_type == "match_start":
+		last_touch_team = 0
+		last_touch_actor = null
+		if referee_ref and referee_ref.has_method("trigger_whistle_flash"):
+			referee_ref.trigger_whistle_flash(0.9)
+		_show_hud_notice("¡COMIENZA EL PARTIDO!")
+		return
+
+	if pending_restart_type == "kickoff":
+		last_touch_team = 0
+		last_touch_actor = null
+		return
 
 	if not ball_ref or not is_instance_valid(ball_ref):
 		return
 
+	ball_ref.gravity_scale = 1.0
 	var taker = active_restart_taker if (active_restart_taker and is_instance_valid(active_restart_taker)) else _find_restart_taker(pending_restart_team, pending_restart_type)
 	if taker and taker is Spatial:
 		taker.global_transform.origin = _get_taker_target_pos()
@@ -546,8 +702,56 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 	var target_dir: Vector3 = Vector3(0.0, 0.0, -1.0 if pending_restart_team == 1 else 1.0)
 	var impulse_speed: float = 13.5
 	var vy: float = 0.35
+	var throw_mate: Node = null
 
-	if override_dir.length_squared() > 0.01:
+	if pending_restart_type == "throw_in":
+		throw_in_no_offside_timer = 1.8
+		throw_mate = _find_open_interior_teammate(pending_restart_team, pending_restart_spot, taker)
+		if override_dir.length_squared() > 0.01:
+			target_dir = Vector3(override_dir.x, 0.0, override_dir.z).normalized()
+			impulse_speed = 14.5
+		elif throw_mate and throw_mate is Spatial:
+			var m_pos = throw_mate.global_transform.origin
+			m_pos.x = clamp(m_pos.x, -30.0, 30.0)
+			m_pos.y = 0.4
+			var to_mate = m_pos - pending_restart_spot
+			to_mate.y = 0.0
+			target_dir = to_mate.normalized() if to_mate.length_squared() > 0.01 else Vector3(-sign(pending_restart_spot.x), 0.0, -0.35 * pending_restart_team).normalized()
+			impulse_speed = clamp(to_mate.length() * 0.95 + 5.0, 10.5, 17.5)
+		else:
+			var inward_x: float = -sign(pending_restart_spot.x)
+			target_dir = Vector3(inward_x, 0.0, -0.35 * pending_restart_team).normalized()
+			impulse_speed = 12.5
+		vy = clamp(3.4 + (impulse_speed - 10.0) * 0.16, 3.4, 4.8)
+
+		var launch_dir = Vector3(target_dir.x, 0.0, target_dir.z).normalized()
+		if launch_dir.length_squared() < 0.01:
+			launch_dir = Vector3(-sign(pending_restart_spot.x), 0.0, 0.0).normalized()
+		if taker and taker is Spatial and is_instance_valid(taker):
+			if "facing_direction" in taker:
+				taker.facing_direction = launch_dir
+			if "target_facing" in taker:
+				taker.target_facing = launch_dir
+			var look_p = taker.global_transform.origin + launch_dir
+			look_p.y = taker.global_transform.origin.y
+			if taker.global_transform.origin.distance_squared_to(look_p) > 0.001:
+				taker.look_at(look_p, Vector3.UP)
+			ball_ref.global_transform.origin = taker.global_transform.origin + Vector3(0.0, 1.25, 0.0) + launch_dir * 0.85
+			if "has_ball" in taker:
+				taker.has_ball = false
+			if "is_dribbling" in taker:
+				taker.is_dribbling = false
+			if "is_ball_controlled" in taker:
+				taker.is_ball_controlled = false
+			if "possession_cooldown" in taker:
+				taker.possession_cooldown = 1.35
+			if "kick_cooldown" in taker:
+				taker.kick_cooldown = 1.0
+		else:
+			ball_ref.global_transform.origin = pending_restart_spot + Vector3(0.0, 1.8, 0.0)
+		if throw_mate and is_instance_valid(throw_mate) and throw_mate.has_method("on_incoming_pass"):
+			throw_mate.on_incoming_pass()
+	elif override_dir.length_squared() > 0.01:
 		target_dir = override_dir.normalized()
 		impulse_speed = 15.0
 		vy = 1.25
@@ -569,28 +773,34 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 		target_dir = (Vector3(rand_range(-12.0, 12.0), 0.4, mid_z) - pending_restart_spot).normalized()
 		impulse_speed = 21.0
 		vy = 2.1
-	elif pending_restart_type == "throw_in":
-		throw_in_no_offside_timer = 1.8
-		var open_mate = _find_open_interior_teammate(pending_restart_team, pending_restart_spot, taker)
-		if open_mate and open_mate is Spatial:
-			var m_pos = open_mate.global_transform.origin
-			m_pos.x = clamp(m_pos.x, -30.0, 30.0)
-			m_pos.y = 0.4
-			var to_mate = m_pos - pending_restart_spot
-			target_dir = to_mate.normalized() if to_mate.length_squared() > 0.01 else Vector3(-sign(pending_restart_spot.x), 0.0, -0.35 * pending_restart_team).normalized()
-			impulse_speed = clamp(to_mate.length() * 0.95 + 4.5, 10.0, 17.5)
-			vy = 1.35
-		else:
-			var inward_x: float = -sign(pending_restart_spot.x)
-			target_dir = Vector3(inward_x, 0.0, -0.35 * pending_restart_team).normalized()
-			impulse_speed = 12.0
-			vy = 1.1
 
 	var impulse = Vector3(target_dir.x * impulse_speed, vy, target_dir.z * impulse_speed)
 	ball_ref.linear_velocity = impulse
 	ball_ref.angular_velocity = Vector3.ZERO
 	last_touch_team = pending_restart_team
 	last_touch_actor = taker
+	if taker and is_instance_valid(taker):
+		var anim_name: String = "futbol_disparo"
+		var anim_dur: float = 0.48
+		var anim_spd: float = 1.15
+		var start_t: float = -1.0
+		if pending_restart_type == "throw_in":
+			anim_name = "futbol_saque_banda"
+			anim_dur = 0.65
+			anim_spd = 1.35
+			start_t = THROW_IN_HOLD_TIME
+		elif pending_restart_type == "goal_kick":
+			anim_name = "gk_despeje"
+			anim_dur = 0.65
+			anim_spd = 1.15
+		if "_pitch_action_timer" in taker:
+			taker._pitch_action_timer = anim_dur
+		if start_t >= 0.0:
+			KitPalette.trigger_pitch_action(taker, anim_name, anim_spd, start_t)
+		elif taker.has_method("_trigger_pitch_action"):
+			taker._trigger_pitch_action(anim_name, anim_dur, anim_spd)
+		else:
+			KitPalette.trigger_pitch_action(taker, anim_name, anim_spd)
 
 func _find_open_interior_teammate(team: int, spot: Vector3, taker: Node) -> Node:
 	var tree = get_tree()

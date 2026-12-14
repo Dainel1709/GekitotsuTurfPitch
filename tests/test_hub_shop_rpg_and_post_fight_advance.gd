@@ -52,7 +52,9 @@ func _init() -> void:
 	assert(main._skip_next_league_beats == true or main.match_button.visible == true, "Debe preparar el avance directo a la siguiente jornada")
 	main.update_ui()
 	assert(main.match_button.visible == true and "Jornada 2" in main.match_button.text, "Debe quedar listo para jugar la Jornada 2")
-	print("  -> Flujo nocturno post-partido y avance directo a siguiente jornada: OK")
+	assert(int(root.get_meta("gtp_stats").get("day_action_used_md", 0)) == 2, "La accion de la Jornada 2 debe quedar consumida")
+	assert(main.left_button.visible == false and main.right_button.visible == false, "No debe permitir repetir decisiones en la misma jornada")
+	print("  -> Flujo nocturno post-partido y bloqueo de decision unica por jornada: OK")
 
 	# 3. Tienda: verificar botones affordable/disabled, comprar item 0 (-$100, +10 Disciplina)
 	main._open_shop_panel()
@@ -79,7 +81,7 @@ func _init() -> void:
 	assert(main.rpg_panel.visible == false, "RpgSheetPanel debe cerrarse")
 	print("  -> Ficha de personaje RPG: OK")
 
-	# 5. FightArena: verificar que pelea callejera en J8 pasa a POST_J8_CHOICE
+	# 5. FightArena: verificar que pelea callejera en J8 NO salta jornada (solo partidos avanzan matchday)
 	var arena_scene = load("res://scenes/FightArena.tscn")
 	assert(arena_scene != null, "FightArena.tscn debe cargar")
 	var arena = arena_scene.instance()
@@ -90,10 +92,10 @@ func _init() -> void:
 	root.set_meta("gtp_stats", j8_stats)
 	root.add_child(arena)
 	arena._finish_fight(true)
-	assert(int(root.get_meta("gtp_stats")["matchday"]) == 9, "Pelea callejera en J8 debe avanzar matchday a 9")
-	assert(gs.story_phase == "POST_J8_CHOICE", "Al superar J8 tras pelear debe pasar a POST_J8_CHOICE")
+	assert(int(root.get_meta("gtp_stats")["matchday"]) == 8, "Pelea callejera en LEAGUE NO debe avanzar matchday")
+	assert(gs.story_phase == "LEAGUE", "Debe mantenerse en LEAGUE hasta jugar el partido de J8")
 	arena.queue_free()
-	print("  -> Avance de jornada tras FightArena y cierre J8: OK")
+	print("  -> Pelea callejera en LEAGUE no salta jornadas: OK")
 
 	main.queue_free()
 	gs.reset_save()

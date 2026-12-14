@@ -2,8 +2,23 @@ extends Spatial
 
 # FootballPitch.gd - Controlador de Cancha y Gestión de Plantillas 11 vs 11
 
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
 var shared_mesh: CapsuleMesh = null
 var shared_shape: CapsuleShape = null
+var _pitch_anims_cache: Dictionary = {}
+var _player_kit: Dictionary = {}
+var _rival_kit: Dictionary = {}
+var _ally_gk_kit: Dictionary = {}
+var _rival_gk_kit: Dictionary = {}
+var _shared_ryu_mats: Dictionary = {}
+var _shared_ally_mats: Dictionary = {}
+var _shared_rival_mats: Dictionary = {}
+var _shared_ally_gk_mats: Dictionary = {}
+var _shared_rival_gk_mats: Dictionary = {}
+var _shared_ref_mats: Dictionary = {}
+var _shared_blob_mesh: PlaneMesh = null
+var _shared_blob_mat: ShaderMaterial = null
 
 var mat_teammate: SpatialMaterial = null
 var mat_opponent: SpatialMaterial = null
@@ -20,10 +35,31 @@ func _ready() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")
 	_setup_stadium_model()
+	_apply_stylized_pitch_ground()
 	_init_shared_resources()
+	_init_team_kits_and_anims()
 	ensure_11v11_roster()
 	apply_formations()
 	ensure_referee_and_rules()
+	_attach_all_pitch_visuals()
+	if not is_training_mode:
+		call_deferred("_start_initial_match_kickoff")
+
+func _start_initial_match_kickoff() -> void:
+	if not is_inside_tree():
+		return
+	var tree = get_tree()
+	if not tree or tree.current_scene != self:
+		return
+	var rules_list = tree.get_nodes_in_group("match_rules")
+	if rules_list.size() > 0 and rules_list[0].has_method("trigger_match_start_countdown"):
+		rules_list[0].trigger_match_start_countdown(3.0)
+
+func _disable_shadow_casting_recursive(node: Node) -> void:
+	if node is GeometryInstance:
+		(node as GeometryInstance).cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_disable_shadow_casting_recursive(child)
 
 func _setup_stadium_model() -> void:
 	# Ocultar geometría duplicada del GLB (césped plano Object_3 y porterías Object_21)
@@ -31,10 +67,39 @@ func _setup_stadium_model() -> void:
 	var stadium = get_node_or_null("StadiumModel/EstadioProyect")
 	if not stadium:
 		return
-	for mesh_name in ["Object_3", "Object_21"]:
+	for mesh_name in ["Object_3", "Object_21", "Object_13"]:
 		var node = stadium.find_node(mesh_name, true, false)
 		if node and node is VisualInstance:
 			node.visible = false
+	_disable_shadow_casting_recursive(stadium)
+	for extra_name in ["PitchLines", "GoalsVisual", "StadiumStands"]:
+		var extra_node = get_node_or_null(extra_name)
+		if extra_node:
+			_disable_shadow_casting_recursive(extra_node)
+
+func _apply_stylized_pitch_ground() -> void:
+	var pitch_ground = get_node_or_null("PitchGround")
+	if pitch_ground and pitch_ground is MeshInstance:
+		pitch_ground.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var turf_shader = load("res://shaders/turf_stylized.shader")
+		if turf_shader:
+			var smat = ShaderMaterial.new()
+			smat.shader = turf_shader
+			pitch_ground.material_override = smat
+
+	var stad_ground = get_node_or_null("StadiumGround")
+	if stad_ground and stad_ground is MeshInstance:
+		stad_ground.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var surround_shader = load("res://shaders/stadium_surround.shader")
+		if surround_shader:
+			var smat = ShaderMaterial.new()
+			smat.shader = surround_shader
+			stad_ground.material_override = smat
+		else:
+			var amat = SpatialMaterial.new()
+			amat.albedo_color = Color("5a626b")
+			amat.roughness = 0.88
+			stad_ground.material_override = amat
 
 func ensure_referee_and_rules() -> void:
 	var referees = get_tree().get_nodes_in_group("referee")
@@ -92,6 +157,54 @@ func _init_shared_resources() -> void:
 		mat_rival_gk = SpatialMaterial.new()
 		mat_rival_gk.albedo_color = Color(0.3, 0.3, 0.3, 1.0) # Gris oscuro
 		mat_rival_gk.roughness = 0.5
+
+func _init_team_kits_and_anims() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	var academy = gs.academy_name if (gs and "academy_name" in gs) else ""
+	var matchday: int = 1
+	if get_tree() and get_tree().root and get_tree().root.has_meta("gtp_stats"):
+		matchday = int(get_tree().root.get_meta("gtp_stats").get("matchday", 1))
+	elif gs and gs.has_method("load_progress"):
+		matchday = int(gs.load_progress().get("matchday", 1))
+
+	_player_kit = KitPalette.get_academy_kit(academy) if academy != "" else KitPalette.get_ryu_default_kit()
+	_rival_kit = KitPalette.get_rival_kit(matchday, _player_kit)
+	_ally_gk_kit = KitPalette.get_goalkeeper_kit(true, _rival_kit)
+	_rival_gk_kit = KitPalette.get_goalkeeper_kit(false, _rival_kit)
+	_pitch_anims_cache = KitPalette.load_pitch_animations()
+
+	_shared_blob_mesh = PlaneMesh.new()
+	_shared_blob_mesh.size = Vector2(1.18, 1.18)
+	_shared_blob_mat = ShaderMaterial.new()
+	_shared_blob_mat.shader = KitPalette.SHADER_BLOB_SHADOW
+
+	_shared_ryu_mats = KitPalette.build_kit_material_set(_player_kit, true)
+	_shared_ally_mats = KitPalette.build_kit_material_set(_player_kit, false)
+	_shared_rival_mats = KitPalette.build_kit_material_set(_rival_kit, false)
+	_shared_ally_gk_mats = KitPalette.build_kit_material_set(_ally_gk_kit, false)
+	_shared_rival_gk_mats = KitPalette.build_kit_material_set(_rival_gk_kit, false)
+	_shared_ref_mats = KitPalette.build_kit_material_set(KitPalette.get_referee_kit(), false)
+
+func _attach_all_pitch_visuals() -> void:
+	for p in get_tree().get_nodes_in_group("player"):
+		KitPalette.attach_pitch_character(p, _player_kit, _pitch_anims_cache, _shared_ryu_mats, true, _shared_blob_mesh, _shared_blob_mat)
+		var ring = p.get_node_or_null("IndicatorRing")
+		if ring and ring is Spatial:
+			ring.visible = true
+
+	for t in get_tree().get_nodes_in_group("teammates"):
+		KitPalette.attach_pitch_character(t, _player_kit, _pitch_anims_cache, _shared_ally_mats, false, _shared_blob_mesh, _shared_blob_mat)
+
+	for opp in get_tree().get_nodes_in_group("opponents"):
+		KitPalette.attach_pitch_character(opp, _rival_kit, _pitch_anims_cache, _shared_rival_mats, false, _shared_blob_mesh, _shared_blob_mat)
+
+	for gk in get_tree().get_nodes_in_group("goalkeepers"):
+		var is_ally = ("is_player_team" in gk and gk.is_player_team)
+		KitPalette.attach_pitch_character(gk, _ally_gk_kit if is_ally else _rival_gk_kit, _pitch_anims_cache, _shared_ally_gk_mats if is_ally else _shared_rival_gk_mats, false, _shared_blob_mesh, _shared_blob_mat)
+
+	var ref_kit = KitPalette.get_referee_kit()
+	for r in get_tree().get_nodes_in_group("referee"):
+		KitPalette.attach_pitch_character(r, ref_kit, _pitch_anims_cache, _shared_ref_mats, false, _shared_blob_mesh, _shared_blob_mat)
 
 # Devuelve únicamente los jugadores de campo de un grupo (excluyendo porteros)
 func _get_field_actors(group_name: String) -> Array:
@@ -165,6 +278,16 @@ func _create_player_node(node_name: String, role: String, is_player_team: bool, 
 
 	body.collision_layer = 1
 	body.collision_mask = 7
+
+	var kit: Dictionary = _rival_kit
+	var shared_mats: Dictionary = _shared_rival_mats
+	if role == "goalkeeper":
+		kit = _ally_gk_kit if is_player_team else _rival_gk_kit
+		shared_mats = _shared_ally_gk_mats if is_player_team else _shared_rival_gk_mats
+	elif is_player_team:
+		kit = _player_kit
+		shared_mats = _shared_ally_mats
+	KitPalette.attach_pitch_character(body, kit, _pitch_anims_cache, shared_mats, false, _shared_blob_mesh, _shared_blob_mat)
 	return body
 
 func apply_formations() -> void:

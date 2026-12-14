@@ -50,7 +50,7 @@ func _init():
 
 	# 1.3 Verificar penalización de velocidad al 80%
 	var p_exhausted_spd = player.get_current_speed()
-	assert(abs(p_exhausted_spd - 8.0) < 0.01, "Velocidad de Player agotado debe ser 8.0")
+	assert(abs(p_exhausted_spd - player.fallback_base_speed * 0.8) < 0.01, "Velocidad de Player agotado debe ser 80%% (actual: %.2f)" % p_exhausted_spd)
 
 	var opp_speed_mult = 0.8 if (opponent.enable_stamina_fatigue and opponent.is_exhausted) else 1.0
 	assert(abs(opp_speed_mult - 0.8) < 0.001, "speed_mult de FootballAI agotado debe ser 0.8")
@@ -71,7 +71,7 @@ func _init():
 	# 1.5 Desactivación de fatiga (enable_stamina_fatigue == false)
 	player.enable_stamina_fatigue = false
 	player.stamina = 0.0
-	assert(player.get_current_speed() == 10.0, "Con enable_stamina_fatigue=false, Player no debe sufrir penalización")
+	assert(abs(player.get_current_speed() - player.fallback_base_speed) < 0.01, "Con enable_stamina_fatigue=false, Player no debe sufrir penalización")
 
 	opponent.enable_stamina_fatigue = false
 	opponent.stamina = 0.0
@@ -173,16 +173,16 @@ func _init():
 
 	assert(paused == false, "El partido debe reanudarse (get_tree().paused = false)")
 	assert(player.fury == 0.0, "La furia de Player debe reiniciarse a 0.0 tras el duelo")
-	assert(opponent.stun_timer == 7.0, "El rival debe recibir stun_timer = 7.0 al ganar Ryu")
+	assert(opponent.stun_timer == 14.0, "El rival debe recibir stun_timer = 14.0 al ganar Ryu")
 	assert(player.stun_timer == 0.0, "Ryu no debe estar aturdido si ganó")
-	print("  -> Retorno al partido: paused=false, fury=0.0, rival aturdido por 7.0s: OK")
+	print("  -> Retorno al partido: paused=false, fury=0.0, rival aturdido por 14.0s: OK")
 
 	# Simular si Ryu hubiese perdido
-	player.set_stun(3.5)
-	assert(player.stun_timer == 3.5, "Ryu debe recibir stun_timer = 3.5 si pierde")
+	player.set_stun(8.0)
+	assert(player.stun_timer == 8.0, "Ryu debe recibir stun_timer = 8.0 si pierde")
 	player._physics_process(0.016)
 	assert(player.velocity == Vector3.ZERO, "Ryu no puede moverse mientras está aturdido")
-	print("  -> Aturdimiento a Ryu (3.5s) verificado: OK")
+	print("  -> Aturdimiento a Ryu (8.0s) verificado: OK")
 
 	# Limpieza
 	player.free()

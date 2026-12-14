@@ -163,53 +163,56 @@ static func _evaluate_defensive_without_ball(family: String, ai, ctx: Dictionary
 	var team_tactic: int = ctx.get("team_tactic", 0) # 0=Equilibrado, 1=Ofensivo, 2=Defensivo
 	var atk_dir: float = ctx["attack_dir_z"]
 	var ball_pos: Vector3 = ctx["ball_pos"]
+	var press_int: float = clamp(float(ctx.get("press_intensity", 0.0)), 0.0, 1.0)
+	var close_press_bonus: float = press_int * 1.4
 
-	# 1. Balón dividido / suelto: el más cercano ataca el balón, el 2do cubre
+	# 1. Balón dividido / suelto: el más cercano ataca (y en jornadas altas J6-J8, 2.º si está muy cerca)
 	if phase == "contested":
-		if is_presser or dist_ball <= 4.5:
+		if is_presser or (press_int >= 0.65 and is_second and dist_ball <= 4.0 + close_press_bonus):
 			return {"action": "press", "target": ctx["chase_target"], "pass_target": null, "speed_mode": "sprint"}
 		if ctx.get("can_intercept", false):
 			return {"action": "intercept", "target": ctx["intercept_target"], "pass_target": null, "speed_mode": "sprint"}
-		if is_second and dist_ball <= 14.0:
+		if is_second and dist_ball <= 12.0:
 			return {"action": "cover", "target": ctx.get("cover_target", ctx["tactical_home"]), "pass_target": null, "speed_mode": "move"}
 		return {"action": "hold_line", "target": ctx["tactical_home"], "pass_target": null, "speed_mode": "move"}
 
-	# 2. Corte / intercepción de pase rival en vuelo
-	if ctx.get("can_intercept", false):
+	# 2. Corte / intercepción de pase rival en vuelo (evitar que todos salten si ya hay presser muy encima)
+	if ctx.get("can_intercept", false) and (is_presser or is_second or dist_ball > 6.5):
 		return {"action": "intercept", "target": ctx["intercept_target"], "pass_target": null, "speed_mode": "sprint"}
 
-	# 3. Decisión de presión según rol, zona del balón y mentalidad táctica
+	# 3. Decisión de presión según rol, zona del balón, mentalidad e intensidad por jornada
 	var ball_in_our_half: bool = (ball_zone in ["own_box", "defensive_third"]) or ((ball_pos.z * atk_dir) < 4.0)
 	var should_press: bool = false
+	var second_trap: bool = (press_int >= 0.65 and is_second and dist_ball <= 4.0 + close_press_bonus and ball_zone in ["own_box", "defensive_third", "middle_third"])
 
 	match family:
 		"CB":
-			# Centrales presionan si el balón entra en tercio defensivo propio o amenaza muy cerca
+			# Centrales presionan si es el presser asignado en zona peligrosa o el rival invade su zona
 			if ball_zone in ["own_box", "defensive_third"]:
-				should_press = is_presser or dist_ball <= 5.0
+				should_press = is_presser or second_trap or dist_ball <= (2.4 + close_press_bonus)
 			else:
-				should_press = (is_presser and own_goal_dist < 38.0) or dist_ball <= 4.2
+				should_press = (is_presser and own_goal_dist < (36.0 + press_int * 8.0)) or dist_ball <= (2.0 + close_press_bonus)
 		"FB":
 			if ball_zone in ["own_box", "defensive_third", "middle_third"]:
-				should_press = is_presser or dist_ball <= 4.5
+				should_press = is_presser or second_trap or dist_ball <= (2.2 + close_press_bonus)
 			else:
-				should_press = (is_presser and team_tactic == 1) or dist_ball <= 3.8
+				should_press = (is_presser and (team_tactic == 1 or press_int >= 0.55)) or dist_ball <= (1.8 + close_press_bonus)
 		"CDM":
 			if ball_zone in ["own_box", "defensive_third", "middle_third"]:
-				should_press = is_presser or dist_ball <= 4.8
+				should_press = is_presser or second_trap or dist_ball <= (2.3 + close_press_bonus)
 			else:
-				should_press = (is_presser and team_tactic == 1) or dist_ball <= 3.8
+				should_press = (is_presser and (team_tactic == 1 or press_int >= 0.55)) or dist_ball <= (1.8 + close_press_bonus)
 		"CM":
-			if team_tactic == 2:
-				should_press = (is_presser and ball_in_our_half) or dist_ball <= 4.0
+			if team_tactic == 2 and press_int < 0.55:
+				should_press = (is_presser and ball_in_our_half) or dist_ball <= (2.0 + close_press_bonus)
 			else:
-				should_press = is_presser or dist_ball <= 4.2
+				should_press = is_presser or second_trap or dist_ball <= (2.1 + close_press_bonus)
 		"CAM", "WING", "ST":
-			# Delanteros y extremos: en Defensivo esperan bloque medio-bajo; en Equilibrado/Ofensivo presionan arriba
-			if team_tactic == 2 and ball_zone in ["attacking_third", "opp_box"]:
-				should_press = dist_ball <= 5.5
+			# En jornadas altas (press_int >= 0.55), los delanteros y extremos presionan arriba aunque la táctica sea defensiva
+			if team_tactic == 2 and ball_zone in ["attacking_third", "opp_box"] and press_int < 0.55:
+				should_press = is_presser and dist_ball <= 8.0
 			else:
-				should_press = is_presser or dist_ball <= 4.0
+				should_press = is_presser or second_trap or dist_ball <= (1.9 + close_press_bonus)
 
 	if should_press:
 		return {"action": "press", "target": ctx["chase_target"], "pass_target": null, "speed_mode": "sprint"}
@@ -222,14 +225,14 @@ static func _evaluate_defensive_without_ball(family: String, ai, ctx: Dictionary
 		if family in ["ST", "WING"] and ball_zone in ["own_box", "defensive_third"]:
 			allow_cover = false
 		if allow_cover:
-			var cover_spd: String = "sprint" if (ball_zone in ["own_box", "defensive_third"]) else "move"
+			var cover_spd: String = "sprint" if (ball_zone in ["own_box", "defensive_third"] or (press_int >= 0.40 and ball_zone == "middle_third")) else "move"
 			return {"action": "cover", "target": ctx.get("cover_target", ctx["tactical_home"]), "pass_target": null, "speed_mode": cover_spd}
 
 	# 5. Marcaje al hombre en zona defensiva / borde del área para defensores y pivotes
 	if family in ["CB", "FB", "CDM", "CM"] and ball_zone in ["own_box", "defensive_third", "middle_third"]:
 		var mark_pos = ctx.get("mark_target", null)
 		if mark_pos != null:
-			var mark_spd: String = "sprint" if ball_zone == "own_box" else "move"
+			var mark_spd: String = "sprint" if (ball_zone == "own_box" or (press_int >= 0.60 and ball_zone == "defensive_third")) else "move"
 			return {"action": "mark", "target": mark_pos, "pass_target": null, "speed_mode": mark_spd}
 
 	# 6. Delanteros y extremo lejano preparados para contragolpe si el balón está en nuestra área
@@ -424,6 +427,8 @@ static func _tree_fb(ai, ctx: Dictionary) -> Dictionary:
 		var rest_pos: Vector3 = ctx["tactical_home"]
 		if ball_zone in ["attacking_third", "opp_box"]:
 			rest_pos.x = clamp(my_side * 16.5, -24.0, 24.0)
+		else:
+			rest_pos = ctx.get("support_spot", rest_pos)
 		return {"action": "support", "target": rest_pos, "pass_target": null, "speed_mode": "move"}
 
 	return _evaluate_defensive_without_ball("FB", ai, ctx)
@@ -597,7 +602,8 @@ static func _tree_cm(ai, ctx: Dictionary) -> Dictionary:
 			var target_z: float = opp_goal_z - atk_dir * (18.0 if same_side else 24.0)
 			box_to_box.z = _clamp_onside_z(target_z, ctx)
 		else:
-			box_to_box.z = _clamp_onside_z(clamp(box_to_box.z + atk_dir * 6.5, -40.0, 40.0), ctx)
+			box_to_box = ctx.get("support_spot", box_to_box)
+			box_to_box.z = _clamp_onside_z(clamp(box_to_box.z + atk_dir * 4.5, -40.0, 40.0), ctx)
 		return {"action": "support", "target": box_to_box, "pass_target": null, "speed_mode": "move"}
 
 	return _evaluate_defensive_without_ball("CM", ai, ctx)
@@ -679,8 +685,9 @@ static func _tree_cam(ai, ctx: Dictionary) -> Dictionary:
 			pocket_z = _clamp_onside_z(opp_goal_z - atk_dir * 16.5, ctx)
 			pocket_x = clamp(-ball_pos.x * 0.30, -11.0, 11.0)
 		else:
-			pocket_z = _clamp_onside_z(clamp(ball_pos.z + atk_dir * 9.5, -38.0, 38.0), ctx)
-			pocket_x = clamp(-ball_pos.x * 0.35, -13.0, 13.0)
+			var sup: Vector3 = ctx.get("support_spot", Vector3(clamp(-ball_pos.x * 0.35, -13.0, 13.0), 0.8, clamp(ball_pos.z + atk_dir * 9.5, -38.0, 38.0)))
+			pocket_z = _clamp_onside_z(sup.z, ctx)
+			pocket_x = sup.x
 		return {"action": "support", "target": Vector3(pocket_x, 0.8, pocket_z), "pass_target": null, "speed_mode": "move"}
 
 	return _evaluate_defensive_without_ball("CAM", ai, ctx)
@@ -851,8 +858,9 @@ static func _tree_st(ai, ctx: Dictionary) -> Dictionary:
 			target_z = _clamp_onside_z(opp_goal_z - atk_dir * 10.5, ctx)
 			return {"action": "support", "target": Vector3(target_x, 0.8, target_z), "pass_target": null, "speed_mode": "sprint"}
 		else:
-			target_z = _clamp_onside_z(clamp(ball_pos.z + atk_dir * 14.0, -45.5, 45.5), ctx)
-			target_x = clamp(ai.home_position.x * 0.75 - ball_pos.x * 0.15, -13.0, 13.0)
+			var sup_st: Vector3 = ctx.get("support_spot", Vector3(clamp(ai.home_position.x * 0.75 - ball_pos.x * 0.15, -13.0, 13.0), 0.8, clamp(ball_pos.z + atk_dir * 14.0, -45.5, 45.5)))
+			target_z = _clamp_onside_z(max(sup_st.z * atk_dir, (ball_pos.z + atk_dir * 8.0) * atk_dir) * atk_dir, ctx)
+			target_x = clamp(sup_st.x, -14.0, 14.0)
 			return {"action": "support", "target": Vector3(target_x, 0.8, target_z), "pass_target": null, "speed_mode": "sprint"}
 
 	return _evaluate_defensive_without_ball("ST", ai, ctx)

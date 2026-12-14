@@ -309,7 +309,7 @@ func _sync_from_save_file() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	var save_data = gs.load_progress() if (gs and gs.has_method("has_save") and gs.has_save() and gs.has_method("load_progress")) else {}
 	var cur_stats = _get_persistent_stats()
-	for k in ["discipline", "combat", "money", "reputation", "matchday", "league_wins", "league_losses"]:
+	for k in ["discipline", "combat", "money", "reputation", "matchday", "day_action_used_md", "league_wins", "league_losses"]:
 		if save_data.has(k):
 			cur_stats[k] = save_data[k]
 	get_tree().root.set_meta("gtp_stats", cur_stats)
@@ -483,11 +483,12 @@ func update_ui() -> void:
 					{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note}
 				], true)
 			else:
+				var action_used: bool = (int(meta_stats.get("day_action_used_md", 0)) >= matchday)
 				if left_button:
-					left_button.visible = true
+					left_button.visible = not action_used
 					left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
 				if right_button:
-					right_button.visible = true
+					right_button.visible = not action_used
 					right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
 				_show_bottom_bar(true, matchday <= 8, true, false, true, false)
 				if gs and gs.suspended_next_match and matchday <= 8 and match_button:
@@ -516,11 +517,12 @@ func update_ui() -> void:
 				{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note_fb}
 			], true)
 		else:
+			var action_used_fb: bool = (int(meta_stats.get("day_action_used_md", 0)) >= matchday)
 			if left_button:
-				left_button.visible = true
+				left_button.visible = not action_used_fb
 				left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
 			if right_button:
-				right_button.visible = true
+				right_button.visible = not action_used_fb
 				right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
 			_show_bottom_bar(true, matchday <= 8, true, false, true, false)
 			if gs and gs.suspended_next_match and matchday <= 8 and match_button:
@@ -841,6 +843,9 @@ func _on_left_choice_pressed() -> void:
 		s["money"] -= 5
 		s["day"] += 1
 		get_tree().root.set_meta("gtp_stats", s)
+	var st_used_l = _get_persistent_stats()
+	st_used_l["day_action_used_md"] = int(st_used_l.get("matchday", 1))
+	get_tree().root.set_meta("gtp_stats", st_used_l)
 	_save_current_state()
 	if _post_match_night_mode:
 		_finish_night_decision("Entrenaste en silencio bajo los focos de la cantera (+15 Disciplina). Amanece una nueva jornada lista para jugar.")
@@ -876,6 +881,9 @@ func _on_right_choice_pressed() -> void:
 		s["combat"] += 5
 		s["day"] += 1
 		get_tree().root.set_meta("gtp_stats", s)
+	var st_used_r = _get_persistent_stats()
+	st_used_r["day_action_used_md"] = int(st_used_r.get("matchday", 1))
+	get_tree().root.set_meta("gtp_stats", st_used_r)
 	_save_current_state()
 	if _post_match_night_mode:
 		_finish_night_decision("Cerraste la noche imponiendo respeto en el callejon (+5 Combate, +20 Reputacion, +$500). Amanece una nueva jornada lista para jugar.")
@@ -1289,14 +1297,16 @@ func _make_modal_panel(panel_name: String, w: float, h: float) -> PanelContainer
 	p.visible = false
 
 	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.11, 0.96)
-	sb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
-	sb.border_width_left = 3
+	sb.bg_color = Color(0.055, 0.071, 0.114, 0.96)
+	sb.border_color = Color(0.0, 0.831, 1.0, 0.92)
+	sb.border_width_left = 7
 	sb.border_width_top = 2
 	sb.border_width_right = 2
 	sb.border_width_bottom = 2
-	sb.corner_radius_top_left = 12
-	sb.corner_radius_bottom_right = 12
+	sb.corner_radius_top_left = 14
+	sb.corner_radius_top_right = 3
+	sb.corner_radius_bottom_right = 14
+	sb.corner_radius_bottom_left = 3
 	sb.content_margin_left = 20.0
 	sb.content_margin_right = 20.0
 	sb.content_margin_top = 16.0

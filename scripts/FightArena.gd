@@ -1,5 +1,7 @@
 extends Node2D
 
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
 signal brawl_finished(player_won)
 
 var is_pitch_brawl: bool = false
@@ -30,6 +32,7 @@ var shake_intensity: float = 0.0
 var shake_decay: float = 18.0
 var _combo_hide_timer: float = 0.0
 var _rival_outfit_color: Color = Color(0.72, 0.08, 0.08, 1.0)
+var _rival_kit: Dictionary = {}
 var is_ring_fight: bool = false
 var current_round: int = 1
 var max_rounds: int = 1
@@ -126,7 +129,13 @@ func _ready() -> void:
 	if combo_label:
 		combo_label.visible = false
 
-	# Aplicar materiales rojos/oscuros al modelo 3D del Rival
+	# En peleas callejeras (no pitch brawl), usar ropa de calle para Ryu y para el enemigo
+	if not is_pitch_brawl:
+		_swap_to_street_model(player)
+		_swap_to_street_model(rival)
+
+	# Aplicar shader Toon + paletas a ambos luchadores (básica de Ryu y callejera aleatoria para el Rival)
+	_apply_player_model_materials()
 	_apply_rival_model_materials()
 
 	# Mensaje inicial de inicio de pelea
@@ -155,6 +164,14 @@ func _process(delta: float) -> void:
 		elif camera.offset != Vector2.ZERO:
 			camera.offset = Vector2.ZERO
 			shake_intensity = 0.0
+
+	# Paralaje suave de cámara 3D en escenario de pelea callejera
+	if not is_pitch_brawl and player and rival and is_instance_valid(player) and is_instance_valid(rival):
+		var arena_cam = get_node_or_null("Arena3DViewportContainer/Arena3DViewport/StreetArena3D/ArenaCamera")
+		if arena_cam:
+			var mid_x: float = (player.position.x + rival.position.x) * 0.5
+			var target_cam_x: float = clamp((mid_x - 512.0) * 0.0055, -1.6, 1.6)
+			arena_cam.translation.x = lerp(arena_cam.translation.x, target_cam_x, clamp(4.5 * delta, 0.0, 1.0))
 
 	# Temporizador para ocultar combo_label
 	if _combo_hide_timer > 0.0:
@@ -355,42 +372,35 @@ func _configure_rival_variety() -> void:
 	elif gs and gs.has_method("load_progress"):
 		matchday = int(gs.load_progress().get("matchday", 1))
 
+	_rival_kit = KitPalette.get_random_street_kit(phase, is_pitch_brawl)
+	_rival_outfit_color = _rival_kit.get("primary", Color(0.75, 0.12, 0.12, 1.0))
+
 	if is_pitch_brawl:
 		rival.fighter_name = "Rival de Cancha"
 		rival.max_health = 160.0
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.20
-		_rival_outfit_color = Color(0.75, 0.12, 0.12, 1.0)
 	elif phase == "AMBUSH_J6_BRAWL":
 		rival.fighter_name = "Líder de Pandilla (J6)"
 		rival.max_health = 200.0
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.45
-		_rival_outfit_color = Color(0.45, 0.12, 0.65, 1.0)
 	elif phase == "FINAL_BRAWL":
 		rival.fighter_name = "Campeón Clandestino (J8)"
 		rival.max_health = 220.0
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.60
-		_rival_outfit_color = Color(0.85, 0.62, 0.10, 1.0)
 	else:
 		var street_names = [
 			"Pandillero Novato", "Matón del Barrio", "Boxeador Callejero",
 			"Sombra del Asfalto", "Peleador del Ring", "Guardián Nocturno",
 			"As del Callejón", "Retador Élite"
 		]
-		var street_colors = [
-			Color(0.72, 0.08, 0.08, 1.0), Color(0.18, 0.45, 0.18, 1.0),
-			Color(0.55, 0.25, 0.10, 1.0), Color(0.32, 0.16, 0.52, 1.0),
-			Color(0.75, 0.15, 0.35, 1.0), Color(0.14, 0.35, 0.55, 1.0),
-			Color(0.65, 0.45, 0.10, 1.0), Color(0.80, 0.12, 0.12, 1.0)
-		]
 		var idx = int(clamp(matchday - 1, 0, street_names.size() - 1))
 		rival.fighter_name = street_names[idx]
 		rival.max_health = clamp(175.0 + float(matchday - 1) * 7.0, 175.0, 220.0)
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.25 + float(matchday - 1) * 0.06
-		_rival_outfit_color = street_colors[idx]
 
 	rival.current_health = rival.max_health
 	rival.health = rival.max_health
@@ -605,9 +615,7 @@ func _finish_fight(player_won: bool) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		if gs.story_phase == "LEAGUE":
-			cur_stats["matchday"] = int(cur_stats.get("matchday", 1)) + 1
-			if int(cur_stats["matchday"]) >= 9:
-				gs.story_phase = "POST_J8_CHOICE"
+			# Solo los partidos de liga (o suspensiones) avanzan la jornada; la pelea callejera no salta jornadas
 			if get_tree() and get_tree().root:
 				get_tree().root.set_meta("gtp_stats", cur_stats)
 				get_tree().root.set_meta("gtp_skip_league_beats", true)
@@ -650,36 +658,60 @@ func _finish_fight(player_won: bool) -> void:
 	yield(get_tree().create_timer(3.0, true), "timeout")
 	get_tree().change_scene("res://scenes/MainGame.tscn")
 
+func _swap_to_street_model(fighter_node: Node) -> void:
+	if not fighter_node:
+		return
+	var vp = fighter_node.get_node_or_null("ModelViewport")
+	if not vp:
+		return
+	var model_root = vp.get_node_or_null("ModelRoot")
+	if not model_root:
+		return
+	var old_model = model_root.get_node_or_null("playerfutblue")
+	if not old_model:
+		return
+	var saved_tf = old_model.transform
+	old_model.name = "playerfutblue_old"
+	old_model.queue_free()
+	var street_inst = KitPalette.STREET_MODEL_SCENE.instance()
+	street_inst.name = "playerfutblue"
+	street_inst.transform = saved_tf
+	model_root.add_child(street_inst)
+	if "_model_node_3d" in fighter_node:
+		fighter_node._model_node_3d = street_inst
+	if fighter_node.has_method("_find_model_anim_player"):
+		var ap = fighter_node._find_model_anim_player()
+		if ap and "_model_anim" in fighter_node:
+			fighter_node._model_anim = ap
+			fighter_node._disable_builtin_model_anim()
+
+func _apply_player_model_materials() -> void:
+	var p_vp = player.get_node_or_null("ModelViewport") if player else null
+	if not p_vp:
+		return
+	var model_root = p_vp.get_node_or_null("ModelRoot")
+	if not model_root:
+		return
+	# El player mantiene siempre sus colores básicos característicos (sin aleatoriedad)
+	var kit = KitPalette.get_ryu_default_kit()
+	KitPalette.apply_toon_kit(model_root, kit, true, not is_pitch_brawl)
+
 # ---------------------------------------------------------------------------
-# Aplica materiales rojo/oscuro al modelo 3D del Rival para distinguirlo de Ryu
+# Aplica shader Toon y paleta callejera aleatoria al modelo 3D del Rival
 # ---------------------------------------------------------------------------
 func _apply_rival_model_materials() -> void:
 	var rival_vp = rival.get_node_or_null("ModelViewport")
 	if not rival_vp:
 		return  # Rival sin modelo 3D (modo test)
 
-	# Material de uniforme del Rival según jornada/contexto
-	var body_mat = SpatialMaterial.new()
-	body_mat.albedo_color = _rival_outfit_color
-	body_mat.roughness    = 0.75
-
-	# Material oscuro para pantalón
-	var shorts_mat = SpatialMaterial.new()
-	shorts_mat.albedo_color = Color(0.12, 0.10, 0.10, 1.0)  # Casi negro
-	shorts_mat.roughness    = 0.80
-
-	# Material de piel ligeramente más oscura
-	var skin_mat = SpatialMaterial.new()
-	skin_mat.albedo_color = Color(0.68, 0.50, 0.38, 1.0)
-	skin_mat.roughness    = 0.60
-
-	# Recorrer todos los MeshInstance del modelo del Rival y aplicar materiales
 	var model_root = rival_vp.get_node_or_null("ModelRoot")
 	if not model_root:
 		return
 
-	_apply_mats_recursive(model_root, body_mat, shorts_mat, skin_mat)
-	print("[FightArena] Materiales rojo/oscuro aplicados al modelo 3D del Rival.")
+	if _rival_kit.empty():
+		_rival_kit = KitPalette.get_random_street_kit("LEAGUE", is_pitch_brawl)
+	KitPalette.apply_toon_kit(model_root, _rival_kit, true, not is_pitch_brawl)
+	print("[FightArena] Shader Toon y paleta callejera aplicados al modelo 3D del Rival.")
 
 func _apply_mats_recursive(node: Node, body_mat: SpatialMaterial, shorts_mat: SpatialMaterial, _skin_mat: SpatialMaterial) -> void:
 	if node is MeshInstance:
@@ -711,7 +743,10 @@ func _setup_pitch_brawl_mode() -> void:
 	# ------------------------------------------------------------------
 	_add_pitch_background()
 
-	# Ocultar AlleyBackground y elementos visuales opacos de fondo/suelo del callejón (manteniendo colisiones)
+	# Ocultar escenario 3D callejero, AlleyBackground y elementos opacos (manteniendo colisiones)
+	var arena_3d = get_node_or_null("Arena3DViewportContainer")
+	if arena_3d:
+		arena_3d.visible = false
 	var alley_bg = get_node_or_null("AlleyBackground")
 	if alley_bg:
 		alley_bg.visible = false
@@ -899,8 +934,26 @@ func _setup_street_fight_stage() -> void:
 	rival_round_wins = 0
 	if use_ring:
 		_setup_round_hud()
-	var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
-	var bg_tex: Texture = _load_bg_texture(bg_path)
+	var use_3d_stage: bool = has_node("Arena3DViewportContainer")
+	if use_3d_stage:
+		var arena_3d = get_node("Arena3DViewportContainer")
+		arena_3d.visible = true
+	else:
+		var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
+		var bg_tex: Texture = _load_bg_texture(bg_path)
+		if bg_tex:
+			var bg_canvas = CanvasLayer.new()
+			bg_canvas.name = "StreetBgCanvas"
+			bg_canvas.layer = -5
+			add_child(bg_canvas)
+			var bg_rect = TextureRect.new()
+			bg_rect.name = "StreetBackground"
+			bg_rect.texture = bg_tex
+			bg_rect.anchor_right = 1.0
+			bg_rect.anchor_bottom = 1.0
+			bg_rect.expand = true
+			bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bg_canvas.add_child(bg_rect)
 
 	# 2. Ocultar los rectángulos placeholder del callejón (manteniendo colisiones)
 	var env = get_node_or_null("Environment")
@@ -909,72 +962,7 @@ func _setup_street_fight_stage() -> void:
 			if child is ColorRect:
 				child.visible = false
 
-	# 3. Mostrar imagen de fondo vista desde un poco más lejos, detrás de los luchadores
-	if bg_tex:
-		var bg_canvas = CanvasLayer.new()
-		bg_canvas.name = "StreetBgCanvas"
-		bg_canvas.layer = -5
-		add_child(bg_canvas)
-
-		# Extensión ambiental oscura para rellenar bordes sin franjas negras bruscas
-		var bg_ambient = TextureRect.new()
-		bg_ambient.name = "StreetBackgroundAmbient"
-		bg_ambient.texture = bg_tex
-		bg_ambient.anchor_left = 0.0
-		bg_ambient.anchor_top = 0.0
-		bg_ambient.anchor_right = 1.0
-		bg_ambient.anchor_bottom = 1.0
-		bg_ambient.expand = true
-		bg_ambient.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bg_ambient.modulate = Color(0.22, 0.24, 0.30, 1.0)
-		bg_canvas.add_child(bg_ambient)
-
-		# Plano principal alejado: se ajusta sobre el piso (y=-12..478) con difuminado suave en los bordes
-		var bg_rect = TextureRect.new()
-		bg_rect.name = "StreetBackground"
-		bg_rect.texture = bg_tex
-		bg_rect.anchor_left = 0.0
-		bg_rect.anchor_top = 0.0
-		bg_rect.anchor_right = 1.0
-		bg_rect.anchor_bottom = 1.0
-		bg_rect.margin_left = 0.0
-		bg_rect.margin_top = -12.0
-		bg_rect.margin_right = 0.0
-		bg_rect.margin_bottom = -122.0
-		bg_rect.expand = true
-		bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var feather_shader := Shader.new()
-		feather_shader.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec4 col = texture(TEXTURE, UV);\n\tfloat fx = smoothstep(0.0, 0.12, UV.x) * smoothstep(1.0, 0.88, UV.x);\n\tcol.a *= fx;\n\tCOLOR = col;\n}"
-		var feather_mat := ShaderMaterial.new()
-		feather_mat.shader = feather_shader
-		bg_rect.material = feather_mat
-		bg_canvas.add_child(bg_rect)
-
-	# 4. Agregar piso visual acorde al escenario alineado con FloorBody (y = 475..640)
-	var floor_root = Node2D.new()
-	floor_root.name = "StreetFloor"
-	floor_root.z_index = -1
-	add_child(floor_root)
-
-	var floor_top = ColorRect.new()
-	floor_top.rect_position = Vector2(-240.0, 474.0)
-	floor_top.rect_size = Vector2(1504.0, 6.0)
-	floor_top.color = Color(0.32, 0.74, 1.0, 0.95) if use_ring else Color(0.34, 0.36, 0.40, 0.95)
-	floor_root.add_child(floor_top)
-
-	var floor_body_vis = ColorRect.new()
-	floor_body_vis.rect_position = Vector2(-240.0, 480.0)
-	floor_body_vis.rect_size = Vector2(1504.0, 180.0)
-	floor_body_vis.color = Color(0.08, 0.13, 0.27, 0.88) if use_ring else Color(0.11, 0.12, 0.15, 0.86)
-	floor_root.add_child(floor_body_vis)
-
-	var floor_shade = ColorRect.new()
-	floor_shade.rect_position = Vector2(-240.0, 520.0)
-	floor_shade.rect_size = Vector2(1504.0, 140.0)
-	floor_shade.color = Color(0.28, 0.08, 0.22, 0.55) if use_ring else Color(0.05, 0.05, 0.07, 0.45)
-	floor_root.add_child(floor_shade)
-
-	# 5. Ajustar cámara 2D a la ventana y agrandar un poco los luchadores (como en duelo en cancha)
+	# 5. Ajustar cámara 2D a la ventana y escalar sprites 448x280 manteniendo el tamaño en pantalla
 	if camera and get_viewport():
 		var vp_sz: Vector2 = get_viewport().get_visible_rect().size
 		if vp_sz.x > 0.0 and vp_sz.y > 0.0:
@@ -987,10 +975,10 @@ func _setup_street_fight_stage() -> void:
 		if fighter_node and is_instance_valid(fighter_node):
 			var sp = fighter_node.get_node_or_null("FighterSprite3D")
 			if sp:
-				sp.scale = Vector2(1.16, 1.16)
+				sp.scale = Vector2(0.83, 0.83)
 				sp.position = Vector2(0.0, -72.0)
 
-	print("[FightArena] Escenario pelea callejera #%d: %s (Rounds: %d)" % [fight_idx + 1, ("Ring (rinbox)" if use_ring else "Callejon (callejon)"), max_rounds])
+	print("[FightArena] Escenario 3D pelea callejera #%d (Rounds: %d)" % [fight_idx + 1, max_rounds])
 
 func _setup_round_hud() -> void:
 	var hud_layer = get_node_or_null("CanvasLayer")

@@ -4,10 +4,11 @@ class_name Referee
 
 # Árbitro visible en cancha con cono de visión sutil y control de tarjetas
 
-export(float) var move_speed: float = 5.4
-export(float) var sprint_speed: float = 7.2
-export(float) var vision_range: float = 18.0
-export(float) var vision_half_angle_deg: float = 67.5
+export(float) var move_speed: float = 4.4
+export(float) var sprint_speed: float = 6.2
+export(float) var vision_range: float = 15.0
+export(float) var vision_half_angle_deg: float = 40.0
+export(float) var turn_rate_rad: float = 2.1
 
 var facing_direction: Vector3 = Vector3(0.0, 0.0, -1.0)
 var velocity: Vector3 = Vector3.ZERO
@@ -21,8 +22,11 @@ var is_stopped_for_set_piece: bool = false
 # Registro de tarjetas por jugador (instance_id -> {"yellow": int, "red": bool})
 var card_records: Dictionary = {}
 
-const CONE_NORMAL_COLOR: Color = Color(1.0, 0.95, 0.45, 0.10)
-const CONE_ALERT_COLOR: Color = Color(1.0, 0.28, 0.18, 0.22)
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
+const CONE_NORMAL_COLOR: Color = Color(1.0, 0.94, 0.35, 0.16)
+const CONE_WARN_COLOR: Color   = Color(1.0, 0.50, 0.14, 0.22)
+const CONE_ALERT_COLOR: Color  = Color(1.0, 0.25, 0.16, 0.24)
 
 func _ready() -> void:
 	add_to_group("referee")
@@ -69,7 +73,8 @@ func _build_visuals() -> void:
 		vision_cone_mesh = MeshInstance.new()
 		vision_cone_mesh.name = "VisionCone"
 		vision_cone_mesh.mesh = _create_vision_cone_mesh(vision_range, vision_half_angle_deg, 24)
-		vision_cone_mesh.translation = Vector3(0.0, -0.75, 0.0)
+		vision_cone_mesh.translation = Vector3(0.0, -0.76, 0.0)
+		vision_cone_mesh.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 
 		vision_cone_mat = SpatialMaterial.new()
 		vision_cone_mat.flags_transparent = true
@@ -125,7 +130,15 @@ func _physics_process(delta: float) -> void:
 			var t = whistle_flash_timer / 1.2
 			vision_cone_mat.albedo_color = CONE_NORMAL_COLOR.linear_interpolate(CONE_ALERT_COLOR, clamp(t, 0.0, 1.0))
 	elif vision_cone_mat:
-		vision_cone_mat.albedo_color = CONE_NORMAL_COLOR
+		var warn_active: bool = false
+		var tree = get_tree()
+		if tree:
+			for p in tree.get_nodes_in_group("player"):
+				if p is Spatial and is_instance_valid(p) and "fury" in p and p.fury >= 100.0:
+					if can_see_position(p.global_transform.origin):
+						warn_active = true
+						break
+		vision_cone_mat.albedo_color = CONE_WARN_COLOR if warn_active else CONE_NORMAL_COLOR
 
 	_resolve_ball()
 	if not ball_ref or not is_instance_valid(ball_ref):
@@ -134,9 +147,9 @@ func _physics_process(delta: float) -> void:
 	var ball_pos: Vector3 = ball_ref.global_transform.origin
 	var my_pos: Vector3 = global_transform.origin
 
-	# Sistema diagonal arbitral: mantener distancia óptima de 8.5–11 m respecto al balón
-	var side_bias: float = -7.5 if ball_pos.x >= 0.0 else 7.5
-	var z_bias: float = 4.5 if ball_pos.z < 0.0 else -4.5
+	# Sistema diagonal arbitral: mantener distancia realista detrás de la jugada
+	var side_bias: float = -9.0 if ball_pos.x >= 0.0 else 9.0
+	var z_bias: float = 5.5 if ball_pos.z < 0.0 else -5.5
 	var target_pos = Vector3(
 		clamp(ball_pos.x + side_bias, -17.0, 17.0),
 		0.8,
@@ -157,13 +170,19 @@ func _physics_process(delta: float) -> void:
 	translation.x = clamp(translation.x, -18.5, 18.5)
 	translation.z = clamp(translation.z, -26.5, 26.5)
 	translation.y = 0.8
+	KitPalette.update_pitch_locomotion(self, Vector2(velocity.x, velocity.z).length(), velocity.length() > 6.0, 0.0)
 
-	# Orientar siempre el cono de visión hacia el balón / jugada activa
+	# Orientar el cono de visión con inercia realista (giro angular limitado)
 	var to_ball = ball_pos - global_transform.origin
 	to_ball.y = 0.0
 	if to_ball.length_squared() > 0.01:
 		var desired_dir = to_ball.normalized()
-		facing_direction = facing_direction.linear_interpolate(desired_dir, clamp(9.0 * delta, 0.0, 1.0)).normalized()
+		var cur_ang = atan2(facing_direction.x, facing_direction.z)
+		var tgt_ang = atan2(desired_dir.x, desired_dir.z)
+		var diff = fposmod(tgt_ang - cur_ang + PI, TAU) - PI
+		var max_step = turn_rate_rad * delta
+		var new_ang = cur_ang + clamp(diff, -max_step, max_step)
+		facing_direction = Vector3(sin(new_ang), 0.0, cos(new_ang)).normalized()
 		var look_target = translation + facing_direction
 		look_target.y = translation.y
 		if translation.distance_squared_to(look_target) > 0.001:
@@ -173,9 +192,9 @@ func can_see_position(incident_pos: Vector3) -> bool:
 	var to_pos = incident_pos - global_transform.origin
 	to_pos.y = 0.0
 	var dist = to_pos.length()
-	if dist > 18.0:
+	if dist > vision_range:
 		return false
-	if dist <= 2.5:
+	if dist <= 2.2:
 		return true
 	var dir = to_pos / dist
 	var fwd = Vector3(facing_direction.x, 0.0, facing_direction.z)
@@ -183,7 +202,7 @@ func can_see_position(incident_pos: Vector3) -> bool:
 		fwd = Vector3(0.0, 0.0, -1.0)
 	else:
 		fwd = fwd.normalized()
-	return fwd.dot(dir) >= 0.35
+	return fwd.dot(dir) >= cos(deg2rad(vision_half_angle_deg))
 
 func trigger_whistle_flash(duration: float = 1.2) -> void:
 	whistle_flash_timer = max(whistle_flash_timer, duration)

@@ -13,6 +13,7 @@ enum ControllerType {
 
 var current_control_scheme: int = ControlScheme.FIFA_CLASSIC
 var _simulated_joy_name: String = ""
+var last_input_device: String = "KEYBOARD"
 
 # --- Configuración de Audio y Pantalla ---
 var music_volume: float = 0.8
@@ -87,9 +88,22 @@ func _ready() -> void:
 	_register_sdl_mappings()
 	Input.connect("joy_connection_changed", self, "_on_joy_connection_changed")
 	_ensure_standard_ui_input_map()
+	if Input.get_connected_joypads().size() > 0:
+		last_input_device = "GAMEPAD"
 	update_controller_support(0)
 	load_progress()
 	apply_audio_and_display_settings()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		last_input_device = "GAMEPAD"
+	elif event is InputEventJoypadMotion and abs(event.axis_value) > 0.35:
+		last_input_device = "GAMEPAD"
+	elif event is InputEventKey and event.pressed and not event.echo:
+		last_input_device = "KEYBOARD"
+
+func is_using_gamepad() -> bool:
+	return last_input_device == "GAMEPAD"
 
 # --- Persistencia y Guardado de Ciclo de Liga (user://savegame.json) ---
 
@@ -100,6 +114,7 @@ func has_save() -> bool:
 func get_default_save_data() -> Dictionary:
 	return {
 		"matchday": 1,
+		"day_action_used_md": 0,
 		"league_wins": 0,
 		"league_losses": 0,
 		"discipline": 0,
@@ -464,34 +479,46 @@ func get_controller_type(device_id: int = 0) -> int:
 # X (Izquierda)= Botón 2
 # Y (Superior) = Botón 3
 
+func _uses_raw_directinput_ps(device_id: int = 0) -> bool:
+	if not is_playstation_controller(device_id):
+		return false
+	# En pruebas unitarias (set_simulated_joy_name) conservamos la detección DirectInput simulada.
+	if _simulated_joy_name != "":
+		return true
+	# En hardware real, si Godot ya mapeó el mando vía SDL (is_joy_known == true),
+	# la posición inferior (Cruz/A) ya llega como JOY_BUTTON_0 y derecha (O/B) como JOY_BUTTON_1.
+	return not Input.is_joy_known(device_id)
+
 func get_button_cross(device_id: int = 0) -> int:
-	if is_playstation_controller(device_id):
-		return JOY_BUTTON_1 # Posición física inferior (Cruz / X)
-	return JOY_BUTTON_0 # Posición física inferior (A / Cruz en estándar)
+	if _uses_raw_directinput_ps(device_id):
+		return JOY_BUTTON_1 # Posición física inferior (Cruz / X en DirectInput sin SDL)
+	return JOY_BUTTON_0 # Posición física inferior (A / Cruz estándar o mapeada SDL)
 
 func get_button_circle(device_id: int = 0) -> int:
-	if is_playstation_controller(device_id):
-		return JOY_BUTTON_2 # Posición física derecha (Círculo / O)
-	return JOY_BUTTON_1 # Posición física derecha (B / Círculo en estándar)
+	if _uses_raw_directinput_ps(device_id):
+		return JOY_BUTTON_2 # Posición física derecha (Círculo / O en DirectInput sin SDL)
+	return JOY_BUTTON_1 # Posición física derecha (B / Círculo estándar o mapeada SDL)
 
 func get_button_square(device_id: int = 0) -> int:
-	if is_playstation_controller(device_id):
-		return JOY_BUTTON_0 # Posición física izquierda (Cuadrado / □)
-	return JOY_BUTTON_2 # Posición física izquierda (X / Cuadrado en estándar)
+	if _uses_raw_directinput_ps(device_id):
+		return JOY_BUTTON_0 # Posición física izquierda (Cuadrado / □ en DirectInput sin SDL)
+	return JOY_BUTTON_2 # Posición física izquierda (X / Cuadrado estándar o mapeada SDL)
 
 func get_button_triangle(device_id: int = 0) -> int:
 	return JOY_BUTTON_3 # Posición física superior (Triángulo / Δ)
 
 func get_button_start(device_id: int = 0) -> int:
-	if is_playstation_controller(device_id):
-		return JOY_BUTTON_9 # Options en DirectInput DualShock 4 / DualSense
+	if _uses_raw_directinput_ps(device_id):
+		return JOY_BUTTON_9 # Options en DirectInput DualShock 4 / DualSense sin SDL
 	return JOY_BUTTON_11 # Start estándar / SDL mapeado
 
 func _ensure_standard_ui_input_map() -> void:
 	_ensure_key_event("ui_accept", KEY_Z)
 	_ensure_key_event("ui_accept", KEY_ENTER)
+	_ensure_joy_button_event("ui_accept", JOY_BUTTON_0, 0)
 	_ensure_key_event("ui_cancel", KEY_X)
 	_ensure_key_event("ui_cancel", KEY_ESCAPE)
+	_ensure_joy_button_event("ui_cancel", JOY_BUTTON_1, 0)
 	_ensure_key_event("psp_start", KEY_ENTER)
 	_ensure_joy_button_event("psp_start", JOY_BUTTON_11, 0)
 	_ensure_joy_button_event("psp_start", JOY_BUTTON_9, 0)

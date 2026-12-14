@@ -6,14 +6,14 @@
 [ext_resource path="res://scenes/fonts/BodyGamesFont.tres" type="DynamicFont" id=4]
 
 [sub_resource type="StyleBoxFlat" id=1]
-bg_color = Color( 0.03, 0.05, 0.09, 0.92 )
+bg_color = Color( 0.04, 0.06, 0.1, 0.94 )
 border_width_left = 6
 border_width_top = 1
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color( 0, 0.831373, 1, 0.9 )
-corner_radius_top_left = 20
-corner_radius_bottom_right = 20
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color( 0, 0.831, 1, 0.8 )
+corner_radius_top_left = 16
+corner_radius_bottom_right = 16
 
 [node name="SettingsOverlay" type="CanvasLayer"]
 pause_mode = 2
@@ -23,7 +23,6 @@ script = ExtResource( 1 )
 [node name="ModalRoot" type="Control" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-mouse_filter = 0
 theme = ExtResource( 2 )
 
 [node name="DimBG" type="ColorRect" parent="ModalRoot"]
@@ -36,18 +35,18 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="PanelContainer" type="PanelContainer" parent="ModalRoot/CenterContainer"]
-margin_left = 282.0
-margin_top = 100.0
-margin_right = 742.0
+margin_left = 218.0
+margin_top = 99.0
+margin_right = 805.0
 margin_bottom = 500.0
-rect_min_size = Vector2( 460, 0 )
+rect_min_size = Vector2( 500, 0 )
 custom_styles/panel = SubResource( 1 )
 
 [node name="MarginContainer" type="MarginContainer" parent="ModalRoot/CenterContainer/PanelContainer"]
-margin_left = 2.0
-margin_top = 2.0
-margin_right = 458.0
-margin_bottom = 398.0
+margin_left = 6.0
+margin_top = 1.0
+margin_right = 586.0
+margin_bottom = 400.0
 custom_constants/margin_right = 28
 custom_constants/margin_top = 24
 custom_constants/margin_left = 28
@@ -56,34 +55,34 @@ custom_constants/margin_bottom = 24
 [node name="VBoxContainer" type="VBoxContainer" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer"]
 margin_left = 28.0
 margin_top = 24.0
-margin_right = 428.0
-margin_bottom = 372.0
+margin_right = 552.0
+margin_bottom = 375.0
 custom_constants/separation = 12
 
 [node name="TitleLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_right = 400.0
-margin_bottom = 26.0
-rect_min_size = Vector2( 0, 26 )
-custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
-custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
-custom_constants/shadow_offset_x = 1
+margin_right = 524.0
+margin_bottom = 28.0
+rect_min_size = Vector2( 0, 28 )
+custom_colors/font_color = Color( 1, 0.784, 0.239, 1 )
+custom_colors/font_color_shadow = Color( 0, 0, 0, 0.9 )
+custom_constants/shadow_offset_x = 2
 custom_constants/shadow_offset_y = 2
 custom_fonts/font = ExtResource( 3 )
-text = "CONFIGURACION"
+text = "OPCIONES"
 align = 1
 valign = 1
 
 [node name="SchemeButton" type="Button" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 32.0
-margin_right = 400.0
-margin_bottom = 70.0
+margin_top = 40.0
+margin_right = 524.0
+margin_bottom = 79.0
 rect_min_size = Vector2( 0, 38 )
 text = "Esquema: Clasico (FIFA)"
 
 [node name="SchemeDescLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 82.0
-margin_right = 400.0
-margin_bottom = 114.0
+margin_top = 91.0
+margin_right = 524.0
+margin_bottom = 123.0
 rect_min_size = Vector2( 0, 32 )
 custom_colors/font_color = Color( 0.75, 0.85, 0.95, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.85 )
@@ -96,73 +95,69 @@ valign = 1
 autowrap = true
 
 [node name="MusicHBox" type="HBoxContainer" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 126.0
-margin_right = 400.0
-margin_bottom = 142.0
+margin_top = 135.0
+margin_right = 524.0
+margin_bottom = 152.0
 
 [node name="MusicTitle" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/MusicHBox"]
-margin_right = 330.0
-margin_bottom = 16.0
+margin_right = 454.0
+margin_bottom = 17.0
 size_flags_horizontal = 3
 text = "Volumen Musica"
 
 [node name="MusicValueLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/MusicHBox"]
-margin_left = 334.0
-margin_right = 400.0
-margin_bottom = 16.0
+margin_left = 458.0
+margin_right = 524.0
+margin_bottom = 17.0
 rect_min_size = Vector2( 66, 0 )
 custom_colors/font_color = Color( 0.35, 0.88, 1, 1 )
 text = "80%"
 align = 2
 
 [node name="MusicSlider" type="HSlider" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 154.0
-margin_right = 400.0
-margin_bottom = 170.0
-min_value = 0.0
-max_value = 100.0
+margin_top = 164.0
+margin_right = 524.0
+margin_bottom = 180.0
 step = 5.0
 value = 80.0
 
 [node name="SfxHBox" type="HBoxContainer" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 182.0
-margin_right = 400.0
-margin_bottom = 198.0
+margin_top = 192.0
+margin_right = 524.0
+margin_bottom = 209.0
 
 [node name="SfxTitle" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/SfxHBox"]
-margin_right = 330.0
-margin_bottom = 16.0
+margin_right = 454.0
+margin_bottom = 17.0
 size_flags_horizontal = 3
 text = "Volumen Efectos (SFX)"
 
 [node name="SfxValueLabel" type="Label" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer/SfxHBox"]
-margin_left = 334.0
-margin_right = 400.0
-margin_bottom = 16.0
+margin_left = 458.0
+margin_right = 524.0
+margin_bottom = 17.0
 rect_min_size = Vector2( 66, 0 )
 custom_colors/font_color = Color( 0.35, 0.88, 1, 1 )
 text = "90%"
 align = 2
 
 [node name="SfxSlider" type="HSlider" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 210.0
-margin_right = 400.0
-margin_bottom = 226.0
-min_value = 0.0
-max_value = 100.0
+margin_top = 221.0
+margin_right = 524.0
+margin_bottom = 237.0
 step = 5.0
 value = 90.0
 
 [node name="FullscreenCheck" type="CheckButton" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 238.0
-margin_right = 400.0
-margin_bottom = 278.0
+margin_top = 249.0
+margin_right = 524.0
+margin_bottom = 297.0
 rect_min_size = Vector2( 0, 40 )
 text = "Pantalla Completa (Activar / Desactivar)"
 
 [node name="SaveCloseButton" type="Button" parent="ModalRoot/CenterContainer/PanelContainer/MarginContainer/VBoxContainer"]
-margin_top = 290.0
-margin_right = 400.0
-margin_bottom = 332.0
+margin_top = 309.0
+margin_right = 524.0
+margin_bottom = 351.0
 rect_min_size = Vector2( 0, 42 )
 text = "Guardar y Volver"

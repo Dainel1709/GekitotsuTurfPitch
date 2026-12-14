@@ -41,6 +41,14 @@ var card_slide_panel: PanelContainer = null
 var card_slide_label: Label = null
 var _goal_tween = null
 var _card_tween = null
+var player_card_panel: PanelContainer = null
+var card_name_lbl: Label = null
+var stamina_bar: ProgressBar = null
+var stamina_val_lbl: Label = null
+var card_fury_bar: ProgressBar = null
+var card_fury_lbl: Label = null
+var shot_bar: ProgressBar = null
+var shot_val_lbl: Label = null
 
 # --- Modo Entrenamiento (pitch_mode == "TRAINING") ---
 var is_training_mode: bool = false
@@ -209,6 +217,11 @@ func _build_laliga_scoreboard() -> void:
 		score_label.visible = is_training_mode
 	if laliga_row:
 		laliga_row.visible = not is_training_mode
+	if fury_bar and fury_bar.get_parent():
+		fury_bar.get_parent().visible = false
+
+	_build_tactic_prompt_row(vbox, body_font)
+	_build_player_card_hud()
 
 	var hud_ctrl = get_node_or_null("HUDControl")
 	if hud_ctrl and not goal_slide_panel:
@@ -266,6 +279,190 @@ func _build_laliga_scoreboard() -> void:
 		card_slide_label.add_font_override("font", body_font)
 		card_slide_panel.add_child(card_slide_label)
 
+var tactic_row_box: HBoxContainer = null
+var tactic_icon_rect: TextureRect = null
+var tactic_ui_lbl: Label = null
+var fury_prompt_box: HBoxContainer = null
+var fury_ic_l: TextureRect = null
+var fury_ic_r: TextureRect = null
+var _last_hud_dev_sig: String = ""
+
+func _load_prompt_tex(fname: String) -> Texture:
+	var path = "res://assets/textures/ui/prompts/" + fname
+	if ResourceLoader.exists(path):
+		return load(path) as Texture
+	var img := Image.new()
+	if img.load(path) == OK:
+		var itex := ImageTexture.new()
+		itex.create_from_image(img)
+		return itex
+	return null
+
+func _build_tactic_prompt_row(vbox: Node, font_res: Font) -> void:
+	if not vbox or tactic_row_box:
+		return
+	if tactic_label:
+		tactic_label.visible = false
+	tactic_row_box = HBoxContainer.new()
+	tactic_row_box.name = "TacticPromptRow"
+	tactic_row_box.add_constant_override("separation", 6)
+	tactic_row_box.alignment = BoxContainer.ALIGN_CENTER
+	tactic_row_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(tactic_row_box)
+
+	tactic_icon_rect = TextureRect.new()
+	tactic_icon_rect.rect_min_size = Vector2(20, 18)
+	tactic_icon_rect.expand = true
+	tactic_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tactic_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tactic_row_box.add_child(tactic_icon_rect)
+
+	tactic_ui_lbl = Label.new()
+	tactic_ui_lbl.add_font_override("font", font_res)
+	tactic_ui_lbl.add_color_override("font_color", Color(0.88, 0.94, 1.0, 1.0))
+	tactic_row_box.add_child(tactic_ui_lbl)
+
+func _sync_hud_prompt_icons() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	var use_pad: bool = (gs and gs.has_method("is_using_gamepad") and gs.is_using_gamepad())
+	var is_ps: bool = (gs and gs.has_method("is_playstation_controller") and gs.is_playstation_controller(0))
+	var sig: String = ("PS" if is_ps else "XB") if use_pad else "KB"
+	if sig == _last_hud_dev_sig:
+		return
+	_last_hud_dev_sig = sig
+	if tactic_icon_rect:
+		var tf = ("playstation4_button_share.png" if is_ps else "xbox_button_view.png") if use_pad else "keyboard_tab.png"
+		tactic_icon_rect.texture = _load_prompt_tex(tf)
+	if fury_ic_l and fury_ic_r:
+		if use_pad:
+			fury_ic_l.texture = _load_prompt_tex("playstation_trigger_l1.png" if is_ps else "xbox_lb.png")
+			fury_ic_r.texture = _load_prompt_tex("playstation_trigger_r1.png" if is_ps else "xbox_rb.png")
+		else:
+			fury_ic_l.texture = _load_prompt_tex("keyboard_q.png")
+			fury_ic_r.texture = _load_prompt_tex("keyboard_w.png")
+
+func _build_player_card_hud() -> void:
+	var hud_ctrl = get_node_or_null("HUDControl")
+	if not hud_ctrl or player_card_panel:
+		return
+	var body_font = preload("res://scenes/fonts/BodyGamesFont.tres")
+
+	player_card_panel = PanelContainer.new()
+	player_card_panel.name = "PlayerCardPanel"
+	player_card_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	player_card_panel.anchor_left = 1.0
+	player_card_panel.anchor_top = 1.0
+	player_card_panel.anchor_right = 1.0
+	player_card_panel.anchor_bottom = 1.0
+	player_card_panel.margin_left = -318.0
+	player_card_panel.margin_top = -114.0
+	player_card_panel.margin_right = -14.0
+	player_card_panel.margin_bottom = -14.0
+
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.07, 0.12, 0.88)
+	sb.border_width_left = 4
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_bottom_right = 8
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	player_card_panel.add_stylebox_override("panel", sb)
+	hud_ctrl.add_child(player_card_panel)
+
+	var vbox = VBoxContainer.new()
+	vbox.add_constant_override("separation", 4)
+	player_card_panel.add_child(vbox)
+
+	card_name_lbl = Label.new()
+	card_name_lbl.text = "RYU  |  ASISTIDO"
+	card_name_lbl.add_font_override("font", body_font)
+	card_name_lbl.add_color_override("font_color", Color(1.0, 0.82, 0.4, 1.0))
+	vbox.add_child(card_name_lbl)
+
+	var row_st = _make_hud_bar_row("ESTAMINA", Color(0.18, 0.82, 0.44, 1.0), body_font)
+	stamina_bar = row_st["bar"]
+	stamina_val_lbl = row_st["val"]
+	vbox.add_child(row_st["row"])
+
+	var row_fu = _make_hud_bar_row("FURIA", Color(1.0, 0.65, 0.12, 1.0), body_font)
+	card_fury_bar = row_fu["bar"]
+	card_fury_lbl = row_fu["val"]
+	fury_prompt_box = HBoxContainer.new()
+	fury_prompt_box.add_constant_override("separation", 2)
+	fury_prompt_box.visible = false
+	fury_ic_l = TextureRect.new()
+	fury_ic_l.rect_min_size = Vector2(18, 14)
+	fury_ic_l.expand = true
+	fury_ic_l.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fury_ic_r = TextureRect.new()
+	fury_ic_r.rect_min_size = Vector2(18, 14)
+	fury_ic_r.expand = true
+	fury_ic_r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var plus_lbl = Label.new()
+	plus_lbl.text = "+"
+	plus_lbl.add_font_override("font", body_font)
+	plus_lbl.add_color_override("font_color", Color(1.0, 0.85, 0.25, 1.0))
+	fury_prompt_box.add_child(fury_ic_l)
+	fury_prompt_box.add_child(plus_lbl)
+	fury_prompt_box.add_child(fury_ic_r)
+	row_fu["row"].add_child(fury_prompt_box)
+	vbox.add_child(row_fu["row"])
+
+	var row_sh = _make_hud_bar_row("TIRO", Color(0.0, 0.83, 1.0, 1.0), body_font)
+	shot_bar = row_sh["bar"]
+	shot_val_lbl = row_sh["val"]
+	vbox.add_child(row_sh["row"])
+
+func _make_hud_bar_row(title_txt: String, fill_col: Color, font_res: Font) -> Dictionary:
+	var hbox = HBoxContainer.new()
+	hbox.add_constant_override("separation", 6)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var lbl = Label.new()
+	lbl.text = title_txt
+	lbl.rect_min_size = Vector2(72, 14)
+	lbl.add_font_override("font", font_res)
+	lbl.add_color_override("font_color", Color(0.84, 0.90, 0.97, 1.0))
+	hbox.add_child(lbl)
+
+	var pb = ProgressBar.new()
+	pb.rect_min_size = Vector2(110, 12)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.min_value = 0.0
+	pb.max_value = 100.0
+	pb.value = 100.0
+	pb.percent_visible = false
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var bg_sb = StyleBoxFlat.new()
+	bg_sb.bg_color = Color(0.10, 0.13, 0.20, 0.95)
+	bg_sb.corner_radius_top_left = 3
+	bg_sb.corner_radius_bottom_right = 3
+	var fg_sb = StyleBoxFlat.new()
+	fg_sb.bg_color = fill_col
+	fg_sb.corner_radius_top_left = 3
+	fg_sb.corner_radius_bottom_right = 3
+	pb.add_stylebox_override("bg", bg_sb)
+	pb.add_stylebox_override("fg", fg_sb)
+	hbox.add_child(pb)
+
+	var val_lbl = Label.new()
+	val_lbl.text = "100%"
+	val_lbl.rect_min_size = Vector2(56, 14)
+	val_lbl.align = Label.ALIGN_RIGHT
+	val_lbl.add_font_override("font", font_res)
+	val_lbl.add_color_override("font_color", Color(0.95, 0.97, 1.0, 1.0))
+	hbox.add_child(val_lbl)
+
+	return {"row": hbox, "bar": pb, "val": val_lbl}
+
 func _sync_scoreboard_offset() -> void:
 	if not score_panel:
 		return
@@ -273,7 +470,13 @@ func _sync_scoreboard_offset() -> void:
 	var top_y: float = 48.0 if (stats_hud and stats_hud.visible) else 14.0
 	score_panel.margin_top = top_y
 	if card_slide_panel:
-		card_slide_panel.margin_top = top_y
+		card_slide_panel.margin_top = top_y + 72.0
+		card_slide_panel.margin_bottom = top_y + 106.0
+	if goal_notice_label:
+		goal_notice_label.anchor_top = 0.0
+		goal_notice_label.anchor_bottom = 0.0
+		goal_notice_label.margin_top = top_y + 68.0
+		goal_notice_label.margin_bottom = top_y + 114.0
 
 func _ensure_cinematic_nodes() -> void:
 	var hud_ctrl = get_node_or_null("HUDControl")
@@ -412,12 +615,17 @@ func show_referee_card(card_type: String, msg: String) -> void:
 	if card_slide_panel and card_slide_label:
 		var csb = card_slide_panel.get_stylebox("panel")
 		if card_type == "yellow":
-			card_slide_label.text = "AMARILLA"
+			card_slide_label.text = "AMARILLA (-15 DISC)"
 			card_slide_label.add_color_override("font_color", Color(1.0, 0.9, 0.2))
 			if csb is StyleBoxFlat:
 				csb.border_color = Color(1.0, 0.85, 0.1, 1.0)
+		elif card_type == "none":
+			card_slide_label.text = msg if msg != "" else "SIN TARJETA (NO VISTO)"
+			card_slide_label.add_color_override("font_color", Color(0.55, 0.96, 0.72))
+			if csb is StyleBoxFlat:
+				csb.border_color = Color(0.28, 0.85, 0.52, 1.0)
 		else:
-			card_slide_label.text = "ROJA"
+			card_slide_label.text = "ROJA (EXPULSION)"
 			card_slide_label.add_color_override("font_color", Color(1.0, 0.35, 0.35))
 			if csb is StyleBoxFlat:
 				csb.border_color = Color(1.0, 0.16, 0.22, 1.0)
@@ -426,13 +634,15 @@ func show_referee_card(card_type: String, msg: String) -> void:
 			if _card_tween and _card_tween.is_valid():
 				_card_tween.kill()
 			card_slide_panel.modulate.a = 0.0
-			card_slide_panel.margin_left = 304.0
+			card_slide_panel.margin_left = -20.0
+			card_slide_panel.margin_right = 260.0
 			_card_tween = get_tree().create_tween()
 			_card_tween.set_parallel(true)
 			_card_tween.tween_property(card_slide_panel, "modulate:a", 1.0, 0.20)
-			_card_tween.tween_property(card_slide_panel, "margin_left", 324.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_card_tween.tween_property(card_slide_panel, "margin_left", 18.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_card_tween.tween_property(card_slide_panel, "margin_right", 290.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			_card_tween.set_parallel(false)
-			_card_tween.tween_interval(1.6)
+			_card_tween.tween_interval(2.2)
 			_card_tween.tween_property(card_slide_panel, "modulate:a", 0.0, 0.30)
 			_card_tween.tween_callback(card_slide_panel, "hide")
 	elif card_panel and card_label:
@@ -468,7 +678,7 @@ func _show_compact_notice(msg: String, col: Color, duration: float = 1.2) -> voi
 
 func show_duel_result(msg: String, is_player_win: bool = true) -> void:
 	var col = Color(0.2, 1.0, 0.3) if is_player_win else Color(1.0, 0.3, 0.2)
-	_show_compact_notice(msg, col, 1.6)
+	_show_compact_notice(msg, col, 2.6)
 
 func _on_player_fury_changed(fury_val: float, max_val: float) -> void:
 	if fury_bar:
@@ -481,11 +691,27 @@ func _on_player_fury_changed(fury_val: float, max_val: float) -> void:
 		else:
 			fury_label.text = "FURIA: %d%%" % int(fury_val)
 			fury_label.modulate = Color(1.0, 1.0, 1.0)
+	if card_fury_bar:
+		card_fury_bar.max_value = max_val
+		card_fury_bar.value = fury_val
+	if card_fury_lbl:
+		card_fury_lbl.visible = (fury_val < 100.0)
+		if fury_val < 100.0:
+			card_fury_lbl.text = "%d%%" % int(fury_val)
+			card_fury_lbl.add_color_override("font_color", Color(0.95, 0.97, 1.0, 1.0))
+	if fury_prompt_box:
+		fury_prompt_box.visible = (fury_val >= 100.0)
+	_sync_hud_prompt_icons()
+	if player_card_panel:
+		var psb = player_card_panel.get_stylebox("panel")
+		if psb is StyleBoxFlat:
+			if fury_val >= 100.0:
+				var pulse = 0.5 + 0.5 * sin(OS.get_ticks_msec() * 0.008)
+				psb.border_color = Color(1.0, 0.55 + 0.35 * pulse, 0.15, 1.0)
+			else:
+				psb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
 	if fury_notice_label:
-		fury_notice_label.visible = (fury_val >= 100.0 and not match_finished)
-		if fury_val >= 100.0:
-			fury_notice_label.text = "FURIA 100%: Q+W (L1+R1) Duelo"
-			fury_notice_label.modulate = Color(1.0, 0.85, 0.1)
+		fury_notice_label.visible = false
 
 func show_brawl_warning(msg: String = "ACERCA UN RIVAL PARA DUELO") -> void:
 	_show_compact_notice(msg, Color(1.0, 0.4, 0.2), 1.3)
@@ -501,12 +727,14 @@ func _update_controls_hint() -> void:
 
 func _process(delta: float) -> void:
 	_sync_scoreboard_offset()
-	# Actualización continua de barra y texto de Furia en cada frame
+	_sync_hud_prompt_icons()
+	# Actualización continua de tarjeta de jugador (Furia, Estamina, Potencia de Tiro)
 	var players = get_tree().get_nodes_in_group("player")
 	if players.size() > 0:
 		var p = players[0]
 		if "fury" in p:
 			_on_player_fury_changed(p.fury, p.max_fury if "max_fury" in p else 100.0)
+		_update_player_card_stats(p)
 
 	# 1. Botón START / Options (Enter / Esc / P / JOY_BUTTON_9 / JOY_BUTTON_11): Pausar / Reanudar
 	var so = get_node_or_null("/root/SettingsOverlay")
@@ -534,8 +762,15 @@ func _process(delta: float) -> void:
 		_cycle_tactic()
 	prev_btn_select = Input.is_action_pressed("psp_select") or Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_T) or Input.is_joy_button_pressed(0, JOY_BUTTON_10)
 
-	# 3. Avance del cronómetro de partido
-	real_elapsed_time += delta
+	# 3. Avance del cronómetro de partido (detenido durante la cuenta regresiva inicial)
+	var pre_kickoff_wait: bool = false
+	var rules_nodes = get_tree().get_nodes_in_group("match_rules") if get_tree() else []
+	if rules_nodes.size() > 0:
+		var mr = rules_nodes[0]
+		if "state" in mr and mr.state == 1 and "pending_restart_type" in mr and mr.pending_restart_type == "match_start":
+			pre_kickoff_wait = true
+	if not pre_kickoff_wait:
+		real_elapsed_time += delta
 	_update_clock_and_hud()
 	_check_tactical_rotation()
 
@@ -582,10 +817,50 @@ func show_tactical_notice(msg: String) -> void:
 
 var pause_resume_btn = null
 var pause_controls_btn = null
+var pause_options_btn = null
 var pause_restart_btn = null
 var pause_exit_btn = null
 var pause_diagram_panel = null
 const DIAGRAM_BUILDER = preload("res://scripts/ControlsDiagramBuilder.gd")
+
+func _update_player_card_stats(p: Node) -> void:
+	if not p or not is_instance_valid(p):
+		return
+	if card_name_lbl:
+		var gs = get_node_or_null("/root/GameSettings")
+		var pname = gs.sanitize_font_text(gs.player_name) if (gs and gs.player_name != "") else "RYU"
+		var mode_s = "MANUAL" if ("manual_aim_mode" in p and p.manual_aim_mode) else "ASISTIDO"
+		card_name_lbl.text = "%s  |  %s" % [pname.to_upper(), mode_s]
+	if stamina_bar and p.has_method("get_stamina"):
+		var st = float(p.get_stamina())
+		var mst = float(p.get_max_stamina()) if p.has_method("get_max_stamina") else 100.0
+		stamina_bar.max_value = mst
+		stamina_bar.value = st
+		var fg = stamina_bar.get_stylebox("fg")
+		if fg is StyleBoxFlat:
+			var exh = ("is_exhausted" in p and p.is_exhausted)
+			if exh:
+				fg.bg_color = Color(1.0, 0.22, 0.25, 1.0)
+			elif st < mst * 0.35:
+				fg.bg_color = Color(1.0, 0.78, 0.22, 1.0)
+			else:
+				fg.bg_color = Color(0.18, 0.82, 0.44, 1.0)
+		if stamina_val_lbl:
+			stamina_val_lbl.text = "AGOT" if ("is_exhausted" in p and p.is_exhausted) else ("%d%%" % int(round((st / max(mst, 1.0)) * 100.0)))
+	if shot_bar and p.has_method("get_shot_charge"):
+		var ch = float(p.get_shot_charge())
+		shot_bar.max_value = 100.0
+		shot_bar.value = clamp(ch * 100.0, 0.0, 100.0)
+		var sfg = shot_bar.get_stylebox("fg")
+		if sfg is StyleBoxFlat:
+			if ch >= 0.78:
+				sfg.bg_color = Color(1.0, 0.22, 0.28, 1.0)
+			elif ch >= 0.40:
+				sfg.bg_color = Color(1.0, 0.78, 0.24, 1.0)
+			else:
+				sfg.bg_color = Color(0.0, 0.83, 1.0, 1.0)
+		if shot_val_lbl:
+			shot_val_lbl.text = ("%d%%" % int(round(ch * 100.0))) if ch > 0.01 else "--"
 
 func _ensure_pause_config_button() -> void:
 	if not pause_panel:
@@ -595,6 +870,21 @@ func _ensure_pause_config_button() -> void:
 		return
 	pause_panel.set_meta("pause_menu_built", true)
 	pause_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
+
+	var psb = StyleBoxFlat.new()
+	psb.bg_color = Color(0.04, 0.06, 0.10, 0.94)
+	psb.border_width_left = 5
+	psb.border_width_top = 1
+	psb.border_width_right = 1
+	psb.border_width_bottom = 1
+	psb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
+	psb.corner_radius_top_left = 14
+	psb.corner_radius_bottom_right = 14
+	psb.content_margin_left = 18.0
+	psb.content_margin_right = 18.0
+	psb.content_margin_top = 16.0
+	psb.content_margin_bottom = 16.0
+	pause_panel.add_stylebox_override("panel", psb)
 
 	var target_container = pause_panel.get_node_or_null("VBox")
 	if not target_container:
@@ -609,49 +899,77 @@ func _ensure_pause_config_button() -> void:
 		target_container.name = "VBox"
 		pause_panel.add_child(target_container)
 
+	for ch in target_container.get_children():
+		ch.visible = false
+
+	var pause_hbox = HBoxContainer.new()
+	pause_hbox.name = "PauseColumns"
+	pause_hbox.add_constant_override("separation", 20)
+	target_container.add_child(pause_hbox)
+
+	var left_col = VBoxContainer.new()
+	left_col.name = "LeftMenu"
+	left_col.rect_min_size = Vector2(248, 0)
+	left_col.add_constant_override("separation", 10)
+	left_col.alignment = BoxContainer.ALIGN_CENTER
+	pause_hbox.add_child(left_col)
+
+	var ptitle = Label.new()
+	ptitle.text = "PAUSA"
+	ptitle.align = Label.ALIGN_CENTER
+	ptitle.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	ptitle.add_color_override("font_color", Color(1.0, 0.82, 0.4, 1.0))
+	left_col.add_child(ptitle)
+
 	pause_resume_btn = Button.new()
 	pause_resume_btn.name = "PauseResumeButton"
 	pause_resume_btn.text = "Reanudar"
-	pause_resume_btn.rect_min_size = Vector2(260, 36)
+	pause_resume_btn.rect_min_size = Vector2(244, 38)
 	pause_resume_btn.connect("pressed", self, "_on_pause_resume_pressed")
-	target_container.add_child(pause_resume_btn)
+	left_col.add_child(pause_resume_btn)
 
 	pause_controls_btn = Button.new()
 	pause_controls_btn.name = "PauseControlsButton"
-	pause_controls_btn.rect_min_size = Vector2(260, 36)
+	pause_controls_btn.rect_min_size = Vector2(244, 38)
 	pause_controls_btn.connect("pressed", self, "_on_pause_controls_pressed")
-	target_container.add_child(pause_controls_btn)
+	left_col.add_child(pause_controls_btn)
+
+	pause_options_btn = Button.new()
+	pause_options_btn.name = "PauseOptionsButton"
+	pause_options_btn.text = "Opciones (Audio / Video)"
+	pause_options_btn.rect_min_size = Vector2(244, 38)
+	pause_options_btn.connect("pressed", self, "_on_pause_config_pressed")
+	left_col.add_child(pause_options_btn)
 
 	pause_restart_btn = Button.new()
 	pause_restart_btn.name = "PauseRestartButton"
 	pause_restart_btn.text = "Reiniciar Partido"
-	pause_restart_btn.rect_min_size = Vector2(260, 36)
+	pause_restart_btn.rect_min_size = Vector2(244, 38)
 	pause_restart_btn.connect("pressed", self, "_on_pause_restart_pressed")
-	target_container.add_child(pause_restart_btn)
+	left_col.add_child(pause_restart_btn)
 
 	pause_exit_btn = Button.new()
 	pause_exit_btn.name = "PauseExitButton"
-	pause_exit_btn.text = "Salir al Menú Principal"
-	pause_exit_btn.rect_min_size = Vector2(260, 36)
+	pause_exit_btn.text = "Salir al Menu"
+	pause_exit_btn.rect_min_size = Vector2(244, 38)
 	pause_exit_btn.connect("pressed", self, "_on_pause_exit_pressed")
-	target_container.add_child(pause_exit_btn)
+	left_col.add_child(pause_exit_btn)
 
-	var btns = [pause_resume_btn, pause_controls_btn, pause_restart_btn, pause_exit_btn]
+	var btns = [pause_resume_btn, pause_controls_btn, pause_options_btn, pause_restart_btn, pause_exit_btn]
 	for i in range(btns.size()):
 		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
 		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
 
-	var old_details = target_container.get_node_or_null("PauseDetails")
-	if old_details:
-		old_details.visible = false
-	pause_panel.margin_left = -360.0
-	pause_panel.margin_right = 360.0
-	pause_panel.margin_top = -230.0
-	pause_panel.margin_bottom = 230.0
+	pause_panel.margin_left = -450.0
+	pause_panel.margin_right = 450.0
+	pause_panel.margin_top = -188.0
+	pause_panel.margin_bottom = 188.0
+
 	var gs = get_node_or_null("/root/GameSettings")
 	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
 	pause_diagram_panel = DIAGRAM_BUILDER.build_diagram_panel("FOOTBALL", is_pes)
-	target_container.add_child(pause_diagram_panel)
+	pause_diagram_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pause_hbox.add_child(pause_diagram_panel)
 
 	_update_pause_controls_text()
 
@@ -710,14 +1028,12 @@ func _cycle_tactic() -> void:
 	print("[PitchHUD] SELECT: Táctica alternada a -> ", TACTIC_NAMES[tactic_index])
 
 func _update_tactic_display() -> void:
-	if not tactic_label:
-		return
-	var mode_text = "Asistido"
-	var players = get_tree().get_nodes_in_group("player")
-	if players.size() > 0 and "manual_aim_mode" in players[0]:
-		mode_text = "Manual" if players[0].manual_aim_mode else "Asistido"
-
-	tactic_label.text = "Táctica: [ %s ] (SELECT) | Modo: [ %s ] (L)" % [TACTIC_NAMES[tactic_index], mode_text]
+	var txt = "TACTICA: %s" % TACTIC_NAMES[tactic_index].to_upper()
+	if tactic_label:
+		tactic_label.text = txt
+	if tactic_ui_lbl:
+		tactic_ui_lbl.text = txt
+	_sync_hud_prompt_icons()
 
 func _update_clock_and_hud() -> void:
 	# Cálculo de reloj: 1s real = 30s de partido
@@ -805,7 +1121,7 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 		_goal_tween.tween_property(goal_slide_panel, "modulate:a", 1.0, 0.22)
 		_goal_tween.tween_property(goal_slide_panel, "margin_left", 18.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_goal_tween.set_parallel(false)
-		_goal_tween.tween_interval(1.6)
+		_goal_tween.tween_interval(2.2)
 		_goal_tween.tween_property(goal_slide_panel, "modulate:a", 0.0, 0.28)
 		_goal_tween.tween_callback(goal_slide_panel, "hide")
 

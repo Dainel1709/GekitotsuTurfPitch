@@ -31,15 +31,15 @@ func _init():
 
 	# Verificar velocidades base de teammates (no escaladas por matchday)
 	print("\n--- Verificando velocidades base de NPCs ---")
-	assert(abs(teammate1.move_speed - 4.6) < 0.01, "move_speed de teammate1 debe ser 4.6 (actual: %.2f)" % teammate1.move_speed)
-	assert(abs(teammate1.dribble_speed - 4.4) < 0.01, "dribble_speed de teammate1 debe ser 4.4 (actual: %.2f)" % teammate1.dribble_speed)
-	assert(abs(teammate1.sprint_speed - 6.3) < 0.01, "sprint_speed de teammate1 debe ser 6.3 (actual: %.2f)" % teammate1.sprint_speed)
-	print("[Test] Velocidades teammate OK: move=4.6, dribble=4.4, sprint=6.3")
+	assert(abs(teammate1.move_speed - 5.4) < 0.01, "move_speed de teammate1 debe ser 5.4 (actual: %.2f)" % teammate1.move_speed)
+	assert(abs(teammate1.dribble_speed - 5.2) < 0.01, "dribble_speed de teammate1 debe ser 5.2 (actual: %.2f)" % teammate1.dribble_speed)
+	assert(abs(teammate1.sprint_speed - 7.2) < 0.01, "sprint_speed de teammate1 debe ser 7.2 (actual: %.2f)" % teammate1.sprint_speed)
+	print("[Test] Velocidades teammate OK: move=5.4, dribble=5.2, sprint=7.2")
 
 	# Opponents tienen escalado por matchday, verificar base mínima
-	assert(opponent1.move_speed >= 4.6, "move_speed de opponent1 debe ser >= 4.6 (actual: %.2f)" % opponent1.move_speed)
-	assert(opponent1.sprint_speed >= 6.3, "sprint_speed de opponent1 debe ser >= 6.3 (actual: %.2f)" % opponent1.sprint_speed)
-	print("[Test] Velocidades opponent OK: move>=4.6, sprint>=6.3")
+	assert(opponent1.move_speed >= 5.4, "move_speed de opponent1 debe ser >= 5.4 (actual: %.2f)" % opponent1.move_speed)
+	assert(opponent1.sprint_speed >= 7.2, "sprint_speed de opponent1 debe ser >= 7.2 (actual: %.2f)" % opponent1.sprint_speed)
+	print("[Test] Velocidades opponent OK: move>=5.4, sprint>=7.2")
 
 	# Verificar separation_radius = 4.5
 	print("\n--- Verificando separation_radius ---")

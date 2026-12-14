@@ -34,6 +34,11 @@ _global_script_classes=[ {
 "language": "GDScript",
 "path": "res://scripts/GoalArea.gd"
 }, {
+"base": "Reference",
+"class": "KitPaletteManager",
+"language": "GDScript",
+"path": "res://scripts/KitPaletteManager.gd"
+}, {
 "base": "Node",
 "class": "MatchRules",
 "language": "GDScript",
@@ -60,6 +65,7 @@ _global_script_class_icons={
 "FootballAI": "",
 "FootballBall": "",
 "GoalArea": "",
+"KitPaletteManager": "",
 "MatchRules": "",
 "Player": "",
 "Referee": "",

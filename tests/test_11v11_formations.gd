@@ -127,11 +127,11 @@ func _init():
 	# Los opponents pueden tener escalado aplicado, así que verificamos los teammates
 	# cuyas velocidades base deben ser las nuevas
 	for tm in teammates:
-		assert(abs(tm.move_speed - 4.6) < 0.01, "Teammate move_speed debe ser 4.6 (actual: %.2f)" % tm.move_speed)
-		assert(abs(tm.dribble_speed - 4.4) < 0.01, "Teammate dribble_speed debe ser 4.4 (actual: %.2f)" % tm.dribble_speed)
-		assert(abs(tm.sprint_speed - 6.3) < 0.01, "Teammate sprint_speed debe ser 6.3 (actual: %.2f)" % tm.sprint_speed)
+		assert(abs(tm.move_speed - 5.4) < 0.01, "Teammate move_speed debe ser 5.4 (actual: %.2f)" % tm.move_speed)
+		assert(abs(tm.dribble_speed - 5.2) < 0.01, "Teammate dribble_speed debe ser 5.2 (actual: %.2f)" % tm.dribble_speed)
+		assert(abs(tm.sprint_speed - 7.2) < 0.01, "Teammate sprint_speed debe ser 7.2 (actual: %.2f)" % tm.sprint_speed)
 		break # Solo necesitamos verificar uno
-	print("  -> Velocidades NPC teammate: move=4.6, dribble=4.4, sprint=6.3: OK")
+	print("  -> Velocidades NPC teammate: move=5.4, dribble=5.2, sprint=7.2: OK")
 
 	# Verificar que separation_radius es 4.5
 	for tm in teammates:
