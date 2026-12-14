@@ -265,6 +265,8 @@ func _physics_process(delta: float) -> void:
 	if _stun_ring_shown:
 		KitPalette.show_stun_ring(self, false)
 		_stun_ring_shown = false
+		_pitch_action_timer = 0.85
+		KitPalette.trigger_pitch_action(self, "futbol_levantarse", 1.75)
 	if post_stun_debuff_timer > 0.0:
 		post_stun_debuff_timer = max(0.0, post_stun_debuff_timer - delta)
 
@@ -599,12 +601,21 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 				var clear_dir: Vector3
 				var clear_speed: float
 				var clear_vy: float
+				var gk_save_anim: String = "gk_despeje"
+				var gk_save_dur: float = 0.58
+				var gk_save_spd: float = 1.15
+				var gk_save_start: float = -1.0
 				if is_incoming_shot and ball_speed >= 24.0:
 					# Desvío seguro hacia la banda/córner lejos de la boca de portería (sin rebotes al centro)
 					var parry_side: float = sign(ball_pos.x) if abs(ball_pos.x) > 0.35 else (1.0 if randf() >= 0.5 else -1.0)
 					clear_dir = Vector3(parry_side * 0.82, 0.0, atk_dir * 0.57).normalized()
 					clear_speed = clamp(ball_speed * 0.58, 12.5, 19.0)
 					clear_vy = 2.0
+					var dive_right: bool = (ball_pos - my_pos).dot(global_transform.basis.x) >= 0.0
+					gk_save_anim = "gk_estirada_r" if dive_right else "gk_estirada_l"
+					gk_save_dur = 0.72
+					gk_save_spd = 1.35
+					gk_save_start = 0.34
 				else:
 					# Atrapa/controla y despeja limpio hacia compañero o banda abierta
 					var clear_target: Vector3 = _find_gk_distribution_target(ball_pos, atk_dir)
@@ -613,6 +624,14 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 					clear_dir = clear_vec.normalized() if clear_vec.length_squared() > 0.01 else Vector3(0.0, 0.0, atk_dir)
 					clear_speed = clamp(clear_vec.length() * 0.72 + 10.5, 18.5, 26.0)
 					clear_vy = 2.8
+					if ball_pos.y > 1.05:
+						gk_save_anim = "gk_atajar"
+						gk_save_dur = 0.62
+						gk_save_spd = 1.2
+					elif clear_speed < 21.0:
+						gk_save_anim = "gk_saque_mano"
+						gk_save_dur = 0.65
+						gk_save_spd = 1.25
 				var clear_impulse = Vector3(clear_dir.x * clear_speed, clear_vy, clear_dir.z * clear_speed)
 				ball_ref.linear_velocity = clear_impulse
 				ball_ref.angular_velocity = Vector3(clear_impulse.z * 0.8, 0.0, -clear_impulse.x * 0.8)
@@ -621,8 +640,8 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 				_record_ball_touch()
 				kick_cooldown = 0.65
 				_gk_reaction_timer = 0.16
-				_pitch_action_timer = 0.55
-				KitPalette.trigger_pitch_action(self, "gk_despeje", 1.15)
+				_pitch_action_timer = gk_save_dur
+				KitPalette.trigger_pitch_action(self, gk_save_anim, gk_save_spd, gk_save_start)
 				print("[AI Goalkeeper] Parada y despeje limpio en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])
 			else:
 				_gk_reaction_timer = 0.18
@@ -950,9 +969,9 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			ball_hold_time = 0.5
 			kick_cooldown = 2.0
 			possession_cooldown = 0.95
-			_pitch_action_timer = 0.44
-			var shot_anim = "futbol_disparo_correr" if Vector2(velocity.x, velocity.z).length() > 2.2 else "futbol_disparo_quieto"
-			KitPalette.trigger_pitch_action(self, shot_anim, 1.1)
+			_pitch_action_timer = 0.52 if ball_pos.y >= 1.15 else 0.44
+			var shot_anim = "futbol_cabezazo" if ball_pos.y >= 1.15 else ("futbol_disparo_correr" if Vector2(velocity.x, velocity.z).length() > 2.2 else "futbol_disparo_quieto")
+			KitPalette.trigger_pitch_action(self, shot_anim, 1.2 if ball_pos.y >= 1.15 else 1.1)
 			return
 		elif (action == "pass" or action == "lob_pass") and kick_cooldown <= 0.0:
 			var p_target = decision.get("pass_target", null)
@@ -972,8 +991,8 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			ball_hold_time = 0.5
 			kick_cooldown = 1.4
 			possession_cooldown = 0.75
-			_pitch_action_timer = 0.42
-			KitPalette.trigger_pitch_action(self, "futbol_disparo", 1.1)
+			_pitch_action_timer = 0.50 if ball_pos.y >= 1.15 else 0.42
+			KitPalette.trigger_pitch_action(self, "futbol_cabezazo" if ball_pos.y >= 1.15 else "futbol_disparo", 1.2 if ball_pos.y >= 1.15 else 1.1)
 			return
 
 		var dribble_target = Vector3(clamp(target.x, -31.2, 31.2), target.y, clamp(target.z, -49.5, 49.5))

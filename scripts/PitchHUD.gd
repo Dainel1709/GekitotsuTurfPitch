@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const KitPalette = preload("res://scripts/KitPaletteManager.gd")
+
 onready var clock_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/ClockLabel") as Label
 onready var score_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/ScoreLabel") as Label
 onready var tactic_label: Label = get_node_or_null("HUDControl/ScorePanel/VBox/TacticLabel") as Label
@@ -1030,6 +1032,7 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 		return
 
 	_update_clock_and_hud()
+	_trigger_goal_celebrations(is_rival_goal)
 
 	if goal_slide_panel and goal_slide_label and is_inside_tree():
 		var gsb = goal_slide_panel.get_stylebox("panel")
@@ -1053,6 +1056,35 @@ func _on_goal_scored(is_rival_goal: bool, _player_score: int, _opponent_score: i
 		_goal_tween.tween_callback(goal_slide_panel, "hide")
 
 	# El partido cronometrado continúa hasta los 90 minutos reglamentarios
+
+func _trigger_goal_celebrations(is_rival_goal: bool) -> void:
+	var tree = get_tree()
+	if not tree:
+		return
+	var celebrants: Array = []
+	if is_rival_goal:
+		for p in tree.get_nodes_in_group("player"):
+			celebrants.append(p)
+		for m in tree.get_nodes_in_group("teammates"):
+			celebrants.append(m)
+	else:
+		for o in tree.get_nodes_in_group("opponents"):
+			celebrants.append(o)
+	for actor in celebrants:
+		if not actor or not is_instance_valid(actor):
+			continue
+		if "role" in actor and actor.role == "goalkeeper":
+			continue
+		if "is_sent_off" in actor and actor.is_sent_off:
+			continue
+		if "stun_timer" in actor and actor.stun_timer > 0.0:
+			continue
+		if actor.has_method("_trigger_pitch_action"):
+			actor._trigger_pitch_action("futbol_celebrar", 1.85, 1.15)
+		else:
+			if "_pitch_action_timer" in actor:
+				actor._pitch_action_timer = 1.85
+			KitPalette.trigger_pitch_action(actor, "futbol_celebrar", 1.15)
 
 func _finish_match_90_minutes() -> void:
 	match_finished = true

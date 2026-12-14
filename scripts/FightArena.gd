@@ -43,6 +43,24 @@ var round_label: Label = null
 var _player_start_pos: Vector2 = Vector2(260.0, 475.0)
 var _rival_start_pos: Vector2 = Vector2(764.0, 475.0)
 
+# --- Sistema visual 2.5D en escenario 3D compartido ---
+const STAGE_25D_SCALE_X: float = 0.0124
+const STAGE_25D_SCALE_Y: float = 0.0145
+const STAGE_25D_FIGHTER_SCALE: float = 1.08
+var _stage_25d_active: bool = false
+var _arena_3d_root: Spatial = null
+var _arena_3d_cam: Camera = null
+var _fighter_3d_nodes: Dictionary = {}
+var _cam_25d_pos: Vector3 = Vector3(0.0, 1.50, 6.2)
+var _cam_25d_look: Vector3 = Vector3(0.0, 1.05, 0.0)
+var _cam_zoom_punch: float = 0.0
+var _impact_flash_light: OmniLight = null
+var _impact_flash_timer: float = 0.0
+var _fury_pulse_t: float = 0.0
+var _hp_bar_player_fill: StyleBoxFlat = null
+var _hp_bar_rival_fill: StyleBoxFlat = null
+var _fury_bar_fill: StyleBoxFlat = null
+
 func _ready() -> void:
 	# Paso 1: Asegurar que ambos nodos tienen Fighter.gd antes de acceder a sus propiedades
 	_setup_fighters()
@@ -77,6 +95,10 @@ func _ready() -> void:
 		player.connect("shake_requested", self, "trigger_camera_shake")
 	if player.has_signal("cancel_executed"):
 		player.connect("cancel_executed", self, "_on_fighter_cancel_executed")
+	if player.has_signal("impact_effect"):
+		player.connect("impact_effect", self, "_on_fighter_impact_effect")
+	if player.has_signal("special_attack_executed"):
+		player.connect("special_attack_executed", self, "_on_special_attack_executed")
 
 	if rival.has_signal("combo_updated"):
 		rival.connect("combo_updated", self, "_on_fighter_combo_updated")
@@ -86,6 +108,10 @@ func _ready() -> void:
 		rival.connect("shake_requested", self, "trigger_camera_shake")
 	if rival.has_signal("cancel_executed"):
 		rival.connect("cancel_executed", self, "_on_fighter_cancel_executed")
+	if rival.has_signal("impact_effect"):
+		rival.connect("impact_effect", self, "_on_fighter_impact_effect")
+	if rival.has_signal("special_attack_executed"):
+		rival.connect("special_attack_executed", self, "_on_special_attack_executed")
 
 	# Inicializar barras de vida
 	player_hp_bar.max_value = player.max_health
@@ -146,6 +172,12 @@ func _ready() -> void:
 	_apply_player_model_materials()
 	_apply_rival_model_materials()
 
+	# Montar ambos luchadores 3D directamente en el escenario compartido 2.5D (con sombras, cámara dinámica y chispas)
+	_mount_25d_fighters()
+	_style_combat_hud()
+	if is_pitch_brawl:
+		_ensure_pause_process(self)
+
 	# Mensaje inicial de inicio de pelea
 	if is_pitch_brawl:
 		message_label.text = "¡DUELO EN LA CANCHA!"
@@ -161,20 +193,30 @@ func _ready() -> void:
 		message_label.visible = false
 
 func _process(delta: float) -> void:
-	# Sacudida sutil de cámara en impacto (100% compatible con GLES2)
+	# Sacudida de cámara (en 2.5D se aplica en espacio 3D; en fallback 2D al Camera2D)
 	if camera:
-		if shake_intensity > 0.1:
-			camera.offset = Vector2(
-				rand_range(-shake_intensity, shake_intensity),
-				rand_range(-shake_intensity, shake_intensity)
-			)
-			shake_intensity = lerp(shake_intensity, 0.0, shake_decay * delta)
-		elif camera.offset != Vector2.ZERO:
-			camera.offset = Vector2.ZERO
-			shake_intensity = 0.0
+		if not _stage_25d_active:
+			if shake_intensity > 0.1:
+				camera.offset = Vector2(
+					rand_range(-shake_intensity, shake_intensity),
+					rand_range(-shake_intensity, shake_intensity)
+				)
+				shake_intensity = lerp(shake_intensity, 0.0, shake_decay * delta)
+			elif camera.offset != Vector2.ZERO:
+				camera.offset = Vector2.ZERO
+				shake_intensity = 0.0
+		else:
+			if camera.offset != Vector2.ZERO:
+				camera.offset = Vector2.ZERO
+			if shake_intensity > 0.05:
+				shake_intensity = lerp(shake_intensity, 0.0, shake_decay * delta)
+			else:
+				shake_intensity = 0.0
 
-	# Paralaje suave de cámara 3D en escenario de pelea callejera
-	if not is_pitch_brawl and player and rival and is_instance_valid(player) and is_instance_valid(rival):
+	# Sincronización 2.5D en vivo (luchadores, sombras, cámara dinámica, furia y destellos)
+	if _stage_25d_active:
+		_update_25d_stage(delta)
+	elif not is_pitch_brawl and player and rival and is_instance_valid(player) and is_instance_valid(rival):
 		var arena_cam = get_node_or_null("Arena3DViewportContainer/Arena3DViewport/StreetArena3D/ArenaCamera")
 		if arena_cam:
 			var mid_x: float = (player.position.x + rival.position.x) * 0.5
@@ -313,11 +355,13 @@ func _on_player_fury_changed(new_fury: float, _max_fury: float) -> void:
 func _update_fury_ui(fury_val: float) -> void:
 	if player_fury_label:
 		if fury_val >= 100.0:
-			player_fury_label.text = "¡FURIA LISTA! (A+X / □+○)"
-			player_fury_label.modulate = Color(1.0, 0.35, 0.1)
+			player_fury_label.text = "¡FURIA LISTA! (A+X / ESPECIAL)"
+			player_fury_label.modulate = Color(1.0, 0.48, 0.14)
 		else:
-			player_fury_label.text = "Furia: %d%%" % int(fury_val)
-			player_fury_label.modulate = Color(0.9, 0.8, 0.3)
+			player_fury_label.text = "FURIA: %d%%" % int(fury_val)
+			player_fury_label.modulate = Color(1.0, 0.84, 0.32)
+	if _fury_bar_fill:
+		_fury_bar_fill.bg_color = Color("ff4d1a") if fury_val >= 100.0 else Color("f5b700")
 
 func _configure_rival_variety() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -393,6 +437,14 @@ func _setup_fighters() -> void:
 
 func _on_player_health_changed(new_hp: float, _max_hp: float) -> void:
 	player_hp_bar.value = new_hp
+	if _hp_bar_player_fill and _max_hp > 0.0:
+		var ratio: float = new_hp / _max_hp
+		if ratio <= 0.25:
+			_hp_bar_player_fill.bg_color = Color("ff3b30")
+		elif ratio <= 0.50:
+			_hp_bar_player_fill.bg_color = Color("ffb703")
+		else:
+			_hp_bar_player_fill.bg_color = Color("00d4ff")
 	_update_labels()
 
 func _on_rival_health_changed(new_hp: float, _max_hp: float) -> void:
@@ -437,6 +489,9 @@ func _finish_fight(player_won: bool) -> void:
 			message_label.text = "ROUND %d PERDIDO" % current_round
 			message_label.modulate = Color(1.0, 0.25, 0.25)
 		message_label.visible = true
+		var round_winner = player if player_won else rival
+		if round_winner and is_instance_valid(round_winner) and round_winner.has_method("play_victory_anim"):
+			round_winner.play_victory_anim()
 		_update_round_label()
 
 		# Esperar a que se vea completa la animación caidaatras antes del Round 2
@@ -489,6 +544,10 @@ func _finish_fight(player_won: bool) -> void:
 		print("[FightArena] ¡El jugador ha sido derrotado en el duelo!")
 
 	message_label.visible = true
+
+	var final_winner = player if player_won else rival
+	if final_winner and is_instance_valid(final_winner) and final_winner.has_method("play_victory_anim"):
+		final_winner.play_victory_anim()
 
 	if is_pitch_brawl:
 		# Esperar 3.0s (compatible con pausa) para ver completa la animacion caidaatras
@@ -643,6 +702,9 @@ func _swap_to_street_model(fighter_node: Node) -> void:
 		if ap and "_model_anim" in fighter_node:
 			fighter_node._model_anim = ap
 			fighter_node._disable_builtin_model_anim()
+	if "_ext_anim_player" in fighter_node and fighter_node._ext_anim_player and is_instance_valid(fighter_node._ext_anim_player):
+		fighter_node._ext_anim_player.clear_caches()
+		fighter_node._play_anim(fighter_node.ANIM_IDLE, true)
 
 func _apply_player_model_materials() -> void:
 	var p_vp = player.get_node_or_null("ModelViewport") if player else null
@@ -702,10 +764,27 @@ func _setup_pitch_brawl_mode() -> void:
 	# ------------------------------------------------------------------
 	_add_pitch_background()
 
-	# Ocultar escenario 3D callejero, AlleyBackground y elementos opacos (manteniendo colisiones)
+	# En modo duelo de cancha, mantener Arena3DViewportContainer visible con fondo transparente
+	# para renderizar los luchadores 3D con cámara 2.5D compartida y sombras sobre el fondo del estadio.
 	var arena_3d = get_node_or_null("Arena3DViewportContainer")
 	if arena_3d:
-		arena_3d.visible = false
+		arena_3d.visible = true
+		var arena_vp = arena_3d.get_node_or_null("Arena3DViewport")
+		if arena_vp and arena_vp is Viewport:
+			arena_vp.transparent_bg = true
+		var st3d = arena_3d.get_node_or_null("Arena3DViewport/StreetArena3D")
+		if st3d:
+			var we = st3d.get_node_or_null("WorldEnvironment")
+			if we and we is WorldEnvironment and we.environment:
+				var p_env: Environment = we.environment.duplicate()
+				p_env.background_mode = Environment.BG_CLEAR_COLOR
+				p_env.fog_enabled = false
+				p_env.ambient_light_color = Color(0.82, 0.88, 1.0)
+				p_env.ambient_light_energy = 0.62
+				we.environment = p_env
+			for child in st3d.get_children():
+				if child is MeshInstance or child.name in ["LampLightL", "LampLightR"]:
+					child.visible = false
 	var alley_bg = get_node_or_null("AlleyBackground")
 	if alley_bg:
 		alley_bg.visible = false
@@ -714,6 +793,15 @@ func _setup_pitch_brawl_mode() -> void:
 		for child in env.get_children():
 			if child is ColorRect or child is TextureRect or child is Sprite:
 				child.visible = false
+
+	# Ajustar cámara 2D al viewport para que el Arena3DViewportContainer cubra 100% de la pantalla
+	if camera and get_viewport():
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+		if vp_sz.x > 0.0 and vp_sz.y > 0.0:
+			var z: float = min(1024.0 / vp_sz.x, 600.0 / vp_sz.y)
+			if z > 0.0:
+				camera.zoom = Vector2(z, z)
+				camera.position = Vector2(512.0, 300.0)
 
 	# Capa 25 para el HUD interno; compactar ControlsHint para que no tape a los luchadores
 	var canvas = get_node_or_null("CanvasLayer")
@@ -730,14 +818,14 @@ func _setup_pitch_brawl_mode() -> void:
 			banner.name = "BrawlBanner"
 			banner.anchor_left = 0.5
 			banner.anchor_right = 0.5
-			banner.margin_left = -250.0
-			banner.margin_top = 8.0
-			banner.margin_right = 250.0
-			banner.margin_bottom = 36.0
+			banner.margin_left = -220.0
+			banner.margin_top = 148.0
+			banner.margin_right = 220.0
+			banner.margin_bottom = 170.0
 			banner.text = "¡DUELO EN LA CANCHA!"
 			banner.align = Label.ALIGN_CENTER
 			banner.valign = Label.VALIGN_CENTER
-			banner.modulate = Color(1.0, 0.85, 0.1)
+			banner.modulate = Color(1.0, 0.85, 0.25, 0.92)
 			banner.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
 			banner.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
 			banner.add_constant_override("shadow_offset_x", 1)
@@ -745,6 +833,8 @@ func _setup_pitch_brawl_mode() -> void:
 			canvas.add_child(banner)
 		else:
 			banner.text = "¡DUELO EN LA CANCHA!"
+			banner.margin_top = 148.0
+			banner.margin_bottom = 170.0
 			banner.visible = true
 
 	# Asegurar que todos los descendientes procesen con el árbol en pausa
@@ -950,9 +1040,9 @@ func _setup_round_hud() -> void:
 	lbl.anchor_right = 0.5
 	lbl.anchor_bottom = 0.0
 	lbl.margin_left = -120.0
-	lbl.margin_top = 116.0
+	lbl.margin_top = 148.0
 	lbl.margin_right = 120.0
-	lbl.margin_bottom = 142.0
+	lbl.margin_bottom = 172.0
 	lbl.align = Label.ALIGN_CENTER
 	lbl.valign = Label.VALIGN_CENTER
 	lbl.modulate = Color(1.0, 0.92, 0.28, 1.0)
@@ -963,4 +1053,456 @@ func _setup_round_hud() -> void:
 func _update_round_label() -> void:
 	if round_label and is_instance_valid(round_label):
 		round_label.text = "ROUND %d / %d  (%d - %d)" % [current_round, max_rounds, player_round_wins, rival_round_wins]
+
+# ---------------------------------------------------------------------------
+# SISTEMA VISUAL 2.5D COMPARTIDO (Luchadores 3D en escenario, sombras, cámara dinámica, chispas y HUD)
+# ---------------------------------------------------------------------------
+func _mount_25d_fighters() -> void:
+	var arena_container = get_node_or_null("Arena3DViewportContainer")
+	if not arena_container:
+		return
+	var arena_vp = arena_container.get_node_or_null("Arena3DViewport")
+	if not arena_vp or not (arena_vp is Viewport):
+		return
+	var st3d = arena_vp.get_node_or_null("StreetArena3D")
+	if not st3d or not (st3d is Spatial):
+		return
+	var cam3d = st3d.get_node_or_null("ArenaCamera") as Camera
+	if not cam3d:
+		return
+
+	_arena_3d_root = st3d
+	_arena_3d_cam = cam3d
+	_fighter_3d_nodes.clear()
+
+	# Luz puntual dinámica para destellos de impacto en 3D
+	_impact_flash_light = OmniLight.new()
+	_impact_flash_light.name = "ImpactFlashLight"
+	_impact_flash_light.light_color = Color(1.0, 0.85, 0.45)
+	_impact_flash_light.light_energy = 0.0
+	_impact_flash_light.omni_range = 4.2
+	_impact_flash_light.omni_attenuation = 1.6
+	_impact_flash_light.visible = false
+	_arena_3d_root.add_child(_impact_flash_light)
+
+	var mounted_count: int = 0
+	for pair in [["player", player], ["rival", rival]]:
+		var key: String = pair[0]
+		var f = pair[1]
+		if not f or not is_instance_valid(f):
+			continue
+		var model: Spatial = f._model_node_3d if ("_model_node_3d" in f) else null
+		if not model or not is_instance_valid(model):
+			continue
+
+		var stage_root := Spatial.new()
+		stage_root.name = "Fighter3DRoot_" + key.capitalize()
+		_arena_3d_root.add_child(stage_root)
+
+		var holder := Spatial.new()
+		holder.name = "ModelHolder"
+		holder.scale = Vector3(STAGE_25D_FIGHTER_SCALE, STAGE_25D_FIGHTER_SCALE, STAGE_25D_FIGHTER_SCALE)
+		stage_root.add_child(holder)
+
+		# Reparentar el modelo 3D real desde el Viewport 2D aislado hacia el mundo 3D compartido
+		var old_parent = model.get_parent()
+		if old_parent:
+			old_parent.remove_child(model)
+		model.name = "playerfutblue"
+		model.translation = Vector3.ZERO
+		model.scale = Vector3.ONE
+		var init_dir: int = f.facing_direction if ("facing_direction" in f) else (1 if key == "player" else -1)
+		model.rotation_degrees = Vector3(0.0, 76.0 * float(init_dir), 0.0)
+		holder.add_child(model)
+
+		# Reparentar ExtAnimPlayer junto al modelo y limpiar caché de pistas
+		var ext_ap: AnimationPlayer = f._ext_anim_player if ("_ext_anim_player" in f) else null
+		if ext_ap and is_instance_valid(ext_ap):
+			var ap_parent = ext_ap.get_parent()
+			if ap_parent:
+				ap_parent.remove_child(ext_ap)
+			ext_ap.root_node = NodePath("../playerfutblue")
+			holder.add_child(ext_ap)
+			ext_ap.clear_caches()
+			var cur_a: String = f._current_anim if ("_current_anim" in f and f._current_anim != "") else f.ANIM_IDLE
+			f._play_anim(cur_a, true)
+
+		# Sombra circular de contacto pegada al suelo (se encoge al saltar)
+		var shadow := MeshInstance.new()
+		shadow.name = "BlobShadow"
+		var spm := PlaneMesh.new()
+		spm.size = Vector2(1.38, 1.38)
+		shadow.mesh = spm
+		shadow.translation = Vector3(0.0, 0.02, 0.0)
+		shadow.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var smat := ShaderMaterial.new()
+		smat.shader = KitPalette.SHADER_BLOB_SHADOW
+		shadow.material_override = smat
+		stage_root.add_child(shadow)
+
+		# Aro 3D de aura de Furia 100% en los pies del luchador
+		var fury_ring := MeshInstance.new()
+		fury_ring.name = "FuryAuraRing"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.56
+		torus.outer_radius = 0.70
+		torus.rings = 28
+		torus.ring_segments = 8
+		fury_ring.mesh = torus
+		fury_ring.translation = Vector3(0.0, 0.04, 0.0)
+		fury_ring.scale = Vector3(1.0, 0.25, 1.0)
+		fury_ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		var fmat := SpatialMaterial.new()
+		fmat.flags_transparent = true
+		fmat.flags_unshaded = true
+		fmat.albedo_color = Color(1.0, 0.55, 0.12, 0.85)
+		fury_ring.material_override = fmat
+		fury_ring.visible = false
+		stage_root.add_child(fury_ring)
+
+		# Ocultar recorte 2D viejo y apagar ModelViewport redundante (ahorro masivo de GPU)
+		var sp2d = f.get_node_or_null("FighterSprite3D")
+		if sp2d:
+			sp2d.visible = false
+		var old_vp = f.get_node_or_null("ModelViewport")
+		if old_vp and old_vp is Viewport:
+			old_vp.render_target_update_mode = Viewport.UPDATE_DISABLED
+
+		if "_mounted_in_25d" in f:
+			f._mounted_in_25d = true
+
+		_fighter_3d_nodes[key] = {
+			"fighter": f,
+			"root": stage_root,
+			"holder": holder,
+			"model": model,
+			"shadow": shadow,
+			"fury_ring": fury_ring,
+			"recoil_x": 0.0
+		}
+		mounted_count += 1
+
+	if mounted_count >= 2:
+		_stage_25d_active = true
+		_update_25d_stage(0.0, true)
+		print("[FightArena] Modo 2.5D compartido activado (%d luchadores montados en StreetArena3D)." % mounted_count)
+
+func _to_stage_3d_pos(pos_2d: Vector2, ground_y_2d: float) -> Vector3:
+	var x3: float = (pos_2d.x - 512.0) * STAGE_25D_SCALE_X
+	var y3: float = max(0.0, (ground_y_2d - pos_2d.y) * STAGE_25D_SCALE_Y)
+	return Vector3(x3, y3, 0.0)
+
+func _update_25d_stage(delta: float, snap: bool = false) -> void:
+	if not _stage_25d_active or not _arena_3d_cam or not is_instance_valid(_arena_3d_cam):
+		return
+	if not _fighter_3d_nodes.has("player") or not _fighter_3d_nodes.has("rival"):
+		return
+
+	_fury_pulse_t += delta
+	var p_data: Dictionary = _fighter_3d_nodes["player"]
+	var r_data: Dictionary = _fighter_3d_nodes["rival"]
+	var pf = p_data["fighter"]
+	var rf = r_data["fighter"]
+	if not is_instance_valid(pf) or not is_instance_valid(rf):
+		return
+
+	var p3: Vector3 = _to_stage_3d_pos(pf.global_position, pf.ground_y)
+	var r3: Vector3 = _to_stage_3d_pos(rf.global_position, rf.ground_y)
+
+	# Ligera separación visual mínima en suelo para evitar solapamiento de caras al estar pegados
+	var dx: float = r3.x - p3.x
+	var min_vis_sep: float = 0.62
+	if abs(dx) < min_vis_sep and p3.y < 0.25 and r3.y < 0.25:
+		var push_half: float = (min_vis_sep - abs(dx)) * 0.5
+		var sgn: float = 1.0 if dx >= 0.0 else -1.0
+		p3.x -= sgn * push_half
+		r3.x += sgn * push_half
+
+	var pairs_3d = [[p_data, p3, 0.03], [r_data, r3, -0.03]]
+	for entry in pairs_3d:
+		var d: Dictionary = entry[0]
+		var pos3: Vector3 = entry[1]
+		var z_layer: float = entry[2]
+		var f = d["fighter"]
+		var root3: Spatial = d["root"]
+		var holder3: Spatial = d["holder"]
+		var model3: Spatial = d["model"]
+		var shad3: MeshInstance = d["shadow"]
+		var ring3: MeshInstance = d["fury_ring"]
+
+		# Decaimiento de retroceso visual 3D en impacto
+		var rec: float = float(d.get("recoil_x", 0.0))
+		if abs(rec) > 0.002 and not snap:
+			rec = lerp(rec, 0.0, clamp(16.0 * delta, 0.0, 1.0))
+			d["recoil_x"] = rec
+		else:
+			rec = 0.0
+			d["recoil_x"] = 0.0
+
+		root3.translation = Vector3(pos3.x + rec, 0.0, z_layer)
+		holder3.translation = Vector3(0.0, pos3.y, 0.0)
+
+		# Giro suave en 3D hacia el rival (ángulo 3/4 de 76° estilo Street Fighter / Tekken)
+		var f_dir: int = f.facing_direction if ("facing_direction" in f) else 1
+		var target_yaw: float = 76.0 * float(f_dir)
+		if snap:
+			model3.rotation_degrees.y = target_yaw
+		else:
+			model3.rotation_degrees.y = lerp(model3.rotation_degrees.y, target_yaw, clamp(16.0 * delta, 0.0, 1.0))
+
+		# Sombra en el suelo: se reduce suavemente con la altura del salto
+		var air_factor: float = clamp(pos3.y / 2.1, 0.0, 1.0)
+		var s_scale: float = lerp(1.0, 0.46, air_factor)
+		shad3.scale = Vector3(s_scale, 1.0, s_scale)
+
+		# Aura de Furia 100% pulsante en el suelo
+		var fury_full: bool = ("fury" in f and f.fury >= 100.0 and not f.is_dead)
+		ring3.visible = fury_full
+		if fury_full:
+			var pulse: float = 1.0 + sin(_fury_pulse_t * 9.0) * 0.12
+			ring3.scale = Vector3(pulse, 0.25, pulse)
+			ring3.rotation_degrees.y += 110.0 * delta
+
+	# Destello puntual de impacto 3D
+	if _impact_flash_light and is_instance_valid(_impact_flash_light):
+		if _impact_flash_timer > 0.0:
+			_impact_flash_timer = max(0.0, _impact_flash_timer - delta)
+			_impact_flash_light.light_energy = lerp(0.0, 5.5, _impact_flash_timer / 0.12)
+			if _impact_flash_timer <= 0.0:
+				_impact_flash_light.visible = false
+
+	# Decaimiento del zoom dramático en golpe especial
+	if _cam_zoom_punch > 0.005 and not snap:
+		_cam_zoom_punch = lerp(_cam_zoom_punch, 0.0, clamp(4.2 * delta, 0.0, 1.0))
+	elif snap:
+		_cam_zoom_punch = 0.0
+
+	# Cámara 2.5D dinámica: punto medio, zoom según separación, seguimiento vertical y perspectiva callejera
+	var mid_x: float = (p3.x + r3.x) * 0.5
+	var sep_x: float = abs(p3.x - r3.x)
+	var max_y: float = max(p3.y, r3.y)
+	var ko_zoom: float = 0.85 if fight_over else 0.0
+
+	var target_z: float = clamp(4.85 + sep_x * 0.56 + max_y * 0.55 - _cam_zoom_punch - ko_zoom, 4.75, 7.80)
+	var target_cam_x: float = clamp(mid_x * 0.86, -3.5, 3.5)
+	var target_cam_y: float = clamp(1.88 + max_y * 0.42 - (0.18 if fight_over else 0.0), 1.62, 2.75)
+
+	var target_cam := Vector3(target_cam_x, target_cam_y, target_z)
+	var target_look := Vector3(clamp(mid_x, -3.8, 3.8), 1.18 + max_y * 0.36, -0.25)
+
+	if snap:
+		_cam_25d_pos = target_cam
+		_cam_25d_look = target_look
+	else:
+		var smooth: float = clamp(6.5 * delta, 0.0, 1.0)
+		_cam_25d_pos = _cam_25d_pos.linear_interpolate(target_cam, smooth)
+		_cam_25d_look = _cam_25d_look.linear_interpolate(target_look, smooth)
+
+	var shake_3d := Vector3.ZERO
+	if shake_intensity > 0.08:
+		var amp: float = shake_intensity * 0.015
+		shake_3d = Vector3(rand_range(-amp, amp), rand_range(-amp, amp), 0.0)
+
+	_arena_3d_cam.look_at_from_position(_cam_25d_pos + shake_3d, _cam_25d_look + shake_3d * 0.4, Vector3.UP)
+
+func _on_special_attack_executed() -> void:
+	_cam_zoom_punch = max(_cam_zoom_punch, 0.95)
+	trigger_camera_shake(7.0)
+
+func _on_fighter_impact_effect(victim, is_blocked: bool, is_heavy: bool) -> void:
+	if not _stage_25d_active or not _arena_3d_root or not is_instance_valid(victim):
+		return
+	var v_key: String = "player" if victim == player else "rival"
+	var v_pos: Vector3 = _to_stage_3d_pos(victim.global_position, victim.ground_y)
+	var hit_dir: float = -float(victim.facing_direction) if ("facing_direction" in victim) else 1.0
+	var impact_pos := Vector3(v_pos.x - hit_dir * 0.15, v_pos.y + 1.18, 0.14)
+
+	# Pequeño retroceso 3D instantáneo del golpeado
+	if _fighter_3d_nodes.has(v_key):
+		_fighter_3d_nodes[v_key]["recoil_x"] = -hit_dir * (0.16 if is_heavy else (0.06 if is_blocked else 0.10))
+
+	if is_heavy and not is_blocked:
+		_cam_zoom_punch = max(_cam_zoom_punch, 0.55)
+
+	# Destello de luz 3D en el punto exacto de impacto
+	if _impact_flash_light and is_instance_valid(_impact_flash_light):
+		_impact_flash_light.translation = impact_pos + Vector3(0.0, 0.0, 0.45)
+		_impact_flash_light.light_color = Color(0.2, 0.85, 1.0) if is_blocked else (Color(1.0, 0.45, 0.12) if is_heavy else Color(1.0, 0.86, 0.35))
+		_impact_flash_light.light_energy = 5.5 if is_heavy else 3.4
+		_impact_flash_light.visible = true
+		_impact_flash_timer = 0.12
+
+	# Chispas 3D arcade (azul bloqueo, dorado golpe, naranja fuego en golpe fuerte)
+	_spawn_3d_hit_sparks(impact_pos, is_blocked, is_heavy)
+
+func _spawn_3d_hit_sparks(pos: Vector3, is_blocked: bool, is_heavy: bool) -> void:
+	if not _arena_3d_root or not is_inside_tree():
+		return
+	var spark_col: Color = Color(0.25, 0.92, 1.0, 0.96) if is_blocked else (Color(1.0, 0.42, 0.08, 0.98) if is_heavy else Color(1.0, 0.88, 0.28, 0.96))
+
+	# 1. Onda expansiva 3D estilo Tekken / Street Fighter en el punto exacto de impacto
+	var ring := MeshInstance.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.72
+	torus.outer_radius = 1.0
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	ring.translation = pos
+	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	var rmat := SpatialMaterial.new()
+	rmat.flags_unshaded = true
+	rmat.flags_transparent = true
+	rmat.albedo_color = spark_col
+	ring.material_override = rmat
+	var start_s: float = 0.14 if is_heavy else 0.10
+	var end_s: float = 0.78 if is_heavy else 0.46
+	ring.scale = Vector3(start_s, 0.12, start_s)
+	if is_pitch_brawl:
+		ring.pause_mode = Node.PAUSE_MODE_PROCESS
+	_arena_3d_root.add_child(ring)
+	var rtw := Tween.new()
+	if is_pitch_brawl:
+		rtw.pause_mode = Node.PAUSE_MODE_PROCESS
+	ring.add_child(rtw)
+	var ring_dur: float = 0.18 if is_heavy else 0.13
+	rtw.interpolate_property(ring, "scale", Vector3(start_s, 0.12, start_s), Vector3(end_s, 0.04, end_s), ring_dur, Tween.TRANS_CUBIC, Tween.EASE_OUT)
+	rtw.interpolate_property(rmat, "albedo_color", spark_col, Color(spark_col.r, spark_col.g, spark_col.b, 0.0), ring_dur, Tween.TRANS_QUAD, Tween.EASE_OUT)
+	rtw.connect("tween_all_completed", ring, "queue_free")
+	rtw.start()
+
+	# 2. Estelas finas de chispas 3D (afiladas, nunca esferas grandes)
+	var p := CPUParticles.new()
+	var shard := CubeMesh.new()
+	shard.size = Vector3(0.022, 0.15 if is_heavy else 0.10, 0.022)
+	var mat := SpatialMaterial.new()
+	mat.flags_unshaded = true
+	mat.flags_transparent = true
+	mat.albedo_color = spark_col
+	shard.material = mat
+	p.mesh = shard
+	p.translation = pos
+	p.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+	p.flag_align_y = true
+	p.amount = 16 if is_heavy else 9
+	p.lifetime = 0.22 if is_heavy else 0.15
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector3(0.0, 0.3, 0.4)
+	p.spread = 170.0
+	p.gravity = Vector3(0.0, -5.0, 0.0)
+	p.initial_velocity = 6.2 if is_heavy else 4.2
+	p.initial_velocity_random = 0.45
+	p.scale_amount = 1.0
+	p.scale_amount_random = 0.45
+	p.color = spark_col
+	p.emitting = true
+	if is_pitch_brawl:
+		p.pause_mode = Node.PAUSE_MODE_PROCESS
+	_arena_3d_root.add_child(p)
+
+	var t := Timer.new()
+	t.wait_time = p.lifetime + 0.25
+	t.one_shot = true
+	t.autostart = true
+	if is_pitch_brawl:
+		t.pause_mode = Node.PAUSE_MODE_PROCESS
+	t.connect("timeout", p, "queue_free")
+	p.add_child(t)
+
+# ---------------------------------------------------------------------------
+# Estilo visual HUD Tekken 8 / FIFA Street (conservando todos los nodos originales)
+# ---------------------------------------------------------------------------
+func _style_combat_hud() -> void:
+	var top_panel = get_node_or_null("CanvasLayer/TopPanel") as PanelContainer
+	if top_panel:
+		top_panel.margin_top = 40.0
+		top_panel.margin_bottom = 122.0
+		var panel_sb := StyleBoxFlat.new()
+		panel_sb.bg_color = Color(0.04, 0.06, 0.12, 0.84)
+		panel_sb.border_color = Color(0.0, 0.83, 1.0, 0.72)
+		panel_sb.border_width_left = 4
+		panel_sb.border_width_right = 4
+		panel_sb.border_width_top = 2
+		panel_sb.border_width_bottom = 2
+		panel_sb.corner_radius_top_left = 10
+		panel_sb.corner_radius_bottom_right = 10
+		panel_sb.corner_radius_top_right = 4
+		panel_sb.corner_radius_bottom_left = 4
+		panel_sb.content_margin_left = 14
+		panel_sb.content_margin_right = 14
+		panel_sb.content_margin_top = 5
+		panel_sb.content_margin_bottom = 5
+		top_panel.add_stylebox_override("panel", panel_sb)
+		var p_box = top_panel.get_node_or_null("HBox/PlayerBox") as VBoxContainer
+		if p_box:
+			p_box.add_constant_override("separation", 2)
+		var r_box = top_panel.get_node_or_null("HBox/RivalBox") as VBoxContainer
+		if r_box:
+			r_box.add_constant_override("separation", 2)
+
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.08, 0.11, 0.18, 0.95)
+	bar_bg.border_color = Color(0.24, 0.34, 0.50, 0.85)
+	bar_bg.border_width_left = 1
+	bar_bg.border_width_right = 1
+	bar_bg.border_width_top = 1
+	bar_bg.border_width_bottom = 1
+	bar_bg.corner_radius_top_left = 4
+	bar_bg.corner_radius_top_right = 4
+	bar_bg.corner_radius_bottom_left = 4
+	bar_bg.corner_radius_bottom_right = 4
+
+	if player_hp_bar:
+		_hp_bar_player_fill = StyleBoxFlat.new()
+		_hp_bar_player_fill.bg_color = Color("00d4ff")
+		_hp_bar_player_fill.corner_radius_top_left = 3
+		_hp_bar_player_fill.corner_radius_top_right = 3
+		_hp_bar_player_fill.corner_radius_bottom_left = 3
+		_hp_bar_player_fill.corner_radius_bottom_right = 3
+		player_hp_bar.add_stylebox_override("bg", bar_bg)
+		player_hp_bar.add_stylebox_override("fg", _hp_bar_player_fill)
+		player_hp_bar.rect_min_size = Vector2(0, 18)
+		player_hp_bar.percent_visible = false
+
+	if rival_hp_bar:
+		_hp_bar_rival_fill = StyleBoxFlat.new()
+		_hp_bar_rival_fill.bg_color = Color("ff2a4b")
+		_hp_bar_rival_fill.corner_radius_top_left = 3
+		_hp_bar_rival_fill.corner_radius_top_right = 3
+		_hp_bar_rival_fill.corner_radius_bottom_left = 3
+		_hp_bar_rival_fill.corner_radius_bottom_right = 3
+		rival_hp_bar.add_stylebox_override("bg", bar_bg.duplicate())
+		rival_hp_bar.add_stylebox_override("fg", _hp_bar_rival_fill)
+		rival_hp_bar.rect_min_size = Vector2(0, 18)
+		rival_hp_bar.percent_visible = false
+
+	if player_fury_bar:
+		_fury_bar_fill = StyleBoxFlat.new()
+		_fury_bar_fill.bg_color = Color("f5b700")
+		_fury_bar_fill.corner_radius_top_left = 3
+		_fury_bar_fill.corner_radius_top_right = 3
+		_fury_bar_fill.corner_radius_bottom_left = 3
+		_fury_bar_fill.corner_radius_bottom_right = 3
+		player_fury_bar.add_stylebox_override("bg", bar_bg.duplicate())
+		player_fury_bar.add_stylebox_override("fg", _fury_bar_fill)
+		player_fury_bar.rect_min_size = Vector2(0, 10)
+
+	var p_name = get_node_or_null("CanvasLayer/TopPanel/HBox/PlayerBox/PlayerName") as Label
+	if p_name:
+		p_name.add_color_override("font_color", Color("7ce8ff"))
+	var r_name = get_node_or_null("CanvasLayer/TopPanel/HBox/RivalBox/RivalName") as Label
+	if r_name:
+		r_name.text = rival.fighter_name.to_upper()
+		r_name.add_color_override("font_color", Color("ff7a8a"))
+	var vs_lbl = get_node_or_null("CanvasLayer/TopPanel/HBox/VSLabel") as Label
+	if vs_lbl:
+		vs_lbl.add_color_override("font_color", Color("ffc83d"))
+
+	var controls_hint = get_node_or_null("CanvasLayer/ControlsHint") as Label
+	if controls_hint:
+		controls_hint.text = ""
+		controls_hint.visible = false
+
 

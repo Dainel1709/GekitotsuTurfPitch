@@ -16,6 +16,7 @@ signal fury_changed(new_fury, max_fury)
 signal special_attack_executed()
 signal state_changed(old_state, new_state)
 signal cancel_executed(from_attack, to_action)
+signal impact_effect(victim, is_blocked, is_heavy)
 
 # ---------------------------------------------------------------------------
 # Máquina de estados explícita (inspirada en Rollback Fighter Demo)
@@ -351,6 +352,7 @@ onready var body_rect   = $Visual/Body if has_node("Visual/Body") else null
 # ---------------------------------------------------------------------------
 onready var _model_anim: AnimationPlayer = _find_model_anim_player()
 onready var _model_node_3d: Spatial = get_node_or_null("ModelViewport/ModelRoot/playerfutblue") as Spatial
+var _mounted_in_25d: bool = false
 
 # AnimationPlayer de animaciones externas cargadas por script
 var _ext_anim_player: AnimationPlayer = null
@@ -360,28 +362,42 @@ var _current_anim: String = ""
 var _land_anim_timer: float = 0.0
 var _attack_anim_timer: float = 0.0
 var _hurt_anim_timer: float = 0.0
+var _block_hit_anim_timer: float = 0.0
 var _guard_anim_elapsed: float = 0.0
+var _hitstop_anim_frozen: bool = false
+var _saved_anim_speed: float = 1.0
 
-# Nombres lógicos de animaciones
-const ANIM_IDLE       = "idle"
-const ANIM_WALK       = "caminar"
-const ANIM_WALK_BACK  = "caminaratras"
-const ANIM_JUMP       = "salto"
-const ANIM_PUNCH_LOW  = "golpeabajo"
-const ANIM_PUNCH_MID  = "golpemedio"
-const ANIM_KICK       = "patada"
-const ANIM_GUARD      = "guardia"
-const ANIM_KO         = "caidaatras"
-const ANIM_HIT_LIGHT  = "recibirgolpemedioarriba"
-const ANIM_HIT_KICK   = "recibirgolpemedio"
-const ANIM_HIT_HEAVY  = "recibirgolpecara"
+# Nombres lógicos de animaciones (23 clips Mixamo distintos)
+const ANIM_IDLE        = "idle"
+const ANIM_WALK        = "caminar"
+const ANIM_WALK_BACK   = "caminaratras"
+const ANIM_JUMP        = "salto"
+const ANIM_PUNCH_LOW   = "golpeabajo"
+const ANIM_PUNCH_CROSS = "golpe_directo"
+const ANIM_PUNCH_HOOK  = "golpe_gancho"
+const ANIM_KICK_MID    = "patada_media"
+const ANIM_ELBOW       = "golpe_codazo"
+const ANIM_PUNCH_MID   = "golpemedio"
+const ANIM_HEAVY       = "golpe_pesado"
+const ANIM_KICK        = "patada"
+const ANIM_AIR_ATTACK  = "ataque_aereo"
+const ANIM_SPECIAL     = "especial_furia"
+const ANIM_DODGE_FWD   = "esquive_adelante"
+const ANIM_DODGE_BACK  = "esquive_atras"
+const ANIM_GUARD       = "guardia"
+const ANIM_BLOCK_HIT   = "bloqueo_impacto"
+const ANIM_KO          = "caidaatras"
+const ANIM_HIT_LIGHT   = "recibirgolpemedioarriba"
+const ANIM_HIT_KICK    = "recibirgolpemedio"
+const ANIM_HIT_HEAVY   = "recibirgolpecara"
+const ANIM_VICTORY     = "victoria"
 
-# Puntos clave (en segundos) de salto.glb, guardia.glb y caidaatras.glb
-const JUMP_TAKEOFF_TIME = 0.44
-const JUMP_PEAK_TIME    = 0.92
-const JUMP_LAND_TIME    = 1.44
-const GUARD_HOLD_TIME   = 0.40
-const KO_START_TIME     = 0.62
+# Puntos clave (en segundos) calibrados a los nuevos clips Mixamo
+const JUMP_TAKEOFF_TIME = 0.42
+const JUMP_PEAK_TIME    = 0.95
+const JUMP_LAND_TIME    = 1.48
+const GUARD_HOLD_TIME   = 0.36
+const KO_START_TIME     = 0.08
 
 # ---------------------------------------------------------------------------
 # _ready
@@ -558,21 +574,45 @@ func _setup_ext_animations() -> void:
 	root3d.add_child(ext_ap)
 	_ext_anim_player = ext_ap
 
-	# Mapa: nombre_lógico → ruta del GLB
+	# Mapa: nombre_lógico → ruta del GLB (23 animaciones Mixamo ligeras)
 	var anim_sources = {
-		ANIM_IDLE:       "res://assets/animations/quieto.glb",
-		ANIM_WALK:       "res://assets/animations/caminar.glb",
-		ANIM_WALK_BACK:  "res://assets/animations/caminaratras.glb",
-		ANIM_JUMP:       "res://assets/animations/salto.glb",
-		ANIM_PUNCH_LOW:  "res://assets/animations/golpeabajo.glb",
-		ANIM_PUNCH_MID:  "res://assets/animations/golpemedio.glb",
-		ANIM_KICK:       "res://assets/animations/patada.glb",
-		ANIM_GUARD:      "res://assets/animations/guardia.glb",
-		ANIM_KO:         "res://assets/animations/caidaatras.glb",
-		ANIM_HIT_LIGHT:  "res://assets/animations/recibirgolpemedioarriba.glb",
-		ANIM_HIT_KICK:   "res://assets/animations/recibirgolpemedio.glb",
-		ANIM_HIT_HEAVY:  "res://assets/animations/recibirgolpecara.glb",
+		ANIM_IDLE:        "res://assets/animations/quieto.glb",
+		ANIM_WALK:        "res://assets/animations/caminar.glb",
+		ANIM_WALK_BACK:   "res://assets/animations/caminaratras.glb",
+		ANIM_JUMP:        "res://assets/animations/salto.glb",
+		ANIM_PUNCH_LOW:   "res://assets/animations/golpeabajo.glb",
+		ANIM_PUNCH_CROSS: "res://assets/animations/golpe_directo.glb",
+		ANIM_PUNCH_HOOK:  "res://assets/animations/golpe_gancho.glb",
+		ANIM_KICK_MID:    "res://assets/animations/patada_media.glb",
+		ANIM_ELBOW:       "res://assets/animations/golpe_codazo.glb",
+		ANIM_PUNCH_MID:   "res://assets/animations/golpemedio.glb",
+		ANIM_HEAVY:       "res://assets/animations/golpe_pesado.glb",
+		ANIM_KICK:        "res://assets/animations/patada.glb",
+		ANIM_AIR_ATTACK:  "res://assets/animations/ataque_aereo.glb",
+		ANIM_SPECIAL:     "res://assets/animations/especial_furia.glb",
+		ANIM_DODGE_FWD:   "res://assets/animations/esquive_adelante.glb",
+		ANIM_DODGE_BACK:  "res://assets/animations/esquive_atras.glb",
+		ANIM_GUARD:       "res://assets/animations/guardia.glb",
+		ANIM_BLOCK_HIT:   "res://assets/animations/bloqueo_impacto.glb",
+		ANIM_KO:          "res://assets/animations/caidaatras.glb",
+		ANIM_HIT_LIGHT:   "res://assets/animations/recibirgolpemedioarriba.glb",
+		ANIM_HIT_KICK:    "res://assets/animations/recibirgolpemedio.glb",
+		ANIM_HIT_HEAVY:   "res://assets/animations/recibirgolpecara.glb",
+		ANIM_VICTORY:     "res://assets/animations/victoria.glb",
 	}
+
+	# Reutilizar caché compartida de animaciones en SceneTree.root (evita cargar los 23 GLB dos veces)
+	var shared_cache: Dictionary = {}
+	var tree_root = get_tree().root if (get_tree() and get_tree().root) else null
+	if tree_root and tree_root.has_meta("_gtp_combat_anims"):
+		shared_cache = tree_root.get_meta("_gtp_combat_anims")
+
+	if not shared_cache.empty():
+		for anim_name in shared_cache.keys():
+			if not ext_ap.has_animation(anim_name):
+				ext_ap.add_animation(anim_name, shared_cache[anim_name].duplicate(true))
+		print("[Fighter %s] Animaciones 3D cargadas (cache): %s" % [fighter_name, str(ext_ap.get_animation_list())])
+		return
 
 	var walk_anim_for_idle: Animation = null
 
@@ -599,7 +639,7 @@ func _setup_ext_animations() -> void:
 			glb_inst.free()
 			continue
 
-		# Priorizar "Armature|mixamocom|Base Layer" (caminata in-place en guardia)
+		# Priorizar "Armature|mixamocom|Base Layer" (compatibilidad) o el clip principal Combat_*
 		var src_anim_name: String = src_anims[0]
 		if src_ap.has_animation("Armature|mixamocom|Base Layer"):
 			src_anim_name = "Armature|mixamocom|Base Layer"
@@ -615,6 +655,7 @@ func _setup_ext_animations() -> void:
 
 		if not ext_ap.has_animation(anim_name):
 			ext_ap.add_animation(anim_name, clean_anim)
+			shared_cache[anim_name] = clean_anim.duplicate(true)
 
 		if anim_name == ANIM_WALK:
 			walk_anim_for_idle = clean_anim
@@ -622,7 +663,12 @@ func _setup_ext_animations() -> void:
 		glb_inst.free()
 
 	if walk_anim_for_idle != null and not ext_ap.has_animation(ANIM_IDLE):
-		ext_ap.add_animation(ANIM_IDLE, _build_idle_from_walk(walk_anim_for_idle))
+		var fb_idle = _build_idle_from_walk(walk_anim_for_idle)
+		ext_ap.add_animation(ANIM_IDLE, fb_idle)
+		shared_cache[ANIM_IDLE] = fb_idle.duplicate(true)
+
+	if tree_root and not shared_cache.empty():
+		tree_root.set_meta("_gtp_combat_anims", shared_cache)
 
 	print("[Fighter %s] Animaciones 3D cargadas: %s" % [fighter_name, str(ext_ap.get_animation_list())])
 
@@ -631,57 +677,101 @@ func _play_anim(anim_name: String, force: bool = false, speed_scale: float = 1.0
 	if _current_anim == anim_name and not force:
 		return
 	_current_anim = anim_name
+	_saved_anim_speed = speed_scale
 
 	if _ext_anim_player and is_instance_valid(_ext_anim_player):
 		if _ext_anim_player.has_animation(anim_name):
-			_ext_anim_player.play(anim_name, 0.10, speed_scale)
+			_ext_anim_player.playback_speed = 1.0
+			_ext_anim_player.play(anim_name, 0.08, speed_scale)
 
-# Reproduce una animación de golpe empezando justo al iniciar el movimiento (0.10s)
-func _play_attack_anim(anim_name: String, speed_scale: float, duration: float, start_offset: float = 0.10) -> void:
-	_hurt_anim_timer   = 0.0
-	_attack_anim_timer = duration
-	_current_anim = anim_name
+# Reproduce una animación de golpe empezando en su punto óptimo de arranque
+func _play_attack_anim(anim_name: String, speed_scale: float, duration: float, start_offset: float = 0.08) -> void:
+	_hurt_anim_timer      = 0.0
+	_block_hit_anim_timer = 0.0
+	_attack_anim_timer    = duration
+	_current_anim         = anim_name
+	_saved_anim_speed     = speed_scale
 	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(anim_name):
+		_ext_anim_player.playback_speed = 1.0
 		_ext_anim_player.play(anim_name, 0.04, speed_scale)
-		_ext_anim_player.seek(start_offset, true)
+		if start_offset > 0.0:
+			_ext_anim_player.seek(start_offset, true)
+
+# Reproduce la reacción de impacto absorbido en guardia (blockstun)
+func _play_block_hit_anim() -> void:
+	_block_hit_anim_timer = 0.22
+	_current_anim         = ANIM_BLOCK_HIT
+	_saved_anim_speed     = 2.6
+	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_BLOCK_HIT):
+		_ext_anim_player.playback_speed = 1.0
+		_ext_anim_player.play(ANIM_BLOCK_HIT, 0.03, 2.6)
+		_ext_anim_player.seek(0.06, true)
+
+# Reproduce pose de victoria al ganar el combate
+func play_victory_anim() -> void:
+	if is_dead:
+		return
+	_attack_anim_timer    = 0.0
+	_hurt_anim_timer      = 0.0
+	_block_hit_anim_timer = 0.0
+	_current_anim         = ANIM_VICTORY
+	_saved_anim_speed     = 1.15
+	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_VICTORY):
+		_ext_anim_player.playback_speed = 1.0
+		_ext_anim_player.play(ANIM_VICTORY, 0.12, 1.15)
 
 # Reproduce la animación correspondiente al recibir un golpe (rápido, patada o fuerte)
 func _play_hit_anim(hit_anim: String) -> void:
 	var chosen: String = hit_anim if hit_anim != "" else ANIM_HIT_LIGHT
-	var spd: float = 3.2
-	var dur: float = 0.36
-	var offset: float = 0.14
+	var spd: float = 2.4
+	var dur: float = 0.34
+	var offset: float = 0.05
 	if chosen == ANIM_HIT_HEAVY:
-		spd = 2.2
-		dur = 0.58
-		offset = 0.16
+		spd = 2.0
+		dur = 0.56
+		offset = 0.06
 	elif chosen == ANIM_HIT_KICK:
-		spd = 2.1
+		spd = 2.2
 		dur = 0.44
-		offset = 0.08
-	_attack_anim_timer = 0.0
-	_hurt_anim_timer   = dur
-	_current_anim      = chosen
+		offset = 0.06
+	_attack_anim_timer    = 0.0
+	_block_hit_anim_timer = 0.0
+	_hurt_anim_timer      = dur
+	_current_anim         = chosen
+	_saved_anim_speed     = spd
 	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(chosen):
-		_ext_anim_player.play(chosen, 0.04, spd)
+		_ext_anim_player.playback_speed = 1.0
+		_ext_anim_player.play(chosen, 0.03, spd)
 		_ext_anim_player.seek(offset, true)
 
-# Actualiza la animación de movimiento/reposo/salto cada frame según el estado del fighter
+# Actualiza la animación de movimiento/reposo/esquive/salto cada frame según el estado del fighter
 func _update_movement_anim() -> void:
-	if is_dead or current_state == FighterState.KO:
+	if is_dead or current_state == FighterState.KO or _current_anim == ANIM_VICTORY:
 		return
 
-	if _attack_anim_timer > 0.0 or _hurt_anim_timer > 0.0:
+	if _attack_anim_timer > 0.0 or _hurt_anim_timer > 0.0 or _block_hit_anim_timer > 0.0:
+		return
+
+	if dodge_timer > 0.0 or current_state == FighterState.DODGE:
+		var dodge_anim: String = ANIM_DODGE_FWD if (dodge_direction == facing_direction) else ANIM_DODGE_BACK
+		if _current_anim != dodge_anim:
+			_current_anim = dodge_anim
+			_saved_anim_speed = 3.2
+			if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(dodge_anim):
+				_ext_anim_player.playback_speed = 1.0
+				_ext_anim_player.play(dodge_anim, 0.04, 3.2)
+				_ext_anim_player.seek(0.14, true)
 		return
 
 	if (is_blocking or current_state == FighterState.BLOCK or current_state == FighterState.BLOCKSTUN) and not is_jumping:
 		if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_GUARD):
 			if _current_anim != ANIM_GUARD:
 				_current_anim = ANIM_GUARD
-				_guard_anim_elapsed = 0.0
-				_ext_anim_player.play(ANIM_GUARD, 0.06, 0.0)
+				_guard_anim_elapsed = 0.12
+				_ext_anim_player.playback_speed = 1.0
+				_ext_anim_player.play(ANIM_GUARD, 0.05, 0.0)
 			else:
-				_guard_anim_elapsed = min(GUARD_HOLD_TIME, _guard_anim_elapsed + get_physics_process_delta_time() * 1.6)
+				_guard_anim_elapsed = min(GUARD_HOLD_TIME, _guard_anim_elapsed + get_physics_process_delta_time() * 2.2)
 			_ext_anim_player.seek(_guard_anim_elapsed, true)
 		return
 	else:
@@ -802,10 +892,21 @@ func _physics_process(delta: float) -> void:
 	if is_player:
 		_poll_player_inputs()
 
-	# --- Hitstop (micro-pausa de impacto): congela movimiento, timers y decaimiento del buffer ---
+	# --- Hitstop (micro-pausa de impacto): congela movimiento, animación, timers y decaimiento del buffer ---
 	if hitstop_timer > 0.0:
+		if not _hitstop_anim_frozen and _ext_anim_player and is_instance_valid(_ext_anim_player):
+			_hitstop_anim_frozen = true
+			_ext_anim_player.playback_speed = 0.0
 		hitstop_timer = max(0.0, hitstop_timer - delta)
+		if hitstop_timer <= 0.0 and _hitstop_anim_frozen:
+			_hitstop_anim_frozen = false
+			if _ext_anim_player and is_instance_valid(_ext_anim_player):
+				_ext_anim_player.playback_speed = 1.0
 		return
+	elif _hitstop_anim_frozen:
+		_hitstop_anim_frozen = false
+		if _ext_anim_player and is_instance_valid(_ext_anim_player):
+			_ext_anim_player.playback_speed = 1.0
 
 	# Avanzar decaimiento del buffer en frames activos (fuera de hitstop)
 	_tick_input_buffer(delta)
@@ -850,6 +951,8 @@ func _physics_process(delta: float) -> void:
 		_attack_anim_timer = max(0.0, _attack_anim_timer - delta)
 	if _hurt_anim_timer > 0.0:
 		_hurt_anim_timer = max(0.0, _hurt_anim_timer - delta)
+	if _block_hit_anim_timer > 0.0:
+		_block_hit_anim_timer = max(0.0, _block_hit_anim_timer - delta)
 
 	# --- Gravedad / Aterrizaje ---
 	if global_position.y < ground_y:
@@ -1628,11 +1731,20 @@ func _execute_combo_step(step_index: int) -> void:
 	_begin_attack("combo_%d" % step_index, data, step_index, 0.16)
 	_apply_micro_advance(adv)
 
-	# Golpe básico (A/Z) usa golpeabajo; remate final (paso 6) usa golpemedio
-	if step_index == 5:
-		_play_attack_anim(ANIM_PUNCH_MID, 2.4, 0.54, 0.10)
-	else:
-		_play_attack_anim(ANIM_PUNCH_LOW, 3.0, max(cd + 0.14, 0.38), 0.10)
+	# Cada paso del combo de 6 golpes usa su propia animación Mixamo distinta
+	match step_index:
+		0: # Jab
+			_play_attack_anim(ANIM_PUNCH_LOW, 2.6, max(cd + 0.10, 0.34), 0.06)
+		1: # Directo (Cross)
+			_play_attack_anim(ANIM_PUNCH_CROSS, 3.2, max(cd + 0.10, 0.35), 0.14)
+		2: # Gancho (Hook)
+			_play_attack_anim(ANIM_PUNCH_HOOK, 2.5, max(cd + 0.10, 0.36), 0.06)
+		3: # Patada media (MMA Kick)
+			_play_attack_anim(ANIM_KICK_MID, 2.8, max(cd + 0.12, 0.38), 0.10)
+		4: # Codazo (Elbow)
+			_play_attack_anim(ANIM_ELBOW, 3.4, max(cd + 0.12, 0.40), 0.22)
+		_: # Remate final (Uppercut)
+			_play_attack_anim(ANIM_PUNCH_MID, 2.2, 0.54, 0.06)
 
 	print("[%s] Lanza combo %d: %s (%.0f dmg) | Orientacion: %d" % [fighter_name, hit_num, data["name"], dmg, facing_direction])
 
@@ -1655,7 +1767,7 @@ func _execute_heavy_attack() -> void:
 	_apply_micro_advance(adv)
 	_reset_combo()
 
-	_play_attack_anim(ANIM_PUNCH_MID, 2.4, 0.55, 0.10)
+	_play_attack_anim(ANIM_HEAVY, 2.6, 0.58, 0.18)
 	print("[%s] ¡Lanza Golpe Pesado individual (%.0f dmg)!" % [fighter_name, dmg])
 
 	if not _try_resolve_active_attack_hit():
@@ -1676,7 +1788,7 @@ func _execute_kick_attack() -> void:
 	_apply_micro_advance(adv)
 	_reset_combo()
 
-	_play_attack_anim(ANIM_KICK, 2.2, 0.52, 0.14)
+	_play_attack_anim(ANIM_KICK, 2.5, 0.52, 0.12)
 	print("[%s] ¡Lanza Patada (%.0f dmg)!" % [fighter_name, dmg])
 
 	if not _try_resolve_active_attack_hit():
@@ -1691,7 +1803,7 @@ func _execute_air_attack() -> void:
 
 	has_air_attacked = true
 	_begin_attack("air", data, -1, 0.22)
-	_play_attack_anim(ANIM_PUNCH_MID, 3.0, 0.36, 0.15)
+	_play_attack_anim(ANIM_AIR_ATTACK, 1.8, 0.36, 0.0)
 
 	# Impulso diagonal hacia abajo-adelante
 	velocity.x = float(facing_direction) * 155.0
@@ -1712,7 +1824,7 @@ func _execute_special_attack() -> void:
 	emit_signal("special_attack_executed")
 
 	_begin_attack("special", data, -1, 0.30)
-	_play_attack_anim(ANIM_PUNCH_MID, 2.1, 0.62, 0.10)
+	_play_attack_anim(ANIM_SPECIAL, 2.3, 0.64, 0.10)
 	_reset_combo()
 	_apply_micro_advance(float(data["advance"]))
 	_flash_color(Color(1.0, 0.75, 0.1, 1.0), 0.15)
@@ -1803,7 +1915,9 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 		blockstun_timer      = blockstun
 		knockback_velocity.x = float(push_dir) * block_pushback
 		_change_state(FighterState.BLOCKSTUN)
+		_play_block_hit_anim()
 		_flash_color(Color(0.6, 0.85, 1.0, 1.0), 0.06)
+		emit_signal("impact_effect", self, true, amount >= 25.0)
 		print("[%s] ¡Bloqueó! Daño reducido a %.1f, blockstun %.2fs, retroceso %.0f px/s" % [fighter_name, effective, blockstun, block_pushback])
 
 		if current_health <= 0.0:
@@ -1834,6 +1948,7 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 
 	# Destello de impacto
 	_flash_color(Color(1.0, 1.0, 1.0, 1.0), 0.08)
+	emit_signal("impact_effect", self, false, amount >= 25.0)
 
 	print("[%s] Recibió %.1f daño. Hitstun: %.2fs (base: %.2fs), Knockback: %.1f px/s" % [fighter_name, effective, eff_hitstun, hitstun, knockback])
 
@@ -1875,8 +1990,10 @@ func _die() -> void:
 	_change_state(FighterState.KO)
 	_manage_crossup_collision(false)
 	_current_anim = ANIM_KO
+	_hitstop_anim_frozen = false
 	if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_KO):
-		_ext_anim_player.play(ANIM_KO, 0.05, 1.35)
+		_ext_anim_player.playback_speed = 1.0
+		_ext_anim_player.play(ANIM_KO, 0.05, 1.55)
 		_ext_anim_player.seek(KO_START_TIME, true)
 	emit_signal("defeated")
 	emit_signal("died")
@@ -1892,10 +2009,14 @@ func reset_for_new_round(spawn_pos: Vector2, default_facing: int) -> void:
 	blockstun_timer      = 0.0
 	hitstop_timer        = 0.0
 	dodge_timer          = 0.0
-	_attack_anim_timer   = 0.0
-	_hurt_anim_timer     = 0.0
-	_land_anim_timer     = 0.0
-	_guard_anim_elapsed  = 0.0
+	_attack_anim_timer    = 0.0
+	_hurt_anim_timer      = 0.0
+	_block_hit_anim_timer = 0.0
+	_land_anim_timer      = 0.0
+	_guard_anim_elapsed   = 0.0
+	_hitstop_anim_frozen  = false
+	if _ext_anim_player and is_instance_valid(_ext_anim_player):
+		_ext_anim_player.playback_speed = 1.0
 	punch_cooldown_timer = 0.0
 	heavy_cooldown_timer = 0.0
 	kick_cooldown_timer  = 0.0
@@ -1989,7 +2110,7 @@ func _set_facing(dir: int) -> void:
 	facing_direction = dir
 	if visual_root and is_instance_valid(visual_root):
 		visual_root.scale.x = float(dir)
-	if _model_node_3d and is_instance_valid(_model_node_3d):
+	if _model_node_3d and is_instance_valid(_model_node_3d) and not _mounted_in_25d:
 		var target_yaw: float = 65.0 if dir > 0 else -65.0
 		if abs(_model_node_3d.rotation_degrees.y - target_yaw) > 0.1:
 			_model_node_3d.rotation_degrees.y = target_yaw

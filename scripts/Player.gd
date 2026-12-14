@@ -213,6 +213,8 @@ func _physics_process(delta: float) -> void:
 		if stun_timer > 0.0:
 			stun_timer = max(0.0, stun_timer - delta)
 			KitPalette.show_stun_ring(self, stun_timer > 0.0)
+			if stun_timer <= 0.0:
+				_trigger_pitch_action("futbol_levantarse", 0.85, 1.75)
 		else:
 			KitPalette.show_stun_ring(self, false)
 		_hide_field_indicators()
@@ -1354,9 +1356,10 @@ func _execute_short_pass() -> void:
 		if target_node.has_method("on_incoming_pass"):
 			target_node.on_incoming_pass()
 
+	var is_aerial_pass: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = pass_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
-	_trigger_pitch_action(_pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.38, 1.15)
+	_trigger_pitch_action("futbol_cabezazo" if is_aerial_pass else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_pass else 0.38, 1.25 if is_aerial_pass else 1.15)
 	_trigger_camera_juice(0.12, 0.8)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.85), 0.32, 1.30, 0.24)
 	_record_player_touch()
@@ -1407,12 +1410,13 @@ func _execute_lob_pass(charge_override: float = -1.0) -> void:
 		if target_node.has_method("on_incoming_pass"):
 			target_node.on_incoming_pass()
 
+	var is_aerial_lob: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = lob_impulse
 	ball_ref.angular_velocity = Vector3(lob_impulse.z * 0.9, move_input_dir.x * 2.2, -lob_impulse.x * 0.9)
 	if ball_ref.has_method("set_spin"):
 		var cross_spin: float = clamp(move_input_dir.x * (1.2 + ch * 2.4), -3.6, 3.6)
 		ball_ref.set_spin(cross_spin, 0.0)
-	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
+	_trigger_pitch_action("futbol_cabezazo" if is_aerial_lob else _pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.52 if is_aerial_lob else 0.44, 1.2 if is_aerial_lob else 1.1)
 	_trigger_camera_juice(0.16 + ch * 0.14, 1.4 + ch * 1.4)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.95, 0.82, 0.28, 0.88), 0.35, 1.45 + ch * 0.45, 0.26)
 	_spawn_ball_shot_trail(0.28 + ch * 0.12, Color(0.95, 0.85, 0.35, 0.75))
@@ -1459,9 +1463,10 @@ func _execute_through_pass() -> void:
 		if target_node.has_method("on_incoming_pass"):
 			target_node.on_incoming_pass()
 
+	var is_aerial_through: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = through_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
-	_trigger_pitch_action(_pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.38, 1.15)
+	_trigger_pitch_action("futbol_cabezazo" if is_aerial_through else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_through else 0.38, 1.25 if is_aerial_through else 1.15)
 	_trigger_camera_juice(0.16, 1.2)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.35, 0.95, 0.70, 0.88), 0.32, 1.40, 0.24)
 	_spawn_ball_shot_trail(0.25, Color(0.35, 0.95, 0.75, 0.70))
@@ -1482,13 +1487,15 @@ func _execute_kick() -> void:
 	var kick_dir = _get_action_direction()
 	var kick_impulse: Vector3 = _calculate_kick_vector(kick_dir, shot_charge)
 
-	_align_ball_to_dominant_foot(kick_dir, 0.82)
+	var is_aerial_shot: bool = (ball_ref.global_transform.origin.y >= 1.15)
+	if not is_aerial_shot:
+		_align_ball_to_dominant_foot(kick_dir, 0.82)
 	ball_ref.linear_velocity = kick_impulse
 	ball_ref.angular_velocity = Vector3(kick_impulse.z * 1.4, 2.5, -kick_impulse.x * 1.4)
 	if ball_ref.has_method("set_spin"):
 		var subtle_spin: float = clamp(move_input_dir.x * 1.4, -1.8, 1.8)
 		ball_ref.set_spin(subtle_spin, 1.2 if shot_charge >= 0.55 else 0.0)
-	_trigger_pitch_action(_pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.44, 1.1)
+	_trigger_pitch_action("futbol_cabezazo" if is_aerial_shot else _pick_motion_anim("futbol_disparo_quieto", "futbol_disparo_correr"), 0.54 if is_aerial_shot else 0.44, 1.2 if is_aerial_shot else 1.1)
 	_trigger_camera_juice(0.22 + shot_charge * 0.26, 2.0 + shot_charge * 3.5)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(1.0, 0.65, 0.22, 0.92), 0.38, 1.85 + shot_charge * 0.65, 0.30)
 	_spawn_ball_shot_trail(0.38, Color(1.0, 0.65, 0.20, 0.85))

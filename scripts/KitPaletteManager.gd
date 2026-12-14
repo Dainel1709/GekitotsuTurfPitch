@@ -15,9 +15,19 @@ const PITCH_ANIM_PATHS = {
 	"futbol_disparo_quieto": "res://assets/animations/futbol_disparo_quieto.glb",
 	"futbol_disparo_correr": "res://assets/animations/futbol_disparo_correr.glb",
 	"futbol_tiro_especial": "res://assets/animations/futbol_tiro_especial.glb",
+	"futbol_tiro_libre": "res://assets/animations/futbol_tiro_libre.glb",
+	"futbol_cabezazo": "res://assets/animations/futbol_cabezazo.glb",
+	"futbol_levantarse": "res://assets/animations/futbol_levantarse.glb",
+	"futbol_celebrar": "res://assets/animations/futbol_celebrar.glb",
 	"futbol_saque_banda": "res://assets/animations/futbol_saque_banda.glb",
 	"futbol_ko": "res://assets/animations/futbol_ko.glb",
 	"gk_idle": "res://assets/animations/gk_idle.glb",
+	"gk_sidestep_l": "res://assets/animations/gk_sidestep_l.glb",
+	"gk_sidestep_r": "res://assets/animations/gk_sidestep_r.glb",
+	"gk_estirada_l": "res://assets/animations/gk_estirada_l.glb",
+	"gk_estirada_r": "res://assets/animations/gk_estirada_r.glb",
+	"gk_atajar": "res://assets/animations/gk_atajar.glb",
+	"gk_saque_mano": "res://assets/animations/gk_saque_mano.glb",
 	"gk_despeje": "res://assets/animations/gk_despeje.glb"
 }
 
@@ -357,7 +367,7 @@ static func load_pitch_animations() -> Dictionary:
 				var res: Animation = ap.get_animation(chosen)
 				if res:
 					var dup: Animation = res.duplicate(true)
-					dup.loop = (anim_key in ["futbol_idle", "futbol_correr", "futbol_sprint", "futbol_ko", "gk_idle"])
+					dup.loop = (anim_key in ["futbol_idle", "futbol_correr", "futbol_sprint", "futbol_ko", "gk_idle", "gk_sidestep_l", "gk_sidestep_r"])
 					cache[anim_key] = dup
 		inst.free()
 	return cache
@@ -433,14 +443,29 @@ static func update_pitch_locomotion(actor: Node, speed: float, is_sprinting: boo
 
 	var target_anim = "futbol_idle"
 	var target_speed = 1.0
+	var is_gk: bool = ("role" in actor and actor.role == "goalkeeper")
 	if speed > 0.35:
-		if is_sprinting or speed > 8.6:
+		if is_gk and ("velocity" in actor) and actor is Spatial and ap.has_animation("gk_sidestep_l") and ap.has_animation("gk_sidestep_r"):
+			var vel_h := Vector3(actor.velocity.x, 0.0, actor.velocity.z)
+			var right_dir: Vector3 = actor.global_transform.basis.x
+			right_dir.y = 0.0
+			var fwd_dir: Vector3 = -actor.global_transform.basis.z
+			fwd_dir.y = 0.0
+			var lat_v: float = vel_h.dot(right_dir.normalized()) if right_dir.length_squared() > 0.01 else vel_h.x
+			var fwd_v: float = vel_h.dot(fwd_dir.normalized()) if fwd_dir.length_squared() > 0.01 else vel_h.z
+			if abs(lat_v) >= abs(fwd_v) * 0.85:
+				target_anim = "gk_sidestep_r" if lat_v >= 0.0 else "gk_sidestep_l"
+				target_speed = clamp(speed / 4.2, 0.85, 1.55)
+			else:
+				target_anim = "futbol_correr"
+				target_speed = clamp(speed / 6.0, 0.72, 1.45)
+		elif is_sprinting or speed > 8.6:
 			target_anim = "futbol_sprint"
 			target_speed = clamp(speed / 9.2, 1.0, 1.65)
 		else:
 			target_anim = "futbol_correr"
 			target_speed = clamp(speed / 6.0, 0.72, 1.50)
-	elif "role" in actor and actor.role == "goalkeeper" and ap.has_animation("gk_idle"):
+	elif is_gk and ap.has_animation("gk_idle"):
 		target_anim = "gk_idle"
 
 	var cur = str(actor.get_meta("_pitch_cur_anim")) if actor.has_meta("_pitch_cur_anim") else ""

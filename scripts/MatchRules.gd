@@ -1028,11 +1028,15 @@ func execute_player_free_kick(action_type: String, aim_dir: Vector3, charge: flo
 			taker.is_dribbling = false
 		if "is_ball_controlled" in taker:
 			taker.is_ball_controlled = false
-		var anim_n: String = "futbol_pase_quieto" if action_type == "short_pass" else "futbol_disparo_quieto"
+		var anim_n: String = "futbol_pase_quieto" if action_type == "short_pass" else "futbol_tiro_libre"
+		var anim_d: float = 0.45 if action_type == "short_pass" else 0.62
+		var anim_s: float = 1.15 if action_type == "short_pass" else 1.25
 		if taker.has_method("_trigger_pitch_action"):
-			taker._trigger_pitch_action(anim_n, 0.45, 1.15)
+			taker._trigger_pitch_action(anim_n, anim_d, anim_s)
 		else:
-			KitPalette.trigger_pitch_action(taker, anim_n, 1.15)
+			if "_pitch_action_timer" in taker:
+				taker._pitch_action_timer = anim_d
+			KitPalette.trigger_pitch_action(taker, anim_n, anim_s)
 
 	_on_free_kick_struck(action_type == "shoot" or action_type == "lob_pass")
 	return true
@@ -1260,6 +1264,10 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 			anim_name = "gk_despeje"
 			anim_dur = 0.65
 			anim_spd = 1.15
+		elif was_free_kick or pending_restart_type in ["free_kick", "offside", "corner"]:
+			anim_name = "futbol_tiro_libre"
+			anim_dur = 0.62
+			anim_spd = 1.25
 		if "_pitch_action_timer" in taker:
 			taker._pitch_action_timer = anim_dur
 		if start_t >= 0.0:

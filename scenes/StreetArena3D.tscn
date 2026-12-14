@@ -1,72 +1,91 @@
-[gd_scene load_steps=27 format=2]
+[gd_scene load_steps=29 format=2]
 
 [sub_resource type="ProceduralSky" id=1]
-sky_top_color = Color( 0.28, 0.5, 0.8, 1 )
-sky_horizon_color = Color( 0.86, 0.68, 0.54, 1 )
-sky_curve = 0.2
-ground_bottom_color = Color( 0.18, 0.21, 0.27, 1 )
-ground_horizon_color = Color( 0.45, 0.48, 0.54, 1 )
-sun_color = Color( 1, 0.9, 0.72, 1 )
-sun_energy = 1.2
+sky_top_color = Color( 0.0431373, 0.0666667, 0.12549, 1 )
+sky_horizon_color = Color( 0.14902, 0.215686, 0.34902, 1 )
+sky_curve = 0.24
+ground_bottom_color = Color( 0.0588235, 0.0745098, 0.109804, 1 )
+ground_horizon_color = Color( 0.129412, 0.164706, 0.247059, 1 )
+sun_color = Color( 1, 0.721569, 0.423529, 1 )
+sun_latitude = 16.0
+sun_longitude = -35.0
+sun_energy = 0.85
 
 [sub_resource type="Environment" id=2]
 background_mode = 2
 background_sky = SubResource( 1 )
-ambient_light_color = Color( 0.72, 0.78, 0.88, 1 )
-ambient_light_energy = 0.72
-ambient_light_sky_contribution = 0.45
+ambient_light_color = Color( 0.34, 0.46, 0.68, 1 )
+ambient_light_energy = 0.46
+ambient_light_sky_contribution = 0.35
+fog_enabled = true
+fog_color = Color( 0.0862745, 0.121569, 0.2, 1 )
+fog_depth_begin = 6.5
+fog_depth_end = 22.0
+fog_depth_curve = 1.25
 tonemap_mode = 2
-tonemap_exposure = 1.05
+tonemap_exposure = 1.08
 
 [sub_resource type="PlaneMesh" id=3]
 size = Vector2( 28, 14 )
 
 [sub_resource type="SpatialMaterial" id=4]
-albedo_color = Color( 0.23, 0.26, 0.31, 1 )
-roughness = 0.88
+albedo_color = Color( 0.115, 0.135, 0.18, 1 )
+metallic = 0.04
+metallic_specular = 0.32
+roughness = 0.72
 
 [sub_resource type="PlaneMesh" id=7]
 size = Vector2( 16, 0.14 )
 
 [sub_resource type="SpatialMaterial" id=8]
-albedo_color = Color( 0.95, 0.78, 0.24, 1 )
-roughness = 0.65
+albedo_color = Color( 1, 0.784314, 0.239216, 1 )
+roughness = 0.48
+emission_enabled = true
+emission = Color( 0.85, 0.62, 0.14, 1 )
+emission_energy = 0.22
+emission_operator = 0
+emission_on_uv2 = false
 
 [sub_resource type="PlaneMesh" id=9]
 size = Vector2( 12, 0.12 )
 
 [sub_resource type="SpatialMaterial" id=10]
-albedo_color = Color( 0.92, 0.95, 0.98, 1 )
-roughness = 0.65
+albedo_color = Color( 0.0, 0.831373, 1.0, 1 )
+roughness = 0.45
+emission_enabled = true
+emission = Color( 0.0, 0.65, 0.9, 1 )
+emission_energy = 0.25
+emission_operator = 0
+emission_on_uv2 = false
 
 [sub_resource type="CubeMesh" id=5]
-size = Vector3( 28, 0.16, 2.2 )
+size = Vector3( 28, 0.18, 2.2 )
 
 [sub_resource type="SpatialMaterial" id=6]
-albedo_color = Color( 0.48, 0.52, 0.58, 1 )
-roughness = 0.82
+albedo_color = Color( 0.21, 0.24, 0.31, 1 )
+roughness = 0.78
 
 [sub_resource type="CubeMesh" id=11]
 size = Vector3( 26, 2.4, 0.4 )
 
 [sub_resource type="SpatialMaterial" id=12]
-albedo_color = Color( 0.56, 0.34, 0.28, 1 )
-roughness = 0.85
+albedo_color = Color( 0.27, 0.16, 0.15, 1 )
+roughness = 0.86
 
 [sub_resource type="CubeMesh" id=15]
 size = Vector3( 24, 1.35, 0.08 )
 
 [sub_resource type="SpatialMaterial" id=16]
 flags_transparent = true
-albedo_color = Color( 0.55, 0.65, 0.76, 0.28 )
-roughness = 0.4
+albedo_color = Color( 0.36, 0.48, 0.64, 0.22 )
+roughness = 0.35
 
 [sub_resource type="CubeMesh" id=13]
 size = Vector3( 0.55, 2.8, 0.55 )
 
 [sub_resource type="SpatialMaterial" id=14]
-albedo_color = Color( 0.32, 0.36, 0.44, 1 )
-roughness = 0.78
+albedo_color = Color( 0.16, 0.19, 0.26, 1 )
+roughness = 0.76
 
 [sub_resource type="CylinderMesh" id=21]
 top_radius = 0.08
@@ -74,18 +93,19 @@ bottom_radius = 0.11
 height = 4.2
 
 [sub_resource type="SpatialMaterial" id=22]
-albedo_color = Color( 0.2, 0.24, 0.3, 1 )
-roughness = 0.5
+albedo_color = Color( 0.12, 0.15, 0.21, 1 )
+metallic = 0.25
+roughness = 0.45
 
 [sub_resource type="SphereMesh" id=23]
 radius = 0.24
 height = 0.48
 
 [sub_resource type="SpatialMaterial" id=24]
-albedo_color = Color( 1, 0.92, 0.65, 1 )
+albedo_color = Color( 1, 0.92, 0.68, 1 )
 emission_enabled = true
-emission = Color( 1, 0.85, 0.45, 1 )
-emission_energy = 1.4
+emission = Color( 1, 0.76, 0.32, 1 )
+emission_energy = 2.6
 emission_operator = 0
 emission_on_uv2 = false
 
@@ -93,22 +113,33 @@ emission_on_uv2 = false
 size = Vector3( 0.9, 0.9, 0.9 )
 
 [sub_resource type="SpatialMaterial" id=26]
-albedo_color = Color( 0.68, 0.48, 0.3, 1 )
-roughness = 0.82
+albedo_color = Color( 0.36, 0.24, 0.16, 1 )
+roughness = 0.85
 
 [sub_resource type="CubeMesh" id=17]
 size = Vector3( 4.2, 8.5, 3.6 )
 
 [sub_resource type="SpatialMaterial" id=18]
-albedo_color = Color( 0.22, 0.28, 0.38, 1 )
-roughness = 0.85
+albedo_color = Color( 0.10, 0.14, 0.22, 1 )
+roughness = 0.88
 
 [sub_resource type="CubeMesh" id=19]
 size = Vector3( 5.4, 11, 4.2 )
 
 [sub_resource type="SpatialMaterial" id=20]
-albedo_color = Color( 0.18, 0.23, 0.32, 1 )
-roughness = 0.85
+albedo_color = Color( 0.08, 0.11, 0.18, 1 )
+roughness = 0.88
+
+[sub_resource type="CubeMesh" id=27]
+size = Vector3( 3.2, 0.16, 0.1 )
+
+[sub_resource type="SpatialMaterial" id=28]
+albedo_color = Color( 0.0, 0.83, 1.0, 1 )
+emission_enabled = true
+emission = Color( 0.0, 0.72, 1.0, 1 )
+emission_energy = 1.6
+emission_operator = 0
+emission_on_uv2 = false
 
 [node name="StreetArena3D" type="Spatial"]
 
@@ -116,15 +147,36 @@ roughness = 0.85
 environment = SubResource( 2 )
 
 [node name="ArenaCamera" type="Camera" parent="."]
-transform = Transform( 1, 0, 0, 0, 0.999263, 0.038388, 0, -0.038388, 0.999263, 0, 1.95, 7.6 )
+transform = Transform( 1, 0, 0, 0, 0.994522, 0.104528, 0, -0.104528, 0.994522, 0, 1.92, 6.4 )
 current = true
-fov = 42.0
+fov = 40.0
+far = 65.0
 
 [node name="KeyLight" type="DirectionalLight" parent="."]
-transform = Transform( 0.819152, -0.32899, 0.473021, 0, 0.821149, 0.570714, -0.573576, -0.469501, 0.672646, 4, 8, 5 )
-light_color = Color( 1, 0.96, 0.9, 1 )
-light_energy = 1.25
+transform = Transform( 0.838671, -0.351073, 0.416341, 0, 0.764498, 0.644626, -0.544639, -0.540629, 0.641162, 4, 8, 5 )
+light_color = Color( 1, 0.929412, 0.819608, 1 )
+light_energy = 1.32
 shadow_enabled = true
+
+[node name="RimLight" type="DirectionalLight" parent="."]
+transform = Transform( -0.939693, 0.17101, -0.296198, 0, 0.866025, 0.5, 0.34202, 0.469846, -0.813798, -2, 6, -6 )
+light_color = Color( 0.38, 0.84, 1.0, 1 )
+light_energy = 0.72
+shadow_enabled = false
+
+[node name="LampLightL" type="OmniLight" parent="."]
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 3.6, -1.6 )
+light_color = Color( 1, 0.72, 0.32, 1 )
+light_energy = 2.0
+omni_range = 10.5
+omni_attenuation = 1.4
+
+[node name="LampLightR" type="OmniLight" parent="."]
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 3.6, -1.6 )
+light_color = Color( 1, 0.72, 0.32, 1 )
+light_energy = 2.0
+omni_range = 10.5
+omni_attenuation = 1.4
 
 [node name="FloorAsphalt" type="MeshInstance" parent="."]
 transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.5 )
@@ -132,17 +184,17 @@ mesh = SubResource( 3 )
 material/0 = SubResource( 4 )
 
 [node name="CourtStripeGold" type="MeshInstance" parent="."]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0.25 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, 0.45 )
 mesh = SubResource( 7 )
 material/0 = SubResource( 8 )
 
 [node name="CourtStripeWhite" type="MeshInstance" parent="."]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -1 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, -1.15 )
 mesh = SubResource( 9 )
 material/0 = SubResource( 10 )
 
 [node name="BackSidewalk" type="MeshInstance" parent="."]
-transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, -2.9 )
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, -2.9 )
 mesh = SubResource( 5 )
 material/0 = SubResource( 6 )
 
@@ -150,6 +202,11 @@ material/0 = SubResource( 6 )
 transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -3.9 )
 mesh = SubResource( 11 )
 material/0 = SubResource( 12 )
+
+[node name="NeonBarCenter" type="MeshInstance" parent="."]
+transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, -3.66 )
+mesh = SubResource( 27 )
+material/0 = SubResource( 28 )
 
 [node name="ChainFence" type="MeshInstance" parent="."]
 transform = Transform( 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.05, -3.85 )
