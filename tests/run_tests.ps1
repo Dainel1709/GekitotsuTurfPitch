@@ -25,6 +25,7 @@ function Resolve-GodotExecutable {
         if ($found) { return $found.Source }
     }
     $candidates = @(
+        "$env:USERPROFILE\Downloads\Godot_v3.6-stable_win64\Godot_v3.6-stable_win64.exe",
         "$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe\Godot_v3.6-stable_win64.exe",
         "$env:USERPROFILE\Documents\Godot_v3.6-stable_win64.exe",
         "C:\Program Files\Godot\Godot_v3.6-stable_win64.exe"
