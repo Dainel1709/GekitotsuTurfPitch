@@ -9,11 +9,6 @@
 config_version=4
 
 _global_script_classes=[ {
-"base": "KinematicBody",
-"class": "Ball",
-"language": "GDScript",
-"path": "res://scripts/Ball.gd"
-}, {
 "base": "KinematicBody2D",
 "class": "Fighter",
 "language": "GDScript",
@@ -60,7 +55,6 @@ _global_script_classes=[ {
 "path": "res://scripts/TacticalDecisionTree.gd"
 } ]
 _global_script_class_icons={
-"Ball": "",
 "Fighter": "",
 "FootballAI": "",
 "FootballBall": "",

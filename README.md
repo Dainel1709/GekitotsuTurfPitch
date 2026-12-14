@@ -4,7 +4,7 @@
 [![Godot Engine](https://img.shields.io/badge/Motor-Godot%203.6%20GLES2-blue?logo=godot-engine)](https://godotengine.org/)
 [![C++17](https://img.shields.io/badge/Núcleo%20Nativo-C%2B%2B17%20(GDExtension)-00599C?logo=c%2B%2B)](https://isocpp.org/)
 [![Género](https://img.shields.io/badge/Género-RPG%20Deportivo%20%2F%20Acción%20Arcade-orange)](https://github.com/)
-[![Pruebas](https://img.shields.io/badge/Tests-24%2F24%20Passing%20(21%20GDScript%20%2B%203%20C%2B%2B)-brightgreen)](tests/run_tests.ps1)
+[![Pruebas](https://img.shields.io/badge/Tests-25%2F25%20Passing%20(22%20GDScript%20%2B%203%20C%2B%2B)-brightgreen)](tests/run_tests.ps1)
 
 ---
 
@@ -128,6 +128,7 @@ Compatibilidad nativa con **teclado** y mandos **PlayStation (DualShock 4 / Dual
  ┃ ┣ 📜 FootballPitch.tscn           # Estadio FIFA 68x105m para partidos 11v11 y entrenamiento
  ┃ ┣ 📜 FootballBall.tscn            # Balón físico 3D con sombra dinámica
  ┃ ┣ 📜 FightArena.tscn              # Arena de combate arcade 1 vs 1 (callejero y pitch brawl)
+ ┃ ┣ 📜 StreetArena3D.tscn           # Escenario 3D urbano para las peleas callejeras
  ┃ ┣ 📜 SettingsMenu.tscn            # Overlay global de configuración (controles, audio, pantalla)
  ┃ ┗ 📜 AdminStoryTree.tscn          # Panel de depuración y saltos del árbol narrativo (F12)
  ┣ 📂 scripts/                       # Lógica en GDScript
@@ -135,6 +136,7 @@ Compatibilidad nativa con **teclado** y mandos **PlayStation (DualShock 4 / Dual
  ┃ ┣ 📜 FootballPitch.gd             # Gestión de plantillas 11v11 y rotaciones tácticas
  ┃ ┣ 📜 FootballAI.gd                # IA de campo y porteros, recepción, desmarque y fatiga
  ┃ ┣ 📜 TacticalDecisionTree.gd      # Árboles de decisión tácticos por familia posicional
+ ┃ ┣ 📜 KitPaletteManager.gd         # Carga de animaciones, LOD de cancha, sombras y paletas toon
  ┃ ┣ 📜 MatchRules.gd                # Reglas oficiales de Fútbol 11 y jugadas a balón parado
  ┃ ┣ 📜 Referee.gd                   # Árbitro en cancha con cono de visión y tarjetas
  ┃ ┣ 📜 Player.gd                    # Controlador de Ryu: dribbling, pases, furia y pitch brawl
@@ -148,8 +150,9 @@ Compatibilidad nativa con **teclado** y mandos **PlayStation (DualShock 4 / Dual
  ┃ ┣ 📜 SettingsMenu.gd              # Controlador del modal de configuración
  ┃ ┣ 📜 PlayerStatsHUD.gd            # Barra superior compacta de estadísticas de temporada
  ┃ ┗ 📜 ControlsDiagramBuilder.gd    # Generador visual de diagramas de mando/teclado
+ ┣ 📂 shaders/                       # Shaders GLES2 (toon street, outline, blob shadow, césped y estadio)
  ┣ 📂 src/                           # Código fuente C++17 (ball/football/combat mechanics y story tree)
- ┣ 📂 tests/                         # 24 tests automatizados (21 GDScript + 3 C++) y runner PowerShell
+ ┣ 📂 tests/                         # 25 tests automatizados (22 GDScript + 3 C++) y runner PowerShell
  ┃ ┗ 📜 run_tests.ps1                # Ejecutor unificado para C++17 + Godot 3.6 headless
  ┣ 📜 CMakeLists.txt                 # Build nativo CMake + integración CTest
  ┣ 📜 Makefile / make.cmd            # Build nativo rápido (release, debug, test-cpp, clean)
@@ -169,7 +172,7 @@ make run              # o .\make.cmd run (opcional: SCENE=scenes/FootballPitch.t
 # Abrir el proyecto en el Editor de Godot 3.6:
 make editor           # o .\make.cmd editor
 
-# Ejecutar la suite completa de 24 tests (C++17 + Godot headless):
+# Ejecutar la suite completa de 25 tests (C++17 + Godot headless):
 make test             # o .\make.cmd test
 
 # Compilar biblioteca compartida C++17 en modo Release:
@@ -188,13 +191,13 @@ ctest --test-dir build/cmake --output-on-failure
 
 ---
 
-## 🧪 Pruebas y Validación Automatizada (24 Tests)
+## 🧪 Pruebas y Validación Automatizada (25 Tests)
 
-El proyecto cuenta con **24 pruebas automatizadas** (**3 en C++17** y **21 en Godot 3.6 headless**):
+El proyecto cuenta con **25 pruebas automatizadas** (**3 en C++17** y **22 en Godot 3.6 headless**):
 
 ### Ejecución completa (recomendado en Windows)
 ```powershell
-# Ejecuta los 3 tests C++17 y los 21 tests headless de Godot 3.6:
+# Ejecuta los 3 tests C++17 y los 22 tests headless de Godot 3.6:
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 
 # O especificando la ruta explícita del ejecutable de Godot 3.6:
@@ -210,16 +213,17 @@ godot --no-window --quit --path . -s tests/test_hub_shop_rpg_and_post_fight_adva
 ```
 
 <details>
-<summary>📋 Listado completo de los 24 tests incluidos</summary>
+<summary>📋 Listado completo de los 25 tests incluidos</summary>
 
 **C++17 (3):**
 * `tests/test_ball_physics.cpp` — Físicas de disparo, vuelo, rebote, fricción, dribbling, estamina y fatiga.
 * `tests/test_combat_mechanics.cpp` — Daño, cooldown, IA de combate y consecuencias narrativas en `DeSiGNARStoryTree`.
 * `tests/test_goal_and_score.cpp` — Marcador C++, trayectorias de gol, pases PPSSPP, tácticas y `apply_match_result`.
 
-**Godot 3.6 Headless / GDScript (21):**
+**Godot 3.6 Headless / GDScript (22):**
 * `tests/test_11v11_formations.gd` — Plantillas 11v11 (22 jugadores), 4-2-1-3 aliada, rotaciones rivales y reinicio tras gol.
 * `tests/test_football_ai.gd` — Velocidades moderadas de NPCs, `separation_radius` y posicionamiento de porteros.
+* `tests/test_ai_attack_defend_zones.gd` — Presión progresiva, coberturas goal-side, desmarques e intercepciones por zonas.
 * `tests/test_football11_rules_referee_and_trees.gd` — Árbitro con cono de visión, banda, córner, saque de meta, offside, penal y árboles tácticos.
 * `tests/test_new_rules_and_visuals.gd` — Visión arbitral, saques por LB/RB, compactación/amplitud táctica y modo `pitch_brawl`.
 * `tests/test_ball_3d_physics.gd` — Eje Y desbloqueado, arco parabólico, sombra, anti-levitación y recuperación fuera de límites.
