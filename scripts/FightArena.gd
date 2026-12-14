@@ -29,8 +29,9 @@ var pause_restart_btn = null
 var pause_exit_btn = null
 var pause_diagram_panel = null
 var shake_intensity: float = 0.0
-var shake_decay: float = 18.0
+var shake_decay: float = 22.0
 var _combo_hide_timer: float = 0.0
+var _combo_base_scale: Vector2 = Vector2(1.4, 1.4)
 var _rival_outfit_color: Color = Color(0.72, 0.08, 0.08, 1.0)
 var _rival_kit: Dictionary = {}
 var is_ring_fight: bool = false
@@ -74,6 +75,8 @@ func _ready() -> void:
 		player.connect("combo_broken", self, "_on_fighter_combo_broken")
 	if player.has_signal("shake_requested"):
 		player.connect("shake_requested", self, "trigger_camera_shake")
+	if player.has_signal("cancel_executed"):
+		player.connect("cancel_executed", self, "_on_fighter_cancel_executed")
 
 	if rival.has_signal("combo_updated"):
 		rival.connect("combo_updated", self, "_on_fighter_combo_updated")
@@ -81,6 +84,8 @@ func _ready() -> void:
 		rival.connect("combo_broken", self, "_on_fighter_combo_broken")
 	if rival.has_signal("shake_requested"):
 		rival.connect("shake_requested", self, "trigger_camera_shake")
+	if rival.has_signal("cancel_executed"):
+		rival.connect("cancel_executed", self, "_on_fighter_cancel_executed")
 
 	# Inicializar barras de vida
 	player_hp_bar.max_value = player.max_health
@@ -176,7 +181,9 @@ func _process(delta: float) -> void:
 			var target_cam_x: float = clamp((mid_x - 512.0) * 0.0055, -1.6, 1.6)
 			arena_cam.translation.x = lerp(arena_cam.translation.x, target_cam_x, clamp(4.5 * delta, 0.0, 1.0))
 
-	# Temporizador para ocultar combo_label
+	# Temporizador para ocultar combo_label y retorno suave de escala (pop arcade GLES2)
+	if combo_label and combo_label.visible:
+		combo_label.rect_scale = combo_label.rect_scale.linear_interpolate(_combo_base_scale, clamp(14.0 * delta, 0.0, 1.0))
 	if _combo_hide_timer > 0.0:
 		_combo_hide_timer -= delta
 		if _combo_hide_timer <= 0.0 and combo_label and not fight_over:
@@ -237,9 +244,13 @@ func toggle_arena_pause() -> void:
 	if player and is_instance_valid(player):
 		player.set_physics_process(not is_arena_paused)
 		player.set_process(not is_arena_paused)
+		if player.has_method("clear_input_buffer"):
+			player.clear_input_buffer()
 	if rival and is_instance_valid(rival):
 		rival.set_physics_process(not is_arena_paused)
 		rival.set_process(not is_arena_paused)
+		if rival.has_method("clear_input_buffer"):
+			rival.clear_input_buffer()
 	if _unified_pause:
 		_unified_pause.set_open(is_arena_paused)
 
@@ -273,7 +284,8 @@ func _on_fighter_combo_updated(_fighter, step: int, text: String) -> void:
 	if combo_label and not fight_over:
 		combo_label.text = text
 		combo_label.visible = true
-		_combo_hide_timer = 1.0
+		combo_label.rect_scale = _combo_base_scale * (1.28 if step >= 6 else 1.16)
+		_combo_hide_timer = 1.1
 
 		if step == 6:
 			combo_label.modulate = Color(1.0, 0.25, 0.1) # Fuego/Naranja brillante para 6-HIT COMBO!
@@ -283,6 +295,12 @@ func _on_fighter_combo_updated(_fighter, step: int, text: String) -> void:
 			combo_label.modulate = Color(0.2, 0.9, 1.0) # Celeste eléctrico
 		else:
 			combo_label.modulate = Color(0.3, 1.0, 0.4) # Verde
+
+func _on_fighter_cancel_executed(_from_attack: String, to_action: String) -> void:
+	if to_action == "special":
+		trigger_camera_shake(4.0)
+	elif combo_label and combo_label.visible and not fight_over:
+		combo_label.rect_scale = _combo_base_scale * 1.22
 
 func _on_fighter_combo_broken() -> void:
 	_combo_hide_timer = 0.2
@@ -402,6 +420,8 @@ func _finish_fight(player_won: bool) -> void:
 	if winner and is_instance_valid(winner):
 		winner.velocity = Vector2.ZERO
 		winner.is_blocking = false
+		if winner.has_method("clear_input_buffer"):
+			winner.clear_input_buffer()
 		winner.set_physics_process(false)
 		if winner.has_method("_play_anim"):
 			winner._play_anim(winner.ANIM_IDLE, true)

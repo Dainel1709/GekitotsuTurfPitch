@@ -143,6 +143,106 @@ func _init():
 	attacker.free()
 	victim.free()
 
+	# -- 4B. Verificación de Máquina de Estados, Buffer de Entradas (140ms) y Cancels --
+	var p1 = KinematicBody2D.new()
+	p1.set_script(fighter_script)
+	p1.fighter_name = "RyuTest"
+	p1.is_player = true
+	p1.is_ai = false
+	p1.max_health = 200.0
+	p1.current_health = 200.0
+	p1.global_position = Vector2(300.0, 475.0)
+	p1.facing_direction = 1
+	root.add_child(p1)
+
+	var p2 = KinematicBody2D.new()
+	p2.set_script(fighter_script)
+	p2.fighter_name = "RivalTest"
+	p2.is_player = false
+	p2.is_ai = true
+	p2.max_health = 200.0
+	p2.current_health = 200.0
+	p2.global_position = Vector2(342.0, 475.0)
+	p2.facing_direction = -1
+	root.add_child(p2)
+
+	p1.opponent = p2
+	p2.opponent = p1
+	p1.apply_rpg_stats(0, 0)
+	p2.apply_rpg_stats(0, 0)
+
+	# Verificar estado inicial y ventana de buffer (~140 ms)
+	assert(p1.current_state == p1.FighterState.IDLE, "Estado inicial debe ser IDLE")
+	assert(p1.INPUT_BUFFER_WINDOW >= 0.12 and p1.INPUT_BUFFER_WINDOW <= 0.16, "Ventana de buffer debe estar entre 120-160 ms")
+
+	# Probar expiración del buffer
+	p1.buffer_input("basic", 0.14)
+	assert(p1.has_buffered_input("basic") == true, "Buffer debe registrar 'basic'")
+	p1._tick_input_buffer(0.10)
+	assert(p1.has_buffered_input("basic") == true, "Buffer debe seguir activo tras 100 ms")
+	p1._tick_input_buffer(0.05)
+	assert(p1.has_buffered_input("basic") == false, "Buffer debe expirar tras 150 ms")
+	print("  -> Buffer de entradas (~140ms) y expiración       OK")
+
+	# Probar Chain Cancel desde combo_0 -> combo_1 mediante buffer durante recuperación
+	var cancel_log = []
+	p1.connect("cancel_executed", self, "_on_cancel_executed", [cancel_log])
+	p1._execute_combo_step(0)
+	assert(p1.current_state == p1.FighterState.ATTACK, "Debe entrar en estado ATTACK tras combo_0")
+	assert(p1.attack_connected == true, "combo_0 debe conectar contra p2")
+	assert(p1.combo_step == 1, "combo_step debe ser 1 tras combo_0")
+	assert(p2.current_state == p2.FighterState.HITSTUN, "Rival debe entrar en HITSTUN al recibir golpe")
+
+	# Pulsar 'basic' durante hitstop: el buffer debe conservarlo y cancelar al llegar a cancel_start
+	p1.buffer_input("basic", 0.14)
+	# Avanzar física pasando hitstop (~0.032s) hasta superar cancel_start (0.11s)
+	for _i in range(12):
+		p1._physics_process(0.016)
+	assert(cancel_log.size() >= 1, "Debe ejecutarse cancel_executed desde combo_0 hacia basic")
+	assert(p1.combo_step == 2, "Chain cancel debe encadenar al golpe 2 (combo_step == 2)")
+	print("  -> Chain Cancel (combo_0 -> combo_1) vía buffer   OK")
+
+	# Probar Special Cancel (Furia 100%) desde ataque conectado
+	p1.fury = 100.0
+	p1.hitstop_timer = 0.0
+	p2.hitstop_timer = 0.0
+	p2.global_position.x = p1.global_position.x + 42.0
+	p1.buffer_input("special", 0.14)
+	for _i in range(12):
+		p1._physics_process(0.016)
+	assert(p1.fury == 0.0, "Special cancel debe consumir Furia al 100%")
+	assert(p1.attack_id == "special" or cancel_log.size() >= 2, "Debe ejecutar cancel hacia Gekitotsu Breaker")
+	print("  -> Special Cancel (Furia 100%) desde normal       OK")
+
+	# Probar Landing Cancel + buffer al aterrizar tras ataque aéreo
+	p1.reset_for_new_round(Vector2(300.0, 475.0), 1)
+	p2.reset_for_new_round(Vector2(342.0, 475.0), -1)
+	p1._start_jump()
+	assert(p1.current_state == p1.FighterState.JUMP, "Estado debe ser JUMP al saltar")
+	p1.global_position.y = p1.ground_y - 30.0
+	p1._execute_air_attack()
+	assert(p1.has_air_attacked == true, "has_air_attacked debe activarse")
+	p1.hitstop_timer = 0.0
+	p1.buffer_input("basic", 0.14)
+	p1.global_position.y = p1.ground_y
+	p1.velocity.y = 100.0
+	p1._physics_process(0.016)
+	assert(p1.is_jumping == false, "Debe aterrizar limpiamente")
+	assert(p1.has_air_attacked == false, "has_air_attacked debe reiniciarse al aterrizar")
+	assert(p1.current_state == p1.FighterState.ATTACK and p1.attack_id == "combo_0", "Landing cancel debe disparar combo_0 desde buffer al aterrizar")
+	print("  -> Landing Cancel + ejecución desde buffer        OK")
+
+	# Probar Blockstun y transición limpia de estado
+	p2.reset_for_new_round(Vector2(342.0, 475.0), -1)
+	p2.is_blocking = true
+	p2.take_damage(20.0, 140.0, 0.25, 1, 0.0, "", 0.14, 130.0)
+	assert(p2.current_state == p2.FighterState.BLOCKSTUN, "Bloqueo debe entrar en BLOCKSTUN")
+	assert(abs(p2.blockstun_timer - 0.14) < 0.001, "blockstun_timer debe respetar duración escalada por ataque")
+	print("  -> Blockstun escalado y estado BLOCKSTUN          OK")
+
+	p1.free()
+	p2.free()
+
 	# -- 5. Verificación de Fútbol: RPG Stats, Furia y Tiro Especial (L + Disparo) --
 	var player = player_script.new()
 	root.add_child(player)
@@ -227,3 +327,6 @@ func _on_special_attack(flag_ref: Array) -> void:
 
 func _on_special_shot(flag_ref: Array) -> void:
 	flag_ref[0] = true
+
+func _on_cancel_executed(from_attack: String, to_action: String, log_arr: Array) -> void:
+	log_arr.append(from_attack + "->" + to_action)
