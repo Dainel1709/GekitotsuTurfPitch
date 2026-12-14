@@ -48,6 +48,9 @@ func _ready() -> void:
 	_player_start_pos = player.global_position
 	_rival_start_pos = rival.global_position
 	_configure_rival_variety()
+	var gs_ar = get_node_or_null("/root/GameSettings")
+	if gs_ar and gs_ar.has_signal("input_device_changed") and not gs_ar.is_connected("input_device_changed", self, "_on_input_device_changed"):
+		gs_ar.connect("input_device_changed", self, "_on_input_device_changed")
 
 	# Vincular referencias cruzadas entre luchadores
 	player.opponent = rival
@@ -197,91 +200,32 @@ func _input(event) -> void:
 		get_tree().set_input_as_handled()
 		toggle_arena_pause()
 
+var _unified_pause = null
+
 func _setup_pause_menu() -> void:
-	if pause_panel:
+	if _unified_pause:
 		return
-	var ui_layer = get_node_or_null("CanvasLayer")
-	if not ui_layer:
-		ui_layer = CanvasLayer.new()
-		ui_layer.name = "PauseCanvasLayer"
-		ui_layer.layer = 30
-		add_child(ui_layer)
-
-	pause_panel = PanelContainer.new()
-	pause_panel.name = "ArenaPausePanel"
-	pause_panel.pause_mode = Node.PAUSE_MODE_PROCESS
-	pause_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
-	pause_panel.anchor_left = 0.5
-	pause_panel.anchor_top = 0.5
-	pause_panel.anchor_right = 0.5
-	pause_panel.anchor_bottom = 0.5
-	pause_panel.margin_left = -390.0
-	pause_panel.margin_top = -250.0
-	pause_panel.margin_right = 390.0
-	pause_panel.margin_bottom = 250.0
-	pause_panel.visible = false
-	ui_layer.add_child(pause_panel)
-
-	var vbox = VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGN_CENTER
-	pause_panel.add_child(vbox)
-
-	var title = Label.new()
-	title.text = "PAUSA - OPCIONES"
-	title.align = Label.ALIGN_CENTER
-	title.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
-	title.add_color_override("font_color_shadow", Color(0, 0, 0, 0.85))
-	title.add_constant_override("shadow_offset_x", 1)
-	title.add_constant_override("shadow_offset_y", 2)
-	vbox.add_child(title)
-
-	pause_resume_btn = Button.new()
-	pause_resume_btn.name = "ArenaResumeButton"
-	pause_resume_btn.text = "Reanudar"
-	pause_resume_btn.rect_min_size = Vector2(260, 36)
-	pause_resume_btn.connect("pressed", self, "toggle_arena_pause")
-	vbox.add_child(pause_resume_btn)
-
-	pause_controls_btn = Button.new()
-	pause_controls_btn.name = "ArenaControlsButton"
-	pause_controls_btn.rect_min_size = Vector2(260, 36)
-	pause_controls_btn.connect("pressed", self, "_on_arena_controls_pressed")
-	vbox.add_child(pause_controls_btn)
-
-	pause_restart_btn = Button.new()
-	pause_restart_btn.name = "ArenaRestartButton"
-	pause_restart_btn.text = "Reiniciar Combate"
-	pause_restart_btn.rect_min_size = Vector2(260, 36)
-	pause_restart_btn.connect("pressed", self, "_on_arena_restart_pressed")
-	vbox.add_child(pause_restart_btn)
-
-	pause_exit_btn = Button.new()
-	pause_exit_btn.name = "ArenaExitButton"
-	pause_exit_btn.text = "Salir al Menu Principal"
-	pause_exit_btn.rect_min_size = Vector2(260, 36)
-	pause_exit_btn.connect("pressed", self, "_on_arena_exit_pressed")
-	vbox.add_child(pause_exit_btn)
-
-	var btns = [pause_resume_btn, pause_controls_btn, pause_restart_btn, pause_exit_btn]
-	for i in range(btns.size()):
-		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
-		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
-
-	var diagram_builder = load("res://scripts/ControlsDiagramBuilder.gd")
-	if diagram_builder:
-		var gs = get_node_or_null("/root/GameSettings")
-		var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-		pause_diagram_panel = diagram_builder.build_diagram_panel("FIGHT", is_pes)
-		vbox.add_child(pause_diagram_panel)
-
-	_update_arena_controls_label()
+	var pause_builder = load("res://scripts/PauseMenuBuilder.gd")
+	_unified_pause = pause_builder.new()
+	_unified_pause.build(
+		self,
+		"FIGHT",
+		"Reiniciar Combate",
+		"toggle_arena_pause",
+		"_on_arena_controls_pressed",
+		"_on_arena_restart_pressed",
+		"_on_arena_exit_pressed"
+	)
+	pause_panel = _unified_pause.panel
+	pause_resume_btn = _unified_pause.resume_btn
+	pause_controls_btn = _unified_pause.scheme_btn
+	pause_restart_btn = _unified_pause.restart_btn
+	pause_exit_btn = _unified_pause.exit_btn
+	pause_diagram_panel = _unified_pause.diagram_panel
 
 func _update_arena_controls_label() -> void:
-	if not pause_controls_btn:
-		return
-	var gs = get_node_or_null("/root/GameSettings")
-	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clasico (FIFA)"
+	if _unified_pause:
+		_unified_pause.refresh_controls_view()
 
 func toggle_arena_pause() -> void:
 	if fight_over:
@@ -296,23 +240,17 @@ func toggle_arena_pause() -> void:
 	if rival and is_instance_valid(rival):
 		rival.set_physics_process(not is_arena_paused)
 		rival.set_process(not is_arena_paused)
-	if pause_panel:
-		pause_panel.visible = is_arena_paused
-		if is_arena_paused:
-			_update_arena_controls_label()
-			if pause_resume_btn:
-				pause_resume_btn.grab_focus()
+	if _unified_pause:
+		_unified_pause.set_open(is_arena_paused)
+
+func _on_input_device_changed(_dev: String) -> void:
+	_update_arena_controls_label()
 
 func _on_arena_controls_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs and gs.has_method("toggle_control_scheme"):
 		gs.toggle_control_scheme()
 	_update_arena_controls_label()
-	if pause_diagram_panel:
-		var diagram_builder = load("res://scripts/ControlsDiagramBuilder.gd")
-		if diagram_builder:
-			var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-			diagram_builder.update_diagram_panel(pause_diagram_panel, "FIGHT", is_pes)
 
 func _on_arena_restart_pressed() -> void:
 	is_arena_paused = false
@@ -615,7 +553,8 @@ func _finish_fight(player_won: bool) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		if gs.story_phase == "LEAGUE":
-			# Solo los partidos de liga (o suspensiones) avanzan la jornada; la pelea callejera no salta jornadas
+			# Solo los partidos de liga (o suspensiones) avanzan la jornada; la pelea callejera consume la accion del dia
+			cur_stats["day_action_used_md"] = int(cur_stats.get("matchday", 1))
 			if get_tree() and get_tree().root:
 				get_tree().root.set_meta("gtp_stats", cur_stats)
 				get_tree().root.set_meta("gtp_skip_league_beats", true)

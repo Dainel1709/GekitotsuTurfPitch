@@ -1,5 +1,7 @@
 extends Node
 
+signal input_device_changed(device_name)
+
 enum ControlScheme {
 	FIFA_CLASSIC = 0,
 	PES_ALTERNATIVE = 1
@@ -95,12 +97,15 @@ func _ready() -> void:
 	apply_audio_and_display_settings()
 
 func _input(event: InputEvent) -> void:
+	var prev_dev := last_input_device
 	if event is InputEventJoypadButton and event.pressed:
 		last_input_device = "GAMEPAD"
 	elif event is InputEventJoypadMotion and abs(event.axis_value) > 0.35:
 		last_input_device = "GAMEPAD"
 	elif event is InputEventKey and event.pressed and not event.echo:
 		last_input_device = "KEYBOARD"
+	if last_input_device != prev_dev:
+		emit_signal("input_device_changed", last_input_device)
 
 func is_using_gamepad() -> bool:
 	return last_input_device == "GAMEPAD"
@@ -203,8 +208,8 @@ func save_progress(new_fields: Dictionary = {}) -> bool:
 	var data: Dictionary = _read_save_dict()
 	for k in new_fields.keys():
 		data[k] = new_fields[k]
-	if not data.has("control_scheme"):
-		data["control_scheme"] = current_control_scheme
+	if new_fields.has("control_scheme"):
+		current_control_scheme = int(new_fields["control_scheme"])
 	data["control_scheme"] = current_control_scheme
 	data["music_volume"] = music_volume
 	data["sfx_volume"] = sfx_volume

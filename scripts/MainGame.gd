@@ -2,7 +2,7 @@ extends Control
 
 onready var prologue_video_player = get_node_or_null("PrologueVideoPlayer")
 onready var header_card = $MarginContainer/VBoxContainer/HeaderCard
-onready var story_card = $MarginContainer/VBoxContainer/StoryCard
+onready var story_card = $MarginContainer/VBoxContainer/HubSplitHBox/StoryCard
 onready var player_header_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/PlayerHeaderLabel
 onready var shop_button = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/ShopButton")
 onready var rpg_button = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/RpgButton")
@@ -17,28 +17,30 @@ onready var badge_discipline_lbl = get_node_or_null("MarginContainer/VBoxContain
 onready var badge_combat_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeCombat/Label")
 onready var badge_reputation_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeReputation/Label")
 onready var badge_money_lbl = get_node_or_null("MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/BadgesRow/BadgeMoney/Label")
-onready var scene_banner_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/SceneBannerLabel")
+onready var scene_banner_label = get_node_or_null("MarginContainer/VBoxContainer/HubSplitHBox/StoryCard/StoryMargin/StoryVBox/SceneBannerLabel")
 onready var act_banner_label = scene_banner_label
-onready var description_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/DescriptionLabel")
-onready var continue_beat_label = get_node_or_null("MarginContainer/VBoxContainer/StoryCard/StoryMargin/StoryVBox/ContinueBeatLabel")
+onready var description_label = get_node_or_null("MarginContainer/VBoxContainer/HubSplitHBox/StoryCard/StoryMargin/StoryVBox/DescriptionLabel")
+onready var continue_beat_label = get_node_or_null("MarginContainer/VBoxContainer/HubSplitHBox/StoryCard/StoryMargin/StoryVBox/ContinueBeatLabel")
 onready var transition_flash = get_node_or_null("TransitionFlash")
 onready var decision_dim_overlay = get_node_or_null("DecisionDimOverlay")
+onready var bg_texture = get_node_or_null("Background/BgTexture")
 onready var sparks_red = get_node_or_null("Background/SparksRed")
 onready var sparks_blue = get_node_or_null("Background/SparksBlue")
 
-onready var action_vbox = $MarginContainer/VBoxContainer/ActionVBox
-onready var player_name_input = $MarginContainer/VBoxContainer/ActionVBox/PlayerNameInput
-onready var choices_hbox = $MarginContainer/VBoxContainer/ActionVBox/ChoicesHBox
-onready var left_button = $MarginContainer/VBoxContainer/ActionVBox/ChoicesHBox/LeftButton
-onready var right_button = $MarginContainer/VBoxContainer/ActionVBox/ChoicesHBox/RightButton
-onready var third_academy_button = $MarginContainer/VBoxContainer/ActionVBox/ChoicesHBox/ThirdAcademyButton
+onready var left_command_col = get_node_or_null("MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol")
+onready var action_vbox = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox
+onready var player_name_input = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox/PlayerNameInput
+onready var choices_hbox = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox/ChoicesHBox
+onready var left_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox/ChoicesHBox/LeftButton
+onready var right_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox/ChoicesHBox/RightButton
+onready var third_academy_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/ActionVBox/ChoicesHBox/ThirdAcademyButton
 
-onready var bottom_bar = $MarginContainer/VBoxContainer/BottomBar
-onready var match_button = $MarginContainer/VBoxContainer/BottomBar/MatchButton
-onready var training_button = $MarginContainer/VBoxContainer/BottomBar/TrainingButton if has_node("MarginContainer/VBoxContainer/BottomBar/TrainingButton") else null
-onready var fight_button = $MarginContainer/VBoxContainer/BottomBar/FightButton
-onready var admin_button = $MarginContainer/VBoxContainer/BottomBar/AdminButton
-onready var reset_button = $MarginContainer/VBoxContainer/BottomBar/ResetButton
+onready var bottom_bar = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar
+onready var match_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/MatchButton
+onready var training_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/TrainingButton if has_node("MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/TrainingButton") else null
+onready var fight_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/FightButton
+onready var admin_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/AdminButton
+onready var reset_button = $MarginContainer/VBoxContainer/HubSplitHBox/LeftCommandCol/BottomBar/ResetButton
 
 var story_manager = null
 var admin_panel = null
@@ -60,6 +62,20 @@ var _pending_bottom_bar_visible: bool = false
 var _post_match_night_mode: bool = false
 var _skip_next_league_beats: bool = false
 var _last_match_score_text: String = ""
+var _bg_drift_time: float = 0.0
+var _continue_prompt_row: HBoxContainer = null
+var _continue_prompt_icon: TextureRect = null
+var _hub_footer_bar: PanelContainer = null
+var _action_group_label: Label = null
+var _bottom_group_label: Label = null
+var _speaker_header: HBoxContainer = null
+var _speaker_badge: PanelContainer = null
+var _speaker_portrait: TextureRect = null
+var _speaker_name_lbl: Label = null
+var _speaker_role_lbl: Label = null
+var _dialogue_quote_sb: StyleBoxFlat = null
+var _hub_footer_hbox: HBoxContainer = null
+var _modal_tab_icons: Array = []
 
 func _clean(txt: String) -> String:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -134,11 +150,30 @@ func _ready() -> void:
 	_setup_title_confirm_panel()
 	_setup_shop_panel()
 	_setup_rpg_panel()
+	_setup_dialogue_card()
+	_setup_continue_prompt_row()
+	_setup_action_group_headers()
+	_setup_hub_footer_legend()
 	_connect_tekken_button_fx()
+	var gs_sig = get_node_or_null("/root/GameSettings")
+	if gs_sig and gs_sig.has_signal("input_device_changed") and not gs_sig.is_connected("input_device_changed", self, "_on_input_device_changed"):
+		gs_sig.connect("input_device_changed", self, "_on_input_device_changed")
 	var so = get_node_or_null("/root/SettingsOverlay")
-	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
-		so.connect("settings_closed", self, "_setup_focus")
+	if so:
+		if so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_setup_focus"):
+			so.connect("settings_closed", self, "_setup_focus")
+		if so.has_signal("hub_tab_requested") and not so.is_connected("hub_tab_requested", self, "_on_hub_tab_requested"):
+			so.connect("hub_tab_requested", self, "_on_hub_tab_requested")
 	update_ui()
+
+func _process(delta: float) -> void:
+	if bg_texture and bg_texture.visible:
+		_bg_drift_time += delta
+		var dx: float = sin(_bg_drift_time * 0.42) * 10.0
+		var dy: float = cos(_bg_drift_time * 0.31) * 6.0
+		var sc: float = 1.08 + sin(_bg_drift_time * 0.50) * 0.015
+		bg_texture.rect_position = Vector2(-24.0 + dx, -16.0 + dy)
+		bg_texture.rect_scale = Vector2(sc, sc)
 
 func _exit_tree() -> void:
 	for tw in [_typewriter_tween, _blink_tween, _dim_tween, _act_banner_tween]:
@@ -250,12 +285,28 @@ func _input(event) -> void:
 		return
 
 	if shop_panel and shop_panel.visible:
+		if event.is_action_pressed("psp_l") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_Q) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_4):
+			get_tree().set_input_as_handled()
+			_on_hub_tab_requested("CONFIG")
+			return
+		elif event.is_action_pressed("psp_r") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_W) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_5):
+			get_tree().set_input_as_handled()
+			_on_hub_tab_requested("RPG")
+			return
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
 			get_tree().set_input_as_handled()
 			_close_shop_panel()
 		return
 
 	if rpg_panel and rpg_panel.visible:
+		if event.is_action_pressed("psp_l") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_Q) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_4):
+			get_tree().set_input_as_handled()
+			_on_hub_tab_requested("SHOP")
+			return
+		elif event.is_action_pressed("psp_r") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_W) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_5):
+			get_tree().set_input_as_handled()
+			_on_hub_tab_requested("CONFIG")
+			return
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE):
 			get_tree().set_input_as_handled()
 			_close_rpg_panel()
@@ -267,12 +318,8 @@ func _input(event) -> void:
 			_hide_title_confirm()
 		return
 
-	var is_joy_start = (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_11 or event.button_index == JOY_BUTTON_9))
 	var is_esc = (event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_ESCAPE)
-	if is_joy_start:
-		get_tree().set_input_as_handled()
-		_on_config_pressed()
-	elif event.is_action_pressed("ui_cancel") or is_esc:
+	if event.is_action_pressed("ui_cancel") or is_esc:
 		get_tree().set_input_as_handled()
 		_show_title_confirm()
 	elif not _beats_completed:
@@ -410,13 +457,18 @@ func update_ui() -> void:
 
 	var show_hub_tools = not (current_phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY", "ENDING"])
 	if shop_button:
-		shop_button.visible = show_hub_tools
+		shop_button.visible = show_hub_tools and _beats_completed
+		shop_button.text = "Menu [Tienda / RPG]"
+		shop_button.focus_mode = Control.FOCUS_ALL if (show_hub_tools and _beats_completed) else Control.FOCUS_NONE
 	if rpg_button:
-		rpg_button.visible = show_hub_tools
+		rpg_button.visible = false
+	if config_button:
+		config_button.visible = false
 
 	# Limpiar iconos de cantera antes de despachar la fase actual
 	_clear_choice_button_logos()
 	_update_prologue_video_layer(current_phase == "PROLOGUE_HIT")
+	_refresh_hub_footer_items()
 
 	# Despacho por fase narrativa
 	if current_phase == "ENDING" and current_ending != "":
@@ -447,7 +499,7 @@ func update_ui() -> void:
 	# --- MODO NORMAL: LEAGUE ---
 	var rival_name = get_current_rival_name(matchday)
 	if player_header_label:
-		player_header_label.text = _clean("%s (%s) - J%d vs %s" % [pname, academy, min(8, matchday), rival_name])
+		player_header_label.text = _clean("%s | J%d vs %s" % [pname, min(8, matchday), rival_name])
 
 	if player_name_input:
 		player_name_input.visible = false
@@ -473,26 +525,26 @@ func update_ui() -> void:
 			if _post_match_night_mode:
 				if left_button:
 					left_button.visible = true
-					left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
+					left_button.text = "[CANTERA] Descansar (J%d)" % min(8, matchday)
 				if right_button:
 					right_button.visible = true
-					right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
+					right_button.text = "[CALLEJON] Pelea Nocturna"
 				_show_bottom_bar(false, false, false, false, false, false)
 				var score_note = (" (%s)" % _last_match_score_text) if _last_match_score_text != "" else ""
 				_start_story_beats([
-					{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note}
+					{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Descansas para llegar fresco a la siguiente jornada o sales a una pelea clandestina en el callejon?" % score_note}
 				], true)
 			else:
 				var action_used: bool = (int(meta_stats.get("day_action_used_md", 0)) >= matchday)
 				if left_button:
 					left_button.visible = not action_used
-					left_button.text = "[CANTERA] Quedarse a entrenar (+Disciplina)"
+					left_button.text = "[CANTERA] Entrenar en Campo"
 				if right_button:
 					right_button.visible = not action_used
-					right_button.text = "[CALLEJON] Pelea clandestina (+Combate, +$)"
-				_show_bottom_bar(true, matchday <= 8, true, false, true, false)
+					right_button.text = "[CALLEJON] Pelea Callejera"
+				_show_bottom_bar(true, matchday <= 8, false, false, true, false)
 				if gs and gs.suspended_next_match and matchday <= 8 and match_button:
-					match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
+					match_button.text = "Cumplir Suspension (J%d)" % min(8, matchday)
 				elif match_button:
 					match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
 
@@ -507,26 +559,26 @@ func update_ui() -> void:
 		if _post_match_night_mode:
 			if left_button:
 				left_button.visible = true
-				left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
+				left_button.text = "[CANTERA] Descansar (J%d)" % min(8, matchday)
 			if right_button:
 				right_button.visible = true
-				right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
+				right_button.text = "[CALLEJON] Pelea Nocturna"
 			_show_bottom_bar(false, false, false, false, false, false)
 			var score_note_fb = (" (%s)" % _last_match_score_text) if _last_match_score_text != "" else ""
 			_start_story_beats([
-				{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Dedicas la noche a entrenar con disciplina o sales a ganar dinero y respeto en el callejon?" % score_note_fb}
+				{"banner": "NOCHE TRAS EL PARTIDO", "text": "Tras el pitido final%s, cae la noche sobre la ciudad. Descansas para llegar fresco a la siguiente jornada o sales a una pelea clandestina en el callejon?" % score_note_fb}
 			], true)
 		else:
 			var action_used_fb: bool = (int(meta_stats.get("day_action_used_md", 0)) >= matchday)
 			if left_button:
 				left_button.visible = not action_used_fb
-				left_button.text = "[CANTERA] Quedarse a entrenar (+15 Disciplina)"
+				left_button.text = "[CANTERA] Entrenar en Campo"
 			if right_button:
 				right_button.visible = not action_used_fb
-				right_button.text = "[CALLEJON] Pelea clandestina (+5 Combate, +$500)"
-			_show_bottom_bar(true, matchday <= 8, true, false, true, false)
+				right_button.text = "[CALLEJON] Pelea Callejera"
+			_show_bottom_bar(true, matchday <= 8, false, false, true, false)
 			if gs and gs.suspended_next_match and matchday <= 8 and match_button:
-				match_button.text = "Cumplir Suspension (Simular J%d)" % min(8, matchday)
+				match_button.text = "Cumplir Suspension (J%d)" % min(8, matchday)
 			elif match_button:
 				match_button.text = "Jugar Partido (Jornada %d)" % min(8, matchday)
 
@@ -548,7 +600,7 @@ func _show_create_player_screen(gs) -> void:
 			player_name_input.text = gs.player_name
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Confirmar Nombre y Comenzar Prologo"
+		left_button.text = "Confirmar Nombre"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -560,6 +612,8 @@ func _show_create_player_screen(gs) -> void:
 	_setup_focus()
 
 func _update_prologue_video_layer(is_prologue: bool) -> void:
+	if bg_texture:
+		bg_texture.visible = not is_prologue
 	if prologue_video_player:
 		prologue_video_player.visible = is_prologue
 		if is_prologue and not prologue_video_player.is_playing():
@@ -567,8 +621,8 @@ func _update_prologue_video_layer(is_prologue: bool) -> void:
 		elif not is_prologue and prologue_video_player.is_playing():
 			prologue_video_player.stop()
 
-	var card_alpha = 0.12 if is_prologue else 0.16
-	var story_alpha = 0.24 if is_prologue else 0.32
+	var card_alpha = 0.25 if is_prologue else 0.72
+	var story_alpha = 0.36 if is_prologue else 0.76
 	if header_card:
 		var hc_style = header_card.get_stylebox("panel")
 		if hc_style is StyleBoxFlat:
@@ -589,7 +643,7 @@ func _show_prologue_hit_screen(gs) -> void:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "Aceptar la invitacion e ir a las pruebas"
+		left_button.text = "Ir a las Pruebas"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -613,7 +667,7 @@ func _set_choice_button_logo(btn, club_name: String) -> void:
 	var tex = _load_academy_logo(club_name)
 	btn.icon = tex
 	btn.expand_icon = tex != null
-	btn.rect_min_size = Vector2(220, 120)
+	btn.rect_min_size = Vector2(330, 68)
 
 func _clear_choice_button_logos() -> void:
 	for btn in [left_button, right_button, third_academy_button]:
@@ -678,10 +732,10 @@ func _show_j4_offer_screen(gs, _meta_stats: Dictionary) -> void:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "[CANTERA] Rechazar y seguir en el club"
+		left_button.text = "[CANTERA] Seguir en el Club"
 	if right_button:
 		right_button.visible = true
-		right_button.text = "[CALLEJON] Firmar como peleador profesional"
+		right_button.text = "[CALLEJON] Firmar en el Ring"
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
@@ -697,7 +751,7 @@ func _show_ambush_j6_screen(gs, _meta_stats: Dictionary) -> void:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "[CALLEJON] Enfrentar la Emboscada Nocturna!"
+		left_button.text = "[CALLEJON] Enfrentar Emboscada"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -723,10 +777,10 @@ func _show_post_j8_screen(gs, meta_stats: Dictionary) -> void:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "[CANTERA] Ignorar pelea (Veredicto de Liga)"
+		left_button.text = "[CANTERA] Veredicto de Liga"
 	if right_button:
 		right_button.visible = true
-		right_button.text = "[CALLEJON] Aceptar la pelea final"
+		right_button.text = "[CALLEJON] Pelea Final"
 	if third_academy_button:
 		third_academy_button.visible = false
 	_show_bottom_bar(true, false, false, false, true, false)
@@ -741,7 +795,7 @@ func _show_final_brawl_screen(_gs, _meta_stats: Dictionary) -> void:
 		player_name_input.visible = false
 	if left_button:
 		left_button.visible = true
-		left_button.text = "[CALLEJON] PELEAR! (Combate Final)"
+		left_button.text = "[CALLEJON] Combate Final!"
 	if right_button:
 		right_button.visible = false
 	if third_academy_button:
@@ -754,15 +808,17 @@ func _show_final_brawl_screen(_gs, _meta_stats: Dictionary) -> void:
 
 func _show_bottom_bar(show_bar: bool, show_match: bool, show_fight: bool, _show_ctrl: bool, show_admin: bool, show_reset: bool) -> void:
 	if bottom_bar:
-		bottom_bar.visible = show_bar and (show_match or show_fight or show_reset)
+		bottom_bar.visible = show_bar and (show_match or show_reset)
 	if match_button:
 		match_button.visible = show_match
-		match_button.text = "Partido de Liga"
+		if not ("Suspension" in match_button.text):
+			match_button.text = "Partido de Liga"
+		match_button.modulate = Color(1.06, 1.03, 0.92, 1.0) if show_match else Color.white
 	if training_button:
-		training_button.visible = show_match
+		training_button.visible = false
 		training_button.text = "Entrenamiento de Futbol"
 	if fight_button:
-		fight_button.visible = show_fight
+		fight_button.visible = false
 		fight_button.text = "Pelea Callejera"
 	if admin_button:
 		admin_button.visible = false
@@ -771,6 +827,53 @@ func _show_bottom_bar(show_bar: bool, show_match: bool, show_fight: bool, _show_
 		reset_button.text = "Nueva Carrera"
 	if config_button:
 		config_button.text = "Config"
+	_update_action_group_header_text()
+	if _action_group_label:
+		var any_choice: bool = _beats_completed and ((player_name_input != null and player_name_input.visible) or (left_button != null and left_button.visible) or (right_button != null and right_button.visible) or (third_academy_button != null and third_academy_button.visible))
+		_action_group_label.visible = any_choice
+	if _bottom_group_label:
+		_bottom_group_label.visible = _beats_completed and (bottom_bar != null and bottom_bar.visible)
+	_sync_left_command_col_visibility()
+
+func _update_action_group_header_text() -> void:
+	if not _action_group_label:
+		return
+	if _post_match_night_mode:
+		_action_group_label.text = "NOCHE TRAS EL PARTIDO"
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	var phase = gs.story_phase if gs else "LEAGUE"
+	match phase:
+		"CREATE_PLAYER":
+			_action_group_label.text = "IDENTIDAD DEL CANTERANO"
+		"PROLOGUE_HIT":
+			_action_group_label.text = "PRIMER PASO"
+		"SELECT_ACADEMY":
+			_action_group_label.text = "ELIGE TU CANTERA"
+		"MID_J4_OFFER", "AMBUSH_J6_BRAWL", "POST_J8_CHOICE", "FINAL_BRAWL":
+			_action_group_label.text = "DECISION CRITICA"
+		_:
+			_action_group_label.text = "ENCUENTRO / DECISION DE JORNADA"
+
+func _sync_shop_button_visibility() -> void:
+	if not shop_button:
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	var phase = gs.story_phase if gs else "LEAGUE"
+	var show_tools = _beats_completed and not (phase in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY", "ENDING"])
+	shop_button.visible = show_tools
+	shop_button.focus_mode = Control.FOCUS_ALL if show_tools else Control.FOCUS_NONE
+
+func _sync_left_command_col_visibility() -> void:
+	_sync_shop_button_visibility()
+	if not left_command_col:
+		return
+	var has_any := false
+	for n in [player_name_input, left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button]:
+		if n and n.visible:
+			has_any = true
+			break
+	left_command_col.visible = has_any
 
 func _get_persistent_stats() -> Dictionary:
 	if not get_tree().root.has_meta("gtp_stats"):
@@ -835,22 +938,10 @@ func _on_left_choice_pressed() -> void:
 		update_ui()
 		return
 
-	if story_manager and story_manager.has_method("choose_discipline"):
-		story_manager.choose_discipline()
-	else:
-		var s = _get_persistent_stats()
-		s["discipline"] += 15
-		s["money"] -= 5
-		s["day"] += 1
-		get_tree().root.set_meta("gtp_stats", s)
-	var st_used_l = _get_persistent_stats()
-	st_used_l["day_action_used_md"] = int(st_used_l.get("matchday", 1))
-	get_tree().root.set_meta("gtp_stats", st_used_l)
-	_save_current_state()
 	if _post_match_night_mode:
-		_finish_night_decision("Entrenaste en silencio bajo los focos de la cantera (+15 Disciplina). Amanece una nueva jornada lista para jugar.")
+		_finish_night_decision("Descansaste en la residencia de la cantera tras el partido. Amanece una nueva jornada con tu dia libre para entrenar en campo o jugar.")
 		return
-	update_ui()
+	_on_training_pressed()
 
 func _on_right_choice_pressed() -> void:
 	_play_choice_confirmation_fx()
@@ -872,23 +963,11 @@ func _on_right_choice_pressed() -> void:
 		update_ui()
 		return
 
-	if story_manager and story_manager.has_method("choose_street"):
-		story_manager.choose_street()
-	else:
-		var s = _get_persistent_stats()
-		s["reputation"] += 20
-		s["money"] += 500
-		s["combat"] += 5
-		s["day"] += 1
-		get_tree().root.set_meta("gtp_stats", s)
-	var st_used_r = _get_persistent_stats()
-	st_used_r["day_action_used_md"] = int(st_used_r.get("matchday", 1))
-	get_tree().root.set_meta("gtp_stats", st_used_r)
-	_save_current_state()
 	if _post_match_night_mode:
-		_finish_night_decision("Cerraste la noche imponiendo respeto en el callejon (+5 Combate, +20 Reputacion, +$500). Amanece una nueva jornada lista para jugar.")
+		_post_match_night_mode = false
+		_on_fight_pressed()
 		return
-	update_ui()
+	_on_fight_pressed()
 
 func _finish_night_decision(summary_text: String) -> void:
 	_post_match_night_mode = false
@@ -964,10 +1043,21 @@ func _on_fight_pressed() -> void:
 func _on_admin_pressed() -> void:
 	_toggle_admin_panel()
 
+func _on_hub_tab_requested(target_tab: String) -> void:
+	match target_tab:
+		"SHOP":
+			_open_shop_panel()
+		"RPG":
+			_open_rpg_panel()
+		"CONFIG":
+			_on_config_pressed()
+
 func _on_config_pressed() -> void:
+	_close_shop_panel()
+	_close_rpg_panel()
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_method("open_menu"):
-		so.open_menu()
+		so.open_menu(true)
 
 func _on_reset_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -993,28 +1083,46 @@ func _on_reset_pressed() -> void:
 		_setup_story_manager()
 	update_ui()
 
-func _setup_focus() -> void:
-	var active_buttons = []
-	for btn in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, admin_button, reset_button, shop_button, rpg_button, config_button]:
+func _setup_focus(force_primary: bool = false) -> void:
+	var vertical_btns = []
+	for btn in [match_button, left_button, right_button, third_academy_button, training_button, fight_button, reset_button]:
 		if btn and btn.visible:
-			active_buttons.append(btn)
+			vertical_btns.append(btn)
 
-	var count = active_buttons.size()
-	for i in range(count):
-		var btn = active_buttons[i]
-		btn.focus_neighbour_top = active_buttons[(i - 1 + count) % count].get_path()
-		btn.focus_neighbour_bottom = active_buttons[(i + 1) % count].get_path()
-		btn.focus_neighbour_left = active_buttons[(i - 1 + count) % count].get_path()
-		btn.focus_neighbour_right = active_buttons[(i + 1) % count].get_path()
+	var top_menu_btn = shop_button if (shop_button and shop_button.visible and shop_button.focus_mode != Control.FOCUS_NONE) else null
+	var nav_btns = []
+	for b in vertical_btns:
+		nav_btns.append(b)
+	if top_menu_btn:
+		nav_btns.append(top_menu_btn)
 
-	if count > 0:
+	var cnt = nav_btns.size()
+	for i in range(cnt):
+		var b = nav_btns[i]
+		b.focus_neighbour_top = nav_btns[(i - 1 + cnt) % cnt].get_path()
+		b.focus_neighbour_bottom = nav_btns[(i + 1) % cnt].get_path()
+		b.focus_neighbour_left = b.get_path()
+		b.focus_neighbour_right = top_menu_btn.get_path() if (top_menu_btn and b != top_menu_btn) else b.get_path()
+	if top_menu_btn and vertical_btns.size() > 0:
+		top_menu_btn.focus_neighbour_left = vertical_btns[0].get_path()
+		top_menu_btn.focus_neighbour_bottom = vertical_btns[0].get_path()
+		top_menu_btn.focus_neighbour_top = vertical_btns[vertical_btns.size() - 1].get_path()
+		vertical_btns[0].focus_neighbour_top = top_menu_btn.get_path()
+		vertical_btns[vertical_btns.size() - 1].focus_neighbour_bottom = top_menu_btn.get_path()
+
+	if vertical_btns.size() > 0:
+		if force_primary:
+			vertical_btns[0].grab_focus()
+			return
 		var has_any_focus = false
-		for btn in active_buttons:
+		for btn in vertical_btns:
 			if btn.has_focus():
 				has_any_focus = true
 				break
 		if not has_any_focus:
-			active_buttons[0].grab_focus()
+			vertical_btns[0].grab_focus()
+	elif top_menu_btn and not top_menu_btn.has_focus():
+		top_menu_btn.grab_focus()
 
 # --- Motor de Viñetas Cinematográficas y Efectos Tekken 8 ---
 
@@ -1046,14 +1154,9 @@ func _trigger_act_banner(title_text: String) -> void:
 	if not is_inside_tree():
 		scene_banner_label.modulate.a = 1.0
 		return
-	var base_y: float = scene_banner_label.rect_position.y
 	scene_banner_label.modulate.a = 0.0
-	scene_banner_label.rect_position.y = base_y + 12.0
 	_act_banner_tween = get_tree().create_tween()
-	_act_banner_tween.set_parallel(true)
-	_act_banner_tween.tween_property(scene_banner_label, "modulate:a", 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_act_banner_tween.tween_property(scene_banner_label, "rect_position:y", base_y, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_act_banner_tween.set_parallel(false)
+	_act_banner_tween.tween_property(scene_banner_label, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_act_banner_tween.tween_interval(1.6)
 	_act_banner_tween.tween_property(scene_banner_label, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_act_banner_tween.tween_callback(self, "_hide_act_banner")
@@ -1066,9 +1169,9 @@ func _start_story_beats(beats: Array, immediate_choices: bool = false) -> void:
 	if _story_beats.empty():
 		_beats_completed = true
 		_hide_act_banner()
-		if continue_beat_label:
-			continue_beat_label.visible = false
+		_set_continue_prompt_visible(false)
 		_set_decision_dim(false)
+		_sync_left_command_col_visibility()
 		return
 
 	var act_key = _get_current_act_key()
@@ -1080,9 +1183,15 @@ func _start_story_beats(beats: Array, immediate_choices: bool = false) -> void:
 
 	if immediate_choices or _story_beats.size() <= 1:
 		_beats_completed = true
-		if continue_beat_label:
-			continue_beat_label.visible = false
+		_set_continue_prompt_visible(false)
 		_show_current_beat(false)
+		_update_action_group_header_text()
+		if _action_group_label:
+			var any_ch_imm: bool = (player_name_input != null and player_name_input.visible) or (left_button != null and left_button.visible) or (right_button != null and right_button.visible) or (third_academy_button != null and third_academy_button.visible)
+			_action_group_label.visible = any_ch_imm
+		if _bottom_group_label:
+			_bottom_group_label.visible = (bottom_bar != null and bottom_bar.visible)
+		_sync_left_command_col_visibility()
 		_cascade_show_decisions()
 	else:
 		_beats_completed = false
@@ -1091,13 +1200,17 @@ func _start_story_beats(beats: Array, immediate_choices: bool = false) -> void:
 		_pending_bottom_bar_visible = bottom_bar.visible if bottom_bar else false
 		if bottom_bar:
 			bottom_bar.visible = false
-		for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button]:
+		for b in [player_name_input, left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button]:
 			if b:
 				_pending_visibility[b] = b.visible
 				b.visible = false
-		if continue_beat_label:
-			continue_beat_label.visible = true
-			_start_continue_blink()
+		if _action_group_label:
+			_action_group_label.visible = false
+		if _bottom_group_label:
+			_bottom_group_label.visible = false
+		_sync_left_command_col_visibility()
+		_set_continue_prompt_visible(true)
+		_start_continue_blink()
 		_show_current_beat(false)
 
 func _show_current_beat(with_cut_flash: bool = true) -> void:
@@ -1108,6 +1221,7 @@ func _show_current_beat(with_cut_flash: bool = true) -> void:
 		if _act_banner_tween and _act_banner_tween.is_valid():
 			_act_banner_tween.kill()
 		_hide_act_banner()
+	_update_speaker_for_beat(str(beat.get("banner", "")))
 	if description_label:
 		description_label.text = _clean(str(beat.get("text", "")))
 		if is_inside_tree():
@@ -1139,8 +1253,7 @@ func advance_story_beat() -> void:
 		_show_current_beat(true)
 	else:
 		_beats_completed = true
-		if continue_beat_label:
-			continue_beat_label.visible = false
+		_set_continue_prompt_visible(false)
 		if _blink_tween and _blink_tween.is_valid():
 			_blink_tween.kill()
 		if bottom_bar:
@@ -1149,8 +1262,15 @@ func advance_story_beat() -> void:
 			if b and is_instance_valid(b):
 				b.visible = bool(_pending_visibility[b])
 		_pending_visibility.clear()
+		_update_action_group_header_text()
+		if _action_group_label:
+			var any_ch: bool = (player_name_input != null and player_name_input.visible) or (left_button != null and left_button.visible) or (right_button != null and right_button.visible) or (third_academy_button != null and third_academy_button.visible)
+			_action_group_label.visible = any_ch
+		if _bottom_group_label:
+			_bottom_group_label.visible = (bottom_bar != null and bottom_bar.visible)
+		_sync_left_command_col_visibility()
 		_cascade_show_decisions()
-		_setup_focus()
+		_setup_focus(true)
 
 func _set_decision_dim(active: bool) -> void:
 	if not decision_dim_overlay:
@@ -1179,27 +1299,302 @@ func _cascade_show_decisions() -> void:
 	var delay: float = 0.0
 	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button]:
 		if b and b.visible:
-			var bid = b.get_instance_id()
-			if not _btn_base_y.has(bid):
-				_btn_base_y[bid] = b.rect_position.y
-			var target_y: float = float(_btn_base_y[bid])
 			b.modulate.a = 0.0
-			b.rect_position.y = target_y + 18.0
-			var tw = get_tree().create_tween().set_parallel(true)
+			var tw = get_tree().create_tween()
 			tw.tween_interval(delay)
-			tw.tween_property(b, "modulate:a", 1.0, 0.20).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			tw.tween_property(b, "rect_position:y", target_y, 0.22).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			delay += 0.07
+			tw.tween_property(b, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			delay += 0.06
+
+func _on_input_device_changed(_dev: String) -> void:
+	if _continue_prompt_row and _continue_prompt_row.visible and _continue_prompt_icon:
+		_continue_prompt_icon.texture = _load_prompt_tex(_get_device_prompt_icon("accept"))
+	for item in _modal_tab_icons:
+		var tr = item.get("rect")
+		if tr and is_instance_valid(tr):
+			tr.texture = _load_prompt_tex(_get_device_prompt_icon(str(item.get("kind", "l1"))))
+	_refresh_hub_footer_items()
+
+func _setup_dialogue_card() -> void:
+	if _speaker_header or not description_label:
+		return
+	var svbox = description_label.get_parent()
+	if not svbox:
+		return
+
+	_speaker_header = HBoxContainer.new()
+	_speaker_header.name = "SpeakerHeaderHBox"
+	_speaker_header.add_constant_override("separation", 12)
+	svbox.add_child(_speaker_header)
+	svbox.move_child(_speaker_header, 0)
+
+	var badge = PanelContainer.new()
+	_speaker_badge = badge
+	badge.rect_min_size = Vector2(54, 54)
+	var bsb = StyleBoxFlat.new()
+	bsb.bg_color = Color(0.08, 0.12, 0.20, 0.95)
+	bsb.border_width_left = 3
+	bsb.border_width_top = 1
+	bsb.border_width_right = 1
+	bsb.border_width_bottom = 2
+	bsb.border_color = Color(0.0, 0.831, 1.0, 0.9)
+	bsb.corner_radius_top_left = 10
+	bsb.corner_radius_bottom_right = 10
+	bsb.content_margin_left = 6.0
+	bsb.content_margin_right = 6.0
+	bsb.content_margin_top = 6.0
+	bsb.content_margin_bottom = 6.0
+	badge.add_stylebox_override("panel", bsb)
+	_speaker_header.add_child(badge)
+
+	_speaker_portrait = TextureRect.new()
+	_speaker_portrait.expand = true
+	_speaker_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.add_child(_speaker_portrait)
+
+	var meta_col = VBoxContainer.new()
+	meta_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_col.alignment = BoxContainer.ALIGN_CENTER
+	meta_col.add_constant_override("separation", 2)
+	_speaker_header.add_child(meta_col)
+
+	_speaker_name_lbl = Label.new()
+	_speaker_name_lbl.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	_speaker_name_lbl.add_color_override("font_color", Color(1.0, 0.82, 0.4, 1.0))
+	_speaker_name_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+	_speaker_name_lbl.add_constant_override("shadow_offset_x", 1)
+	_speaker_name_lbl.add_constant_override("shadow_offset_y", 2)
+	meta_col.add_child(_speaker_name_lbl)
+
+	if scene_banner_label and scene_banner_label.get_parent() == svbox:
+		svbox.remove_child(scene_banner_label)
+		scene_banner_label.align = Label.ALIGN_LEFT
+		meta_col.add_child(scene_banner_label)
+		_speaker_role_lbl = scene_banner_label
+	else:
+		_speaker_role_lbl = Label.new()
+		_speaker_role_lbl.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+		_speaker_role_lbl.add_color_override("font_color", Color(0.45, 0.90, 1.0, 1.0))
+		meta_col.add_child(_speaker_role_lbl)
+
+	var quote_panel = PanelContainer.new()
+	quote_panel.name = "DialogueQuotePanel"
+	quote_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quote_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dialogue_quote_sb = StyleBoxFlat.new()
+	_dialogue_quote_sb.bg_color = Color(0.06, 0.09, 0.16, 0.82)
+	_dialogue_quote_sb.border_width_left = 5
+	_dialogue_quote_sb.border_color = Color(0.0, 0.831, 1.0, 0.95)
+	_dialogue_quote_sb.corner_radius_top_left = 10
+	_dialogue_quote_sb.corner_radius_bottom_right = 10
+	_dialogue_quote_sb.content_margin_left = 18.0
+	_dialogue_quote_sb.content_margin_right = 18.0
+	_dialogue_quote_sb.content_margin_top = 14.0
+	_dialogue_quote_sb.content_margin_bottom = 14.0
+	quote_panel.add_stylebox_override("panel", _dialogue_quote_sb)
+
+	var desc_idx = description_label.get_index()
+	svbox.remove_child(description_label)
+	description_label.align = Label.ALIGN_LEFT
+	quote_panel.add_child(description_label)
+	svbox.add_child(quote_panel)
+	svbox.move_child(quote_panel, desc_idx)
+
+func _update_speaker_for_beat(banner_txt: String) -> void:
+	if not _speaker_name_lbl or not _speaker_role_lbl:
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	var pname = gs.player_name if gs else "Ryu"
+	var academy = gs.academy_name if gs else "Estudiantes de Merida"
+	var b_up = banner_txt.to_upper()
+
+	var speaker = "%s // PENSAMIENTO" % pname.to_upper()
+	var role_txt = "VOZ INTERIOR"
+	var accent = Color(0.0, 0.831, 1.0, 0.95)
+	var logo = _load_academy_logo(academy)
+
+	if "OJEADOR" in b_up or "BALONAZO" in b_up or "CREACION" in b_up or "ELECCION" in b_up:
+		speaker = "OJEADOR DE CANTERA"
+		role_txt = "PRIMER CONTACTO"
+		accent = Color(1.0, 0.82, 0.35, 0.95)
+	elif "PROMOTOR" in b_up or "RING" in b_up or "OFERTA" in b_up:
+		speaker = "PROMOTOR CLANDESTINO"
+		role_txt = "CIRCUITO UNDERGROUND"
+		accent = Color(1.0, 0.24, 0.32, 0.95)
+	elif "EMBOSCADA" in b_up or "CALLEJON" in b_up or "NOCHE" in b_up or "PELEA" in b_up:
+		speaker = "RETADOR DEL CALLEJON"
+		role_txt = "ASFALTO NOCTURNO"
+		accent = Color(1.0, 0.24, 0.32, 0.95)
+	elif "CANTERA" in b_up or "JORNADA" in b_up:
+		speaker = "ENTRENADOR // %s" % academy.to_upper()
+		role_txt = banner_txt if banner_txt != "" else "VESTUARIO"
+		accent = Color(0.0, 0.831, 1.0, 0.95)
+	elif "EPILOGO" in b_up or "FIN" in b_up:
+		speaker = "CRONICA FINAL // %s" % pname.to_upper()
+		role_txt = "RESUMEN DE TEMPORADA"
+		accent = Color(1.0, 0.82, 0.35, 0.95)
+
+	_speaker_name_lbl.text = _clean(speaker)
+	_speaker_role_lbl.text = _clean(role_txt)
+	_speaker_role_lbl.add_color_override("font_color", accent)
+	if _dialogue_quote_sb:
+		_dialogue_quote_sb.border_color = accent
+	var phase_now = gs.story_phase if gs else "LEAGUE"
+	var show_club_badge = not (phase_now in ["CREATE_PLAYER", "PROLOGUE_HIT", "SELECT_ACADEMY"]) and (logo != null)
+	if _speaker_badge:
+		_speaker_badge.visible = show_club_badge
+	if _speaker_portrait:
+		_speaker_portrait.texture = logo if show_club_badge else null
+
+func _get_device_prompt_icon(kind: String) -> String:
+	var gs = get_node_or_null("/root/GameSettings")
+	var using_pad: bool = gs.is_using_gamepad() if (gs and gs.has_method("is_using_gamepad")) else false
+	var is_ps: bool = gs.is_playstation_controller(0) if (gs and gs.has_method("is_playstation_controller")) else false
+	match kind:
+		"accept":
+			return "playstation_button_color_cross.png" if (using_pad and is_ps) else ("xbox_button_color_a.png" if using_pad else "keyboard_z.png")
+		"cancel":
+			return "playstation_button_color_circle.png" if (using_pad and is_ps) else ("xbox_button_color_b.png" if using_pad else "keyboard_escape.png")
+		"l1":
+			return "playstation_trigger_l1.png" if (using_pad and is_ps) else ("xbox_lb.png" if using_pad else "keyboard_q.png")
+		"r1":
+			return "playstation_trigger_r1.png" if (using_pad and is_ps) else ("xbox_rb.png" if using_pad else "keyboard_w.png")
+		"nav":
+			return "playstation_stick_l.png" if (using_pad and is_ps) else ("xbox_stick_l.png" if using_pad else "keyboard_arrow_up.png")
+		_:
+			return "keyboard_z.png"
+
+func _load_prompt_tex(fname: String):
+	var path = "res://assets/textures/ui/prompts/" + fname
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+func _setup_continue_prompt_row() -> void:
+	if _continue_prompt_row or not continue_beat_label:
+		return
+	var parent = continue_beat_label.get_parent()
+	if not parent:
+		return
+	_continue_prompt_row = HBoxContainer.new()
+	_continue_prompt_row.name = "ContinuePromptRow"
+	_continue_prompt_row.alignment = BoxContainer.ALIGN_CENTER
+	_continue_prompt_row.add_constant_override("separation", 8)
+	_continue_prompt_row.visible = false
+	parent.add_child(_continue_prompt_row)
+
+	_continue_prompt_icon = TextureRect.new()
+	_continue_prompt_icon.rect_min_size = Vector2(22, 22)
+	_continue_prompt_icon.expand = true
+	_continue_prompt_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_continue_prompt_row.add_child(_continue_prompt_icon)
+
+	parent.remove_child(continue_beat_label)
+	continue_beat_label.text = "PULSA PARA CONTINUAR"
+	continue_beat_label.visible = true
+	_continue_prompt_row.add_child(continue_beat_label)
+
+func _set_continue_prompt_visible(vis: bool) -> void:
+	if _continue_prompt_row:
+		_continue_prompt_row.visible = vis
+		if vis and _continue_prompt_icon:
+			_continue_prompt_icon.texture = _load_prompt_tex(_get_device_prompt_icon("accept"))
+	if continue_beat_label:
+		continue_beat_label.visible = vis
+
+func _setup_action_group_headers() -> void:
+	if _action_group_label or not action_vbox:
+		return
+	_action_group_label = Label.new()
+	_action_group_label.name = "ActionGroupHeader"
+	_action_group_label.text = "ENCUENTRO / DECISION DE JORNADA"
+	_action_group_label.align = Label.ALIGN_CENTER
+	_action_group_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	_action_group_label.add_color_override("font_color", Color(0.0, 0.831, 1.0, 0.92))
+	action_vbox.add_child(_action_group_label)
+	action_vbox.move_child(_action_group_label, 0)
+
+	var main_vbox = bottom_bar.get_parent() if bottom_bar else null
+	if main_vbox and not _bottom_group_label:
+		_bottom_group_label = Label.new()
+		_bottom_group_label.name = "BottomGroupHeader"
+		_bottom_group_label.text = "ACCIONES DE CARRERA"
+		_bottom_group_label.align = Label.ALIGN_CENTER
+		_bottom_group_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+		_bottom_group_label.add_color_override("font_color", Color(1.0, 0.82, 0.4, 0.92))
+		main_vbox.add_child(_bottom_group_label)
+		main_vbox.move_child(_bottom_group_label, 0)
+		main_vbox.move_child(bottom_bar, 1)
+
+func _setup_hub_footer_legend() -> void:
+	if _hub_footer_bar:
+		return
+	_hub_footer_bar = PanelContainer.new()
+	_hub_footer_bar.name = "HubFooterLegend"
+	_hub_footer_bar.anchor_left = 0.0
+	_hub_footer_bar.anchor_top = 1.0
+	_hub_footer_bar.anchor_right = 1.0
+	_hub_footer_bar.anchor_bottom = 1.0
+	_hub_footer_bar.margin_left = 42.0
+	_hub_footer_bar.margin_top = -36.0
+	_hub_footer_bar.margin_right = -42.0
+	_hub_footer_bar.margin_bottom = -8.0
+	_hub_footer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.06, 0.11, 0.78)
+	sb.border_color = Color(0.0, 0.831, 1.0, 0.45)
+	sb.border_width_left = 3
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_bottom_right = 6
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	_hub_footer_bar.add_stylebox_override("panel", sb)
+	add_child(_hub_footer_bar)
+
+	_hub_footer_hbox = HBoxContainer.new()
+	_hub_footer_hbox.alignment = BoxContainer.ALIGN_CENTER
+	_hub_footer_hbox.add_constant_override("separation", 18)
+	_hub_footer_bar.add_child(_hub_footer_hbox)
+	_refresh_hub_footer_items()
+
+func _refresh_hub_footer_items() -> void:
+	if not _hub_footer_hbox:
+		return
+	for ch in _hub_footer_hbox.get_children():
+		ch.queue_free()
+	_add_footer_chip(_hub_footer_hbox, _get_device_prompt_icon("nav"), "NAVEGAR")
+	_add_footer_chip(_hub_footer_hbox, _get_device_prompt_icon("accept"), "CONFIRMAR")
+	_add_footer_chip(_hub_footer_hbox, _get_device_prompt_icon("cancel"), "TITULO / VOLVER")
+
+func _add_footer_chip(parent: HBoxContainer, icon_file: String, txt: String) -> void:
+	var row = HBoxContainer.new()
+	row.add_constant_override("separation", 5)
+	var tex = _load_prompt_tex(icon_file)
+	if tex:
+		var tr = TextureRect.new()
+		tr.rect_min_size = Vector2(18, 18)
+		tr.expand = true
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture = tex
+		row.add_child(tr)
+	var lb = Label.new()
+	lb.text = txt
+	lb.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lb.add_color_override("font_color", Color(0.86, 0.92, 0.98))
+	row.add_child(lb)
+	parent.add_child(row)
 
 func _start_continue_blink() -> void:
-	if not continue_beat_label or not is_inside_tree():
+	var target = _continue_prompt_row if _continue_prompt_row else continue_beat_label
+	if not target or not is_inside_tree():
 		return
 	if _blink_tween and _blink_tween.is_valid():
 		_blink_tween.kill()
-	continue_beat_label.modulate.a = 1.0
+	target.modulate.a = 1.0
 	_blink_tween = get_tree().create_tween().set_loops()
-	_blink_tween.tween_property(continue_beat_label, "modulate:a", 0.25, 0.45)
-	_blink_tween.tween_property(continue_beat_label, "modulate:a", 1.0, 0.45)
+	_blink_tween.tween_property(target, "modulate:a", 0.25, 0.45)
+	_blink_tween.tween_property(target, "modulate:a", 1.0, 0.45)
 
 func _transition_to_scene(scene_path: String) -> void:
 	if _is_transitioning_scene:
@@ -1214,6 +1609,9 @@ func _transition_to_scene(scene_path: String) -> void:
 		get_tree().change_scene(scene_path)
 
 func _connect_tekken_button_fx() -> void:
+	for cb in [left_button, right_button, third_academy_button, match_button, reset_button]:
+		if cb:
+			cb.clip_text = true
 	for b in [left_button, right_button, third_academy_button, match_button, training_button, fight_button, reset_button, shop_button, rpg_button, config_button]:
 		if not b:
 			continue
@@ -1263,6 +1661,7 @@ const SHOP_ITEMS = [
 ]
 
 var shop_panel = null
+var _hub_modal_backdrop: ColorRect = null
 var shop_money_label = null
 var shop_status_label = null
 var shop_item_buttons: Array = []
@@ -1283,6 +1682,15 @@ func _make_modal_panel(panel_name: String, w: float, h: float) -> PanelContainer
 		layer.layer = 28
 		add_child(layer)
 
+	if not _hub_modal_backdrop:
+		_hub_modal_backdrop = ColorRect.new()
+		_hub_modal_backdrop.name = "HubModalBackdrop"
+		_hub_modal_backdrop.anchor_right = 1.0
+		_hub_modal_backdrop.anchor_bottom = 1.0
+		_hub_modal_backdrop.color = Color(0.02, 0.03, 0.06, 0.86)
+		_hub_modal_backdrop.visible = false
+		layer.add_child(_hub_modal_backdrop)
+
 	var p = PanelContainer.new()
 	p.name = panel_name
 	p.theme = preload("res://scenes/fonts/MenuTheme.tres")
@@ -1291,74 +1699,201 @@ func _make_modal_panel(panel_name: String, w: float, h: float) -> PanelContainer
 	p.anchor_right = 0.5
 	p.anchor_bottom = 0.5
 	p.margin_left = -w * 0.5
-	p.margin_top = -h * 0.5
+	p.margin_top = -h * 0.5 + 4.0
 	p.margin_right = w * 0.5
-	p.margin_bottom = h * 0.5
+	p.margin_bottom = h * 0.5 + 4.0
+	p.rect_min_size = Vector2(w, h)
 	p.visible = false
 
 	var sb = StyleBoxFlat.new()
 	sb.bg_color = Color(0.055, 0.071, 0.114, 0.96)
 	sb.border_color = Color(0.0, 0.831, 1.0, 0.92)
-	sb.border_width_left = 7
-	sb.border_width_top = 2
-	sb.border_width_right = 2
+	sb.border_width_left = 6
+	sb.border_width_top = 1
+	sb.border_width_right = 1
 	sb.border_width_bottom = 2
 	sb.corner_radius_top_left = 14
-	sb.corner_radius_top_right = 3
+	sb.corner_radius_top_right = 0
 	sb.corner_radius_bottom_right = 14
-	sb.corner_radius_bottom_left = 3
+	sb.corner_radius_bottom_left = 0
 	sb.content_margin_left = 20.0
 	sb.content_margin_right = 20.0
-	sb.content_margin_top = 16.0
-	sb.content_margin_bottom = 16.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 10.0
 	p.add_stylebox_override("panel", sb)
 	layer.add_child(p)
 	return p
 
+func _add_modal_hub_tabs(vbox: VBoxContainer, active_id: String) -> void:
+	var tabs = HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGN_CENTER
+	tabs.add_constant_override("separation", 10)
+	vbox.add_child(tabs)
+
+	var l_icon = TextureRect.new()
+	l_icon.rect_min_size = Vector2(22, 22)
+	l_icon.expand = true
+	l_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	l_icon.texture = _load_prompt_tex(_get_device_prompt_icon("l1"))
+	tabs.add_child(l_icon)
+	_modal_tab_icons.append({"rect": l_icon, "kind": "l1"})
+
+	var defs = [
+		{"id": "SHOP", "label": "Tienda"},
+		{"id": "RPG", "label": "Personaje"},
+		{"id": "CONFIG", "label": "Config"}
+	]
+	for d in defs:
+		var b = Button.new()
+		b.text = d["label"]
+		b.rect_min_size = Vector2(138, 32)
+		b.focus_mode = Control.FOCUS_NONE
+		if d["id"] == active_id:
+			b.disabled = true
+			var act_sb = StyleBoxFlat.new()
+			act_sb.bg_color = Color(0.18, 0.14, 0.05, 0.95)
+			act_sb.border_color = Color(1.0, 0.82, 0.35, 1.0)
+			act_sb.border_width_left = 4
+			act_sb.border_width_top = 1
+			act_sb.border_width_right = 1
+			act_sb.border_width_bottom = 2
+			act_sb.corner_radius_top_left = 10
+			act_sb.corner_radius_bottom_right = 10
+			b.add_stylebox_override("disabled", act_sb)
+			b.add_color_override("font_color_disabled", Color(1.0, 0.88, 0.45, 1.0))
+		else:
+			b.connect("pressed", self, "_on_hub_tab_requested", [d["id"]])
+		tabs.add_child(b)
+
+	var r_icon = TextureRect.new()
+	r_icon.rect_min_size = Vector2(22, 22)
+	r_icon.expand = true
+	r_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r_icon.texture = _load_prompt_tex(_get_device_prompt_icon("r1"))
+	tabs.add_child(r_icon)
+	_modal_tab_icons.append({"rect": r_icon, "kind": "r1"})
+
 func _setup_shop_panel() -> void:
 	if shop_panel:
 		return
-	shop_panel = _make_modal_panel("ShopPanel", 540.0, 380.0)
+	shop_panel = _make_modal_panel("ShopPanel", 920.0, 532.0)
 	var vbox = VBoxContainer.new()
-	vbox.add_constant_override("separation", 10)
-	vbox.alignment = BoxContainer.ALIGN_CENTER
+	vbox.add_constant_override("separation", 8)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shop_panel.add_child(vbox)
+	_add_modal_hub_tabs(vbox, "SHOP")
 
 	var title = Label.new()
 	title.text = "TIENDA DE MEJORAS"
+	title.rect_min_size = Vector2(0, 26)
 	title.align = Label.ALIGN_CENTER
+	title.valign = Label.VALIGN_CENTER
 	title.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
 	title.add_color_override("font_color", Color(1.0, 0.82, 0.4))
 	vbox.add_child(title)
 
+	var body_split = HBoxContainer.new()
+	body_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_split.add_constant_override("separation", 16)
+	vbox.add_child(body_split)
+
+	var left_card = PanelContainer.new()
+	left_card.rect_min_size = Vector2(246, 0)
+	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lsb = StyleBoxFlat.new()
+	lsb.bg_color = Color(0.07, 0.10, 0.17, 0.90)
+	lsb.border_color = Color(1.0, 0.82, 0.4, 0.75)
+	lsb.border_width_left = 4
+	lsb.corner_radius_top_left = 10
+	lsb.corner_radius_bottom_right = 10
+	lsb.content_margin_left = 16.0
+	lsb.content_margin_right = 16.0
+	lsb.content_margin_top = 18.0
+	lsb.content_margin_bottom = 18.0
+	left_card.add_stylebox_override("panel", lsb)
+	body_split.add_child(left_card)
+
+	var left_v = VBoxContainer.new()
+	left_v.alignment = BoxContainer.ALIGN_CENTER
+	left_v.add_constant_override("separation", 14)
+	left_card.add_child(left_v)
+
+	var funds_hdr = Label.new()
+	funds_hdr.text = "FONDOS DE CARRERA"
+	funds_hdr.align = Label.ALIGN_CENTER
+	funds_hdr.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	funds_hdr.add_color_override("font_color", Color(0.70, 0.82, 0.95))
+	left_v.add_child(funds_hdr)
+
 	shop_money_label = Label.new()
 	shop_money_label.align = Label.ALIGN_CENTER
-	shop_money_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
-	shop_money_label.add_color_override("font_color", Color(0.3, 0.95, 0.55))
-	vbox.add_child(shop_money_label)
+	shop_money_label.autowrap = true
+	shop_money_label.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	shop_money_label.add_color_override("font_color", Color(0.30, 0.96, 0.56))
+	left_v.add_child(shop_money_label)
+
+	left_v.add_child(HSeparator.new())
+
+	shop_status_label = Label.new()
+	shop_status_label.align = Label.ALIGN_CENTER
+	shop_status_label.autowrap = true
+	shop_status_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	shop_status_label.add_color_override("font_color", Color(0.84, 0.90, 0.98))
+	left_v.add_child(shop_status_label)
+
+	var right_card = PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rsb = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.055, 0.082, 0.14, 0.90)
+	rsb.border_color = Color(0.0, 0.831, 1.0, 0.72)
+	rsb.border_width_left = 4
+	rsb.corner_radius_top_left = 10
+	rsb.corner_radius_bottom_right = 10
+	rsb.content_margin_left = 18.0
+	rsb.content_margin_right = 18.0
+	rsb.content_margin_top = 14.0
+	rsb.content_margin_bottom = 14.0
+	right_card.add_stylebox_override("panel", rsb)
+	body_split.add_child(right_card)
+
+	var items_v = VBoxContainer.new()
+	items_v.alignment = BoxContainer.ALIGN_CENTER
+	items_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	items_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	items_v.add_constant_override("separation", 14)
+	right_card.add_child(items_v)
+
+	var dis_sb = StyleBoxFlat.new()
+	dis_sb.bg_color = Color(0.08, 0.11, 0.18, 0.85)
+	dis_sb.border_color = Color(0.32, 0.40, 0.54, 0.70)
+	dis_sb.border_width_left = 3
+	dis_sb.corner_radius_top_left = 10
+	dis_sb.corner_radius_bottom_right = 10
+	dis_sb.content_margin_left = 14.0
+	dis_sb.content_margin_right = 14.0
 
 	shop_item_buttons.clear()
 	for i in range(SHOP_ITEMS.size()):
 		var item = SHOP_ITEMS[i]
 		var btn = Button.new()
 		btn.name = "ShopItem%d" % i
-		btn.rect_min_size = Vector2(460, 38)
-		btn.text = "%s - $%d" % [item["name"], int(item["cost"])]
+		btn.rect_min_size = Vector2(0, 52)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.align = Button.ALIGN_LEFT
+		btn.text = "%s  —  $%d" % [item["name"], int(item["cost"])]
+		btn.add_stylebox_override("disabled", dis_sb)
+		btn.add_color_override("font_color_disabled", Color(0.70, 0.76, 0.86, 0.90))
 		btn.connect("pressed", self, "buy_shop_item", [i])
-		vbox.add_child(btn)
+		items_v.add_child(btn)
 		shop_item_buttons.append(btn)
-
-	shop_status_label = Label.new()
-	shop_status_label.align = Label.ALIGN_CENTER
-	shop_status_label.autowrap = true
-	shop_status_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
-	shop_status_label.add_color_override("font_color", Color(0.85, 0.92, 1.0))
-	vbox.add_child(shop_status_label)
 
 	shop_close_btn = Button.new()
 	shop_close_btn.name = "ShopCloseButton"
 	shop_close_btn.text = "Cerrar"
-	shop_close_btn.rect_min_size = Vector2(180, 36)
+	shop_close_btn.rect_min_size = Vector2(220, 36)
 	shop_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shop_close_btn.connect("pressed", self, "_close_shop_panel")
 	vbox.add_child(shop_close_btn)
@@ -1375,29 +1910,33 @@ func _open_shop_panel() -> void:
 	_close_rpg_panel()
 	_setup_shop_panel()
 	if shop_status_label:
-		shop_status_label.text = ""
+		shop_status_label.text = _clean("Invierte tus ganancias de partidos y peleas para potenciar tus atributos.")
 	_refresh_shop_panel()
 	if shop_panel:
 		shop_panel.visible = true
+	if _hub_modal_backdrop:
+		_hub_modal_backdrop.visible = true
 	if shop_close_btn:
 		shop_close_btn.grab_focus()
 
 func _close_shop_panel() -> void:
 	if shop_panel:
 		shop_panel.visible = false
+	if _hub_modal_backdrop and (not rpg_panel or not rpg_panel.visible):
+		_hub_modal_backdrop.visible = false
 	_setup_focus()
 
 func _refresh_shop_panel() -> void:
 	var s = _get_persistent_stats()
 	var money = int(s.get("money", 0))
 	if shop_money_label:
-		shop_money_label.text = _clean("Dinero disponible: $%d" % money)
+		shop_money_label.text = _clean("$%d" % money)
 	for i in range(shop_item_buttons.size()):
 		var btn = shop_item_buttons[i]
 		var cost = int(SHOP_ITEMS[i]["cost"])
 		var affordable = money >= cost
 		btn.disabled = not affordable
-		btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if affordable else Color(0.55, 0.58, 0.65, 0.75)
+		btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
 func buy_shop_item(idx: int) -> bool:
 	if idx < 0 or idx >= SHOP_ITEMS.size():
@@ -1435,55 +1974,119 @@ func buy_shop_item(idx: int) -> bool:
 func _setup_rpg_panel() -> void:
 	if rpg_panel:
 		return
-	rpg_panel = _make_modal_panel("RpgSheetPanel", 540.0, 390.0)
+	rpg_panel = _make_modal_panel("RpgSheetPanel", 920.0, 532.0)
 	var vbox = VBoxContainer.new()
-	vbox.add_constant_override("separation", 10)
-	vbox.alignment = BoxContainer.ALIGN_CENTER
+	vbox.add_constant_override("separation", 8)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rpg_panel.add_child(vbox)
+	_add_modal_hub_tabs(vbox, "RPG")
 
 	var title = Label.new()
 	title.text = "FICHA DE PERSONAJE (RPG)"
+	title.rect_min_size = Vector2(0, 26)
 	title.align = Label.ALIGN_CENTER
+	title.valign = Label.VALIGN_CENTER
 	title.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
 	title.add_color_override("font_color", Color(0.0, 0.831373, 1.0))
 	vbox.add_child(title)
 
-	var top_hbox = HBoxContainer.new()
-	top_hbox.alignment = BoxContainer.ALIGN_CENTER
-	top_hbox.add_constant_override("separation", 14)
-	vbox.add_child(top_hbox)
+	var body_split = HBoxContainer.new()
+	body_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_split.add_constant_override("separation", 16)
+	vbox.add_child(body_split)
+
+	var left_card = PanelContainer.new()
+	left_card.rect_min_size = Vector2(246, 0)
+	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lsb = StyleBoxFlat.new()
+	lsb.bg_color = Color(0.07, 0.10, 0.17, 0.90)
+	lsb.border_color = Color(1.0, 0.82, 0.4, 0.75)
+	lsb.border_width_left = 4
+	lsb.corner_radius_top_left = 10
+	lsb.corner_radius_bottom_right = 10
+	lsb.content_margin_left = 16.0
+	lsb.content_margin_right = 16.0
+	lsb.content_margin_top = 18.0
+	lsb.content_margin_bottom = 18.0
+	left_card.add_stylebox_override("panel", lsb)
+	body_split.add_child(left_card)
+
+	var left_v = VBoxContainer.new()
+	left_v.alignment = BoxContainer.ALIGN_CENTER
+	left_v.add_constant_override("separation", 14)
+	left_card.add_child(left_v)
 
 	rpg_logo_rect = TextureRect.new()
-	rpg_logo_rect.rect_min_size = Vector2(64, 64)
+	rpg_logo_rect.rect_min_size = Vector2(96, 96)
+	rpg_logo_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rpg_logo_rect.expand = true
 	rpg_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	top_hbox.add_child(rpg_logo_rect)
+	left_v.add_child(rpg_logo_rect)
 
 	rpg_title_label = Label.new()
+	rpg_title_label.align = Label.ALIGN_CENTER
 	rpg_title_label.autowrap = true
 	rpg_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rpg_title_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
 	rpg_title_label.add_color_override("font_color", Color(1.0, 0.82, 0.4))
-	top_hbox.add_child(rpg_title_label)
+	left_v.add_child(rpg_title_label)
+
+	var right_card = PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rsb = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.055, 0.082, 0.14, 0.90)
+	rsb.border_color = Color(0.0, 0.831, 1.0, 0.72)
+	rsb.border_width_left = 4
+	rsb.corner_radius_top_left = 10
+	rsb.corner_radius_bottom_right = 10
+	rsb.content_margin_left = 24.0
+	rsb.content_margin_right = 24.0
+	rsb.content_margin_top = 18.0
+	rsb.content_margin_bottom = 18.0
+	right_card.add_stylebox_override("panel", rsb)
+	body_split.add_child(right_card)
+
+	var right_v = VBoxContainer.new()
+	right_v.alignment = BoxContainer.ALIGN_CENTER
+	right_v.add_constant_override("separation", 18)
+	right_card.add_child(right_v)
+
+	var stats_hdr = Label.new()
+	stats_hdr.text = "ATRIBUTOS DEL CANTERANO"
+	stats_hdr.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	stats_hdr.add_color_override("font_color", Color(0.0, 0.831, 1.0))
+	right_v.add_child(stats_hdr)
 
 	rpg_stats_label = Label.new()
-	rpg_stats_label.align = Label.ALIGN_CENTER
+	rpg_stats_label.align = Label.ALIGN_LEFT
 	rpg_stats_label.autowrap = true
 	rpg_stats_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
 	rpg_stats_label.add_color_override("font_color", Color(0.94, 0.96, 1.0))
-	vbox.add_child(rpg_stats_label)
+	right_v.add_child(rpg_stats_label)
+
+	var sep = HSeparator.new()
+	right_v.add_child(sep)
+
+	var league_hdr = Label.new()
+	league_hdr.text = "RENDIMIENTO EN LIGA"
+	league_hdr.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
+	league_hdr.add_color_override("font_color", Color(1.0, 0.82, 0.4))
+	right_v.add_child(league_hdr)
 
 	rpg_league_label = Label.new()
-	rpg_league_label.align = Label.ALIGN_CENTER
+	rpg_league_label.align = Label.ALIGN_LEFT
 	rpg_league_label.autowrap = true
 	rpg_league_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
-	rpg_league_label.add_color_override("font_color", Color(0.45, 0.92, 0.72))
-	vbox.add_child(rpg_league_label)
+	rpg_league_label.add_color_override("font_color", Color(0.45, 0.94, 0.72))
+	right_v.add_child(rpg_league_label)
 
 	rpg_close_btn = Button.new()
 	rpg_close_btn.name = "RpgCloseButton"
 	rpg_close_btn.text = "Cerrar"
-	rpg_close_btn.rect_min_size = Vector2(180, 36)
+	rpg_close_btn.rect_min_size = Vector2(220, 36)
 	rpg_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rpg_close_btn.connect("pressed", self, "_close_rpg_panel")
 	vbox.add_child(rpg_close_btn)
@@ -1494,12 +2097,16 @@ func _open_rpg_panel() -> void:
 	_refresh_rpg_panel()
 	if rpg_panel:
 		rpg_panel.visible = true
+	if _hub_modal_backdrop:
+		_hub_modal_backdrop.visible = true
 	if rpg_close_btn:
 		rpg_close_btn.grab_focus()
 
 func _close_rpg_panel() -> void:
 	if rpg_panel:
 		rpg_panel.visible = false
+	if _hub_modal_backdrop and (not shop_panel or not shop_panel.visible):
+		_hub_modal_backdrop.visible = false
 	_setup_focus()
 
 func _refresh_rpg_panel() -> void:

@@ -65,8 +65,16 @@ func _initialize():
 	so._input(ev_cancel)
 	assert(not so.is_open(), "ui_cancel debe cerrar SettingsOverlay")
 	assert(title.start_button.has_focus(), "El foco debe regresar a StartButton al cerrar SettingsOverlay")
+
+	# Pulsar ui_cancel en TitleScreen -> abre aviso de cerrar juego enfocado en 'No'
+	title._input(ev_cancel)
+	assert(title.quit_confirm_panel != null and title.quit_confirm_panel.visible == true, "ui_cancel en TitleScreen debe abrir aviso de salir del juego")
+	assert(title.quit_confirm_no_btn != null and title.quit_confirm_no_btn.has_focus(), "El foco del aviso de salida debe estar en 'No'")
+	title._input(ev_cancel)
+	assert(title.quit_confirm_panel.visible == false, "Segundo ui_cancel debe cerrar el aviso de salida")
+	assert(title.start_button.has_focus(), "El foco debe regresar a StartButton tras cancelar salida")
 	title.queue_free()
-	print("  -> TitleScreen Options + Volver + Foco: OK")
+	print("  -> TitleScreen Options + Aviso Salir + Volver + Foco: OK")
 
 	# --------------------------------------------------------------------------
 	# 3. MainGame: Confirmación de volver al título y AdminStoryTree

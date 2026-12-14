@@ -87,10 +87,17 @@ func _ready() -> void:
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_signal("settings_closed") and not so.is_connected("settings_closed", self, "_update_controls_hint"):
 		so.connect("settings_closed", self, "_update_controls_hint")
+	var gs_hud = get_node_or_null("/root/GameSettings")
+	if gs_hud and gs_hud.has_signal("input_device_changed") and not gs_hud.is_connected("input_device_changed", self, "_on_input_device_changed"):
+		gs_hud.connect("input_device_changed", self, "_on_input_device_changed")
 
 	_update_tactic_display()
 	_update_clock_and_hud()
 	_update_controls_hint()
+
+func _on_input_device_changed(_dev: String) -> void:
+	_update_controls_hint()
+	_update_pause_controls_text()
 
 	var players = get_tree().get_nodes_in_group("player")
 	for p in players:
@@ -821,7 +828,9 @@ var pause_options_btn = null
 var pause_restart_btn = null
 var pause_exit_btn = null
 var pause_diagram_panel = null
+var _unified_pause = null
 const DIAGRAM_BUILDER = preload("res://scripts/ControlsDiagramBuilder.gd")
+const PAUSE_BUILDER = preload("res://scripts/PauseMenuBuilder.gd")
 
 func _update_player_card_stats(p: Node) -> void:
 	if not p or not is_instance_valid(p):
@@ -863,124 +872,32 @@ func _update_player_card_stats(p: Node) -> void:
 			shot_val_lbl.text = ("%d%%" % int(round(ch * 100.0))) if ch > 0.01 else "--"
 
 func _ensure_pause_config_button() -> void:
-	if not pause_panel:
-		return
-	if pause_panel.has_meta("pause_menu_built"):
+	if _unified_pause:
 		_update_pause_controls_text()
 		return
-	pause_panel.set_meta("pause_menu_built", true)
-	pause_panel.theme = preload("res://scenes/fonts/MenuTheme.tres")
-
-	var psb = StyleBoxFlat.new()
-	psb.bg_color = Color(0.04, 0.06, 0.10, 0.94)
-	psb.border_width_left = 5
-	psb.border_width_top = 1
-	psb.border_width_right = 1
-	psb.border_width_bottom = 1
-	psb.border_color = Color(0.0, 0.831373, 1.0, 0.85)
-	psb.corner_radius_top_left = 14
-	psb.corner_radius_bottom_right = 14
-	psb.content_margin_left = 18.0
-	psb.content_margin_right = 18.0
-	psb.content_margin_top = 16.0
-	psb.content_margin_bottom = 16.0
-	pause_panel.add_stylebox_override("panel", psb)
-
-	var target_container = pause_panel.get_node_or_null("VBox")
-	if not target_container:
-		target_container = pause_panel.get_node_or_null("VBoxContainer")
-	if not target_container:
-		for child in pause_panel.get_children():
-			if child is VBoxContainer:
-				target_container = child
-				break
-	if not target_container:
-		target_container = VBoxContainer.new()
-		target_container.name = "VBox"
-		pause_panel.add_child(target_container)
-
-	for ch in target_container.get_children():
-		ch.visible = false
-
-	var pause_hbox = HBoxContainer.new()
-	pause_hbox.name = "PauseColumns"
-	pause_hbox.add_constant_override("separation", 20)
-	target_container.add_child(pause_hbox)
-
-	var left_col = VBoxContainer.new()
-	left_col.name = "LeftMenu"
-	left_col.rect_min_size = Vector2(248, 0)
-	left_col.add_constant_override("separation", 10)
-	left_col.alignment = BoxContainer.ALIGN_CENTER
-	pause_hbox.add_child(left_col)
-
-	var ptitle = Label.new()
-	ptitle.text = "PAUSA"
-	ptitle.align = Label.ALIGN_CENTER
-	ptitle.add_font_override("font", preload("res://scenes/fonts/MenuSubtitleFont.tres"))
-	ptitle.add_color_override("font_color", Color(1.0, 0.82, 0.4, 1.0))
-	left_col.add_child(ptitle)
-
-	pause_resume_btn = Button.new()
-	pause_resume_btn.name = "PauseResumeButton"
-	pause_resume_btn.text = "Reanudar"
-	pause_resume_btn.rect_min_size = Vector2(244, 38)
-	pause_resume_btn.connect("pressed", self, "_on_pause_resume_pressed")
-	left_col.add_child(pause_resume_btn)
-
-	pause_controls_btn = Button.new()
-	pause_controls_btn.name = "PauseControlsButton"
-	pause_controls_btn.rect_min_size = Vector2(244, 38)
-	pause_controls_btn.connect("pressed", self, "_on_pause_controls_pressed")
-	left_col.add_child(pause_controls_btn)
-
-	pause_options_btn = Button.new()
-	pause_options_btn.name = "PauseOptionsButton"
-	pause_options_btn.text = "Opciones (Audio / Video)"
-	pause_options_btn.rect_min_size = Vector2(244, 38)
-	pause_options_btn.connect("pressed", self, "_on_pause_config_pressed")
-	left_col.add_child(pause_options_btn)
-
-	pause_restart_btn = Button.new()
-	pause_restart_btn.name = "PauseRestartButton"
-	pause_restart_btn.text = "Reiniciar Partido"
-	pause_restart_btn.rect_min_size = Vector2(244, 38)
-	pause_restart_btn.connect("pressed", self, "_on_pause_restart_pressed")
-	left_col.add_child(pause_restart_btn)
-
-	pause_exit_btn = Button.new()
-	pause_exit_btn.name = "PauseExitButton"
-	pause_exit_btn.text = "Salir al Menu"
-	pause_exit_btn.rect_min_size = Vector2(244, 38)
-	pause_exit_btn.connect("pressed", self, "_on_pause_exit_pressed")
-	left_col.add_child(pause_exit_btn)
-
-	var btns = [pause_resume_btn, pause_controls_btn, pause_options_btn, pause_restart_btn, pause_exit_btn]
-	for i in range(btns.size()):
-		btns[i].focus_neighbour_top = btns[(i - 1 + btns.size()) % btns.size()].get_path()
-		btns[i].focus_neighbour_bottom = btns[(i + 1) % btns.size()].get_path()
-
-	pause_panel.margin_left = -450.0
-	pause_panel.margin_right = 450.0
-	pause_panel.margin_top = -188.0
-	pause_panel.margin_bottom = 188.0
-
-	var gs = get_node_or_null("/root/GameSettings")
-	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-	pause_diagram_panel = DIAGRAM_BUILDER.build_diagram_panel("FOOTBALL", is_pes)
-	pause_diagram_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pause_hbox.add_child(pause_diagram_panel)
-
+	if pause_panel:
+		pause_panel.visible = false
+	_unified_pause = PAUSE_BUILDER.new()
+	_unified_pause.build(
+		self,
+		"FOOTBALL",
+		"Reiniciar Partido",
+		"_on_pause_resume_pressed",
+		"_on_pause_controls_pressed",
+		"_on_pause_restart_pressed",
+		"_on_pause_exit_pressed"
+	)
+	pause_panel = _unified_pause.panel
+	pause_resume_btn = _unified_pause.resume_btn
+	pause_controls_btn = _unified_pause.scheme_btn
+	pause_restart_btn = _unified_pause.restart_btn
+	pause_exit_btn = _unified_pause.exit_btn
+	pause_diagram_panel = _unified_pause.diagram_panel
 	_update_pause_controls_text()
 
 func _update_pause_controls_text() -> void:
-	if not pause_controls_btn:
-		return
-	var gs = get_node_or_null("/root/GameSettings")
-	var is_pes = (gs and gs.has_method("get_control_scheme") and gs.get_control_scheme() == 1)
-	pause_controls_btn.text = "Controles: Alternativo (PES)" if is_pes else "Controles: Clásico (FIFA)"
-	if pause_diagram_panel:
-		DIAGRAM_BUILDER.update_diagram_panel(pause_diagram_panel, "FOOTBALL", is_pes)
+	if _unified_pause:
+		_unified_pause.refresh_controls_view()
 
 func _on_pause_resume_pressed() -> void:
 	if get_tree().paused:
@@ -1011,13 +928,9 @@ func _toggle_pause() -> void:
 		return
 	var new_pause = !get_tree().paused
 	get_tree().paused = new_pause
-	if pause_panel:
-		_ensure_pause_config_button()
-		pause_panel.visible = new_pause
-		if new_pause:
-			_update_pause_controls_text()
-			if pause_resume_btn:
-				pause_resume_btn.grab_focus()
+	_ensure_pause_config_button()
+	if _unified_pause:
+		_unified_pause.set_open(new_pause)
 	print("[PitchHUD] START presionado -> Partida ", "PAUSADA" if new_pause else "REANUDADA")
 
 func _cycle_tactic() -> void:
@@ -1449,7 +1362,9 @@ func finish_training_session(completed_physical: bool = false) -> void:
 	cur_stats["reputation"] = int(cur_stats.get("reputation", 0)) + rep_gain
 	if comb_gain > 0:
 		cur_stats["combat"] = int(cur_stats.get("combat", 0)) + comb_gain
+	cur_stats["day_action_used_md"] = int(cur_stats.get("matchday", 1))
 	get_tree().root.set_meta("gtp_stats", cur_stats)
+	get_tree().root.set_meta("gtp_skip_league_beats", true)
 
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:

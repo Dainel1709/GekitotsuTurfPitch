@@ -25,8 +25,8 @@ func _init() -> void:
 	assert(main.balance_label.visible == false, "BalanceLabel (Tendencia del Arbol) debe estar oculto")
 	assert(main.balance_bar_row.visible == false, "BalanceBarRow (FUTBOL/CALLEJON) debe estar oculto")
 	assert(main.league_label.visible == false, "LeagueLabel largo debe estar oculto")
-	assert(main.shop_button.visible == false, "ShopButton debe ocultarse en prologo")
-	assert(main.rpg_button.visible == false, "RpgButton debe ocultarse en prologo")
+	assert(main.shop_button.visible == false, "ShopButton (Menu unificado) debe ocultarse en prologo")
+	assert(main.rpg_button.visible == false and main.config_button.visible == false, "RpgButton y ConfigButton deben permanecer ocultos en barra superior")
 	print("  -> Limpieza de textos y botones en prologo: OK")
 
 	# 2. Fase LEAGUE: Tienda y Ficha RPG visibles; retorno post-partido -> decision nocturna -> siguiente jornada
@@ -40,21 +40,37 @@ func _init() -> void:
 	main._post_match_night_mode = true
 	main.update_ui()
 
-	assert(main.shop_button.visible == true, "ShopButton debe ser visible en LEAGUE")
-	assert(main.rpg_button.visible == true, "RpgButton debe ser visible en LEAGUE")
-	assert(main.left_button.visible == true and "[CANTERA]" in main.left_button.text, "Debe mostrarse opcion [CANTERA] nocturna")
-	assert(main.right_button.visible == true and "[CALLEJON]" in main.right_button.text, "Debe mostrarse opcion [CALLEJON] nocturna")
+	assert(main.shop_button.visible == true, "ShopButton (Menu unificado) debe ser visible en LEAGUE")
+	assert(main.rpg_button.visible == false and main.config_button.visible == false, "Solo debe haber un boton unificado en la barra superior")
+	assert(main.left_button.visible == true and "[CANTERA]" in main.left_button.text and "Descansar" in main.left_button.text, "Debe mostrarse opcion [CANTERA] Descansar nocturna")
+	assert(main.right_button.visible == true and "[CALLEJON]" in main.right_button.text and "Pelea" in main.right_button.text, "Debe mostrarse opcion [CALLEJON] Pelea nocturna")
 	assert(main.match_button.visible == false, "MatchButton no debe mostrarse durante decision nocturna post-partido")
+	assert(main.training_button.visible == false and main.fight_button.visible == false, "Botones redundantes no deben mostrarse")
 
-	# Elegir pelear en el callejon post-partido -> avanza directo a Jornada 2 lista para jugar
-	main._on_right_choice_pressed()
-	assert(main._post_match_night_mode == false, "Modo nocturno debe cerrarse tras elegir")
+	# Elegir descansar post-partido -> amanece Jornada 2 con accion diurna disponible (Entrenar en Campo / Pelea Callejera)
+	main._on_left_choice_pressed()
+	assert(main._post_match_night_mode == false, "Modo nocturno debe cerrarse tras elegir descansar")
 	assert(main._skip_next_league_beats == true or main.match_button.visible == true, "Debe preparar el avance directo a la siguiente jornada")
 	main.update_ui()
 	assert(main.match_button.visible == true and "Jornada 2" in main.match_button.text, "Debe quedar listo para jugar la Jornada 2")
-	assert(int(root.get_meta("gtp_stats").get("day_action_used_md", 0)) == 2, "La accion de la Jornada 2 debe quedar consumida")
+	assert(main.left_button.visible == true and "Entrenar en Campo" in main.left_button.text, "Debe ofrecer Entrenar en Campo real en Jornada 2")
+	assert(main.right_button.visible == true and "Pelea Callejera" in main.right_button.text, "Debe ofrecer Pelea Callejera real en Jornada 2")
+	assert(main.training_button.visible == false and main.fight_button.visible == false, "No debe haber botones redundantes en BottomBar")
+
+	# Completar pelea callejera real en Jornada 2 -> consume la accion de Jornada 2 y bloquea repetir decisiones
+	var arena_scene_j2 = load("res://scenes/FightArena.tscn")
+	assert(arena_scene_j2 != null, "FightArena.tscn debe cargar")
+	var arena_j2 = arena_scene_j2.instance()
+	arena_j2.is_pitch_brawl = false
+	root.add_child(arena_j2)
+	arena_j2._finish_fight(true)
+	arena_j2.queue_free()
+	assert(int(root.get_meta("gtp_stats").get("day_action_used_md", 0)) == 2, "La accion de la Jornada 2 debe quedar consumida tras pelea real")
+	main._skip_next_league_beats = true
+	main.update_ui()
 	assert(main.left_button.visible == false and main.right_button.visible == false, "No debe permitir repetir decisiones en la misma jornada")
-	print("  -> Flujo nocturno post-partido y bloqueo de decision unica por jornada: OK")
+	assert(main.match_button.visible == true, "Debe permanecer disponible el partido de Jornada 2")
+	print("  -> Flujo nocturno post-partido, descanso y bloqueo tras pelea real: OK")
 
 	# 3. Tienda: verificar botones affordable/disabled, comprar item 0 (-$100, +10 Disciplina)
 	main._open_shop_panel()

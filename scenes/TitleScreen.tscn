@@ -41,35 +41,35 @@ color = Color( 0.02, 0.03, 0.07, 0.36 )
 
 [node name="SparksRed" type="CPUParticles2D" parent="Background"]
 position = Vector2( 80, 560 )
-amount = 22
-lifetime = 3.2
+amount = 14
+lifetime = 3.6
 preprocess = 1.0
 emission_shape = 2
-emission_rect_extents = Vector2( 180, 40 )
-direction = Vector2( 1, -0.65 )
-spread = 22.0
-gravity = Vector2( 0, -18 )
-initial_velocity = 155.0
+emission_rect_extents = Vector2( 200, 35 )
+direction = Vector2( 1, -0.75 )
+spread = 20.0
+gravity = Vector2( 0, -14 )
+initial_velocity = 115.0
 initial_velocity_random = 0.35
-scale_amount = 3.0
-scale_amount_random = 0.5
-color = Color( 1, 0.164706, 0.235294, 0.78 )
+scale_amount = 2.0
+scale_amount_random = 0.4
+color = Color( 1, 0.24, 0.3, 0.45 )
 
 [node name="SparksBlue" type="CPUParticles2D" parent="Background"]
 position = Vector2( 940, 560 )
-amount = 22
-lifetime = 3.2
+amount = 14
+lifetime = 3.6
 preprocess = 1.0
 emission_shape = 2
-emission_rect_extents = Vector2( 180, 40 )
-direction = Vector2( -1, -0.65 )
-spread = 22.0
-gravity = Vector2( 0, -18 )
-initial_velocity = 145.0
+emission_rect_extents = Vector2( 200, 35 )
+direction = Vector2( -1, -0.75 )
+spread = 20.0
+gravity = Vector2( 0, -14 )
+initial_velocity = 110.0
 initial_velocity_random = 0.35
-scale_amount = 2.8
-scale_amount_random = 0.5
-color = Color( 0, 0.831373, 1, 0.78 )
+scale_amount = 2.0
+scale_amount_random = 0.4
+color = Color( 0, 0.831373, 1, 0.45 )
 
 [node name="MainLayout" type="MarginContainer" parent="."]
 anchor_right = 1.0
@@ -90,9 +90,9 @@ custom_constants/separation = 16
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="MainLayout/ContentVBox"]
-margin_top = 129.0
+margin_top = 99.0
 margin_right = 912.0
-margin_bottom = 201.0
+margin_bottom = 171.0
 rect_min_size = Vector2( 0, 58 )
 custom_colors/font_color = Color( 1, 0.819608, 0.4, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.92 )
@@ -103,9 +103,9 @@ text = "GEKITOTSU TURF PITCH"
 valign = 1
 
 [node name="SubtitleLabel" type="Label" parent="MainLayout/ContentVBox"]
-margin_top = 217.0
+margin_top = 187.0
 margin_right = 912.0
-margin_bottom = 236.0
+margin_bottom = 206.0
 custom_colors/font_color = Color( 0, 0.831373, 1, 1 )
 custom_colors/font_color_shadow = Color( 0, 0, 0, 0.92 )
 custom_constants/shadow_offset_x = 2
@@ -128,9 +128,9 @@ valign = 1
 autowrap = true
 
 [node name="ButtonsVBox" type="VBoxContainer" parent="MainLayout/ContentVBox"]
-margin_top = 252.0
+margin_top = 222.0
 margin_right = 340.0
-margin_bottom = 358.0
+margin_bottom = 388.0
 size_flags_horizontal = 0
 custom_constants/separation = 14
 
@@ -164,13 +164,12 @@ custom_fonts/font = ExtResource( 5 )
 text = "ADMIN: Arbol de Historia (F12)"
 align = 0
 
-[node name="ConfigButton" type="Button" parent="."]
-anchor_left = 1.0
-anchor_right = 1.0
-margin_left = -168.0
-margin_top = 24.0
-margin_right = -24.0
-margin_bottom = 64.0
-rect_min_size = Vector2( 144, 40 )
+[node name="ConfigButton" type="Button" parent="MainLayout/ContentVBox/ButtonsVBox"]
+margin_top = 120.0
+margin_right = 340.0
+margin_bottom = 166.0
+rect_min_size = Vector2( 340, 46 )
+size_flags_horizontal = 0
 custom_fonts/font = ExtResource( 5 )
-text = "Opciones"
+text = "Opciones y Controles"
+align = 0

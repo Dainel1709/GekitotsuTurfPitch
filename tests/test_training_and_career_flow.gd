@@ -82,7 +82,8 @@ func _init() -> void:
 	assert(int(post_train["reputation"]) == 7, "Entrenamiento debe otorgar +2 Reputación (5->7)")
 	assert(int(post_train["combat"]) == 7, "Entrenamiento físico debe otorgar +2 Combate (5->7)")
 	assert(int(post_train["matchday"]) == 2, "Entrenamiento NO debe avanzar jornada de liga")
-	print("  -> Modo Entrenamiento (3 ejercicios y recompensas): OK")
+	assert(int(post_train.get("day_action_used_md", 0)) == 2, "Entrenamiento completado debe consumir la acción de la jornada 2")
+	print("  -> Modo Entrenamiento (3 ejercicios, recompensas y consumo de acción diaria): OK")
 
 	pitch.queue_free()
 
