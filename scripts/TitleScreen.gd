@@ -297,13 +297,20 @@ func _on_StartButton_pressed() -> void:
 		"league_losses": 0,
 		"day": 1
 	})
-	get_tree().change_scene("res://scenes/MainGame.tscn")
+	var gs_new = get_node_or_null("/root/GameSettings")
+	if gs_new and gs_new.has_method("transition_to_scene"):
+		gs_new.transition_to_scene("res://scenes/MainGame.tscn", Color(0.0, 0.83, 1.0, 1.0))
+	else:
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_ContinueButton_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs and gs.has_method("load_progress"):
 		gs.load_progress()
-	get_tree().change_scene("res://scenes/MainGame.tscn")
+	if gs and gs.has_method("transition_to_scene"):
+		gs.transition_to_scene("res://scenes/MainGame.tscn", Color(1.0, 0.78, 0.24, 1.0))
+	else:
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_AdminButton_pressed() -> void:
 	_toggle_admin_overlay()

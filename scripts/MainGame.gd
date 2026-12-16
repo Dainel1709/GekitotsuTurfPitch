@@ -1600,11 +1600,11 @@ func _transition_to_scene(scene_path: String) -> void:
 	if _is_transitioning_scene:
 		return
 	_is_transitioning_scene = true
-	if transition_flash and is_inside_tree():
-		transition_flash.color = Color(1.0, 0.85, 0.4, 0.65)
-		var tw = get_tree().create_tween()
-		tw.tween_property(transition_flash, "color", Color(0.02, 0.03, 0.06, 1.0), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		yield(tw, "finished")
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("transition_to_scene"):
+		var accent: Color = Color(1.0, 0.24, 0.30, 1.0) if "FightArena" in scene_path else Color(0.0, 0.83, 1.0, 1.0)
+		gs.transition_to_scene(scene_path, accent)
+		return
 	if is_inside_tree():
 		get_tree().change_scene(scene_path)
 

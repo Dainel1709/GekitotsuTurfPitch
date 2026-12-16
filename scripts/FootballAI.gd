@@ -178,9 +178,12 @@ func set_stun(duration: float = 14.0) -> void:
 	has_ball = false
 	is_dribbling = false
 	if stun_timer > 0.0:
-		KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15)
+		_pitch_action_timer = 0.0
+		_stun_ring_shown = true
+		KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15, 0.06)
 		KitPalette.show_stun_ring(self, true)
 	else:
+		_stun_ring_shown = false
 		KitPalette.show_stun_ring(self, false)
 
 func send_off() -> void:
@@ -246,12 +249,7 @@ func _physics_process(delta: float) -> void:
 
 	_resolve_ball()
 
-	var rules = _find_match_rules()
-	if rules and "state" in rules and rules.state == 1:
-		_process_set_piece_movement(delta, rules)
-		return
-
-	# Estado de aturdimiento (por resultado de duelo o impacto)
+	# Estado de aturdimiento/KO (prioridad absoluta incluso durante pausas arbitrales)
 	if stun_timer > 0.0:
 		stun_timer = max(0.0, stun_timer - delta)
 		velocity = Vector3.ZERO
@@ -261,12 +259,20 @@ func _physics_process(delta: float) -> void:
 		if not _stun_ring_shown:
 			KitPalette.show_stun_ring(self, true)
 			_stun_ring_shown = true
+		var cur_anim: String = str(get_meta("_pitch_cur_anim")) if has_meta("_pitch_cur_anim") else ""
+		if cur_anim != "futbol_ko":
+			KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15, 0.06)
 		return
 	if _stun_ring_shown:
 		KitPalette.show_stun_ring(self, false)
 		_stun_ring_shown = false
 		_pitch_action_timer = 0.85
 		KitPalette.trigger_pitch_action(self, "futbol_levantarse", 1.75)
+
+	var rules = _find_match_rules()
+	if rules and "state" in rules and rules.state == 1:
+		_process_set_piece_movement(delta, rules)
+		return
 	if post_stun_debuff_timer > 0.0:
 		post_stun_debuff_timer = max(0.0, post_stun_debuff_timer - delta)
 

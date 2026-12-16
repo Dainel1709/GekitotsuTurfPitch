@@ -297,6 +297,7 @@ var combo_window_timer:   float   = 0.0
 var combat_stat:          int     = 0
 var discipline_stat:      int     = 0
 var damage_multiplier:    float   = 1.0
+var combat_damage_scale:  float   = 1.0
 var fury_gain_mult:       float   = 1.0
 
 # Furia y Ataque Especial
@@ -325,6 +326,10 @@ var ai_evade_cooldown:    float   = 0.0
 var ai_reposition_timer:  float   = 0.0
 var ai_reposition_dir:    int     = 0
 var ai_aggression:        float   = 1.0
+var ai_intro_wait:        float   = 0.0
+var intro_lock_timer:     float   = 0.0
+var ai_attack_burst:      int     = 0
+var ai_space_cooldown:    float   = 0.0
 var whiff_recovery_timer: float   = 0.0
 var punch_visual_timer:   float   = 0.0
 
@@ -934,6 +939,8 @@ func _physics_process(delta: float) -> void:
 
 	if ai_reposition_timer > 0.0:
 		ai_reposition_timer = max(0.0, ai_reposition_timer - delta)
+	if ai_space_cooldown > 0.0:
+		ai_space_cooldown = max(0.0, ai_space_cooldown - delta)
 
 	if combo_window_timer > 0.0:
 		combo_window_timer -= delta
@@ -964,6 +971,19 @@ func _physics_process(delta: float) -> void:
 		if is_jumping:
 			is_jumping = false
 			_on_landed()
+
+	# --- Bloqueo de entrada inicial en esquinas (no interfiere con gravedad ni saltos) ---
+	if intro_lock_timer > 0.0:
+		if is_jumping:
+			intro_lock_timer = 0.0
+		else:
+			intro_lock_timer = max(0.0, intro_lock_timer - delta)
+			velocity.x = 0.0
+			is_blocking = false
+			clear_input_buffer()
+			_auto_face_opponent()
+			_update_movement_anim()
+			return
 
 	# --- Estado HITSTUN (aturdimiento por golpe / rebote en esquina) ---
 	if hitstun_timer > 0.0:
@@ -1468,12 +1488,18 @@ func _try_ai_cancel() -> bool:
 	if dist > punch_range * 1.35:
 		return false
 
-	# Si el rival bloqueó el golpe, a veces hacer paso atrás/esquive o remate de presión
+	# Si el rival bloqueó el golpe, retroceder con frecuencia para no quedar pegado
 	if attack_blocked:
-		if can_cancel_into("dodge") and ai_evade_cooldown <= 0.0 and randf() < 0.20:
-			ai_evade_cooldown = 1.2
+		ai_attack_burst = 0
+		if can_cancel_into("dodge") and ai_evade_cooldown <= 0.0 and randf() < 0.48:
+			ai_evade_cooldown = 1.1
 			_start_dodge(-facing_direction)
 			return true
+		var away_dir: int = -facing_direction
+		if (away_dir < 0 and global_position.x > 130.0) or (away_dir > 0 and global_position.x < 894.0):
+			ai_reposition_dir = away_dir
+			ai_reposition_timer = rand_range(0.32, 0.48)
+			ai_space_cooldown = 0.85
 		return false
 
 	# Encadenar combo de forma fluida con cancels cuando impacta
@@ -1504,6 +1530,19 @@ func _process_ai(delta: float) -> void:
 	if opponent.is_dead:
 		velocity.x = 0.0
 		return
+
+	# Pausa inicial en esquina al empezar combate / round (sin lanzarse al frente si el jugador está lejos)
+	if ai_intro_wait > 0.0:
+		var intro_dist: float = abs(opponent.global_position.x - global_position.x)
+		if intro_dist <= punch_range * 2.2:
+			ai_intro_wait = 0.0
+		else:
+			ai_intro_wait = max(0.0, ai_intro_wait - delta)
+			velocity.x = 0.0
+			var face_dir: float = sign(opponent.global_position.x - global_position.x)
+			if face_dir != 0.0:
+				_set_facing(int(face_dir))
+			return
 
 	if ai_jump_timer > 0.0:
 		ai_jump_timer = max(0.0, ai_jump_timer - delta)
@@ -1557,27 +1596,51 @@ func _process_ai(delta: float) -> void:
 			_execute_combo_step(0)
 		return
 
-	# Micro-reposicionamiento (footsies) para evitar rigidez
+	# Micro-reposicionamiento (footsies y retroceso táctico para no vivir pegado al jugador)
 	if ai_reposition_timer > 0.0 and not is_jumping:
-		velocity.x = float(ai_reposition_dir) * move_speed * 0.85
+		var can_move_dir: bool = (ai_reposition_dir < 0 and global_position.x > 85.0) or (ai_reposition_dir > 0 and global_position.x < 939.0)
+		if can_move_dir:
+			velocity.x = float(ai_reposition_dir) * move_speed * 0.88
+			return
+		else:
+			ai_reposition_timer = 0.0
+
+	var can_retreat: bool = (dir_to_opponent > 0.0 and global_position.x > 135.0) or (dir_to_opponent < 0.0 and global_position.x < 889.0)
+
+	# Si ya lanzó una ráfaga en corto o está demasiado encima, abrir espacio retrocediendo
+	if dist < punch_range * 1.18 and ai_attack_burst >= 2 and can_retreat and not is_jumping and ai_space_cooldown <= 0.0:
+		ai_attack_burst = 0
+		ai_space_cooldown = rand_range(0.95, 1.55)
+		if ai_evade_cooldown <= 0.0 and randf() < 0.35:
+			ai_evade_cooldown = 1.35
+			_start_dodge(-int(dir_to_opponent))
+		else:
+			ai_reposition_dir = -int(dir_to_opponent)
+			ai_reposition_timer = rand_range(0.36, 0.58)
 		return
 
-	if dist > punch_range * 1.05:
-		# Lejos: cerrar distancia y dejar temporizador precargado para atacar al entrar en rango
-		velocity.x = dir_to_opponent * move_speed * clamp(1.12 + (ai_aggression - 1.0) * 0.15, 1.05, 1.32)
+	if dist > punch_range * 1.25:
+		# Distancia media/larga: alternar acercamiento medido con footsies (sin correr encima sin parar)
+		var approach_spd: float = move_speed * clamp(0.84 + (ai_aggression - 1.0) * 0.10, 0.80, 1.02)
+		if dist < 210.0 and can_retreat and ai_space_cooldown <= 0.0 and randf() < 0.012 * delta * 60.0:
+			ai_reposition_dir = -int(dir_to_opponent)
+			ai_reposition_timer = rand_range(0.28, 0.46)
+			ai_space_cooldown = rand_range(1.1, 1.8)
+			return
+		velocity.x = dir_to_opponent * approach_spd
 		var prep_interval: float = ai_punch_interval / max(0.6, ai_aggression)
-		ai_timer = max(ai_timer, prep_interval * 0.72)
+		ai_timer = max(ai_timer, prep_interval * 0.58)
 
 		if ai_jump_timer <= 0.0 and not is_jumping and global_position.y >= ground_y - 4.0:
-			if dist > punch_range * 1.8 and randf() < 0.014 * delta * 60.0:
+			if dist > punch_range * 2.1 and randf() < 0.010 * delta * 60.0:
 				_start_jump()
-				ai_jump_timer = max(ai_jump_cooldown, 2.8)
+				ai_jump_timer = max(ai_jump_cooldown, 3.0)
 	else:
-		# En rango de combate: presión rítmica y variación de ataques
+		# En rango de combate: presión rítmica, retroceso táctico y variación de ataques
 		velocity.x = 0.0
 		ai_timer += delta
 		var is_chaining_combo: bool = (combo_step > 0 and combo_window_timer > 0.0)
-		var eff_interval: float = (0.18 if is_chaining_combo else ai_punch_interval) / max(0.65, ai_aggression)
+		var eff_interval: float = (0.20 if is_chaining_combo else ai_punch_interval) / max(0.65, ai_aggression)
 		if ai_timer >= eff_interval:
 			ai_timer = 0.0
 			if can_punch:
@@ -1585,20 +1648,31 @@ func _process_ai(delta: float) -> void:
 					if not has_air_attacked:
 						_execute_air_attack()
 				elif combo_step == 5:
+					ai_attack_burst += 1
 					_execute_combo_step(5)
-				elif is_chaining_combo and randf() < 0.80:
+				elif is_chaining_combo and randf() < 0.72:
+					ai_attack_burst += 1
 					_execute_combo_step(combo_step)
 				else:
 					var roll: float = randf()
-					if roll < 0.18 and heavy_cooldown_timer <= 0.0:
+					if roll < 0.30 and can_retreat and ai_space_cooldown <= 0.0:
+						# Retroceso táctico claro para despegarse del jugador
+						ai_attack_burst = 0
+						ai_space_cooldown = rand_range(0.85, 1.45)
+						if ai_evade_cooldown <= 0.0 and randf() < 0.30:
+							ai_evade_cooldown = 1.35
+							_start_dodge(-int(dir_to_opponent))
+						else:
+							ai_reposition_dir = -int(dir_to_opponent)
+							ai_reposition_timer = rand_range(0.34, 0.56)
+					elif roll < 0.48 and heavy_cooldown_timer <= 0.0:
+						ai_attack_burst += 1
 						_execute_heavy_attack()
-					elif roll < 0.44 and kick_cooldown_timer <= 0.0:
+					elif roll < 0.70 and kick_cooldown_timer <= 0.0:
+						ai_attack_burst += 1
 						_execute_kick_attack()
-					elif roll < 0.56 and dir_to_opponent != 0.0:
-						# Paso atrás táctico breve para variar el ritmo
-						ai_reposition_dir = -int(dir_to_opponent)
-						ai_reposition_timer = 0.18
 					else:
+						ai_attack_burst += 1
 						_execute_combo_step(combo_step)
 
 # ---------------------------------------------------------------------------
@@ -1647,7 +1721,7 @@ func _try_resolve_active_attack_hit() -> bool:
 		var was_blocking: bool = bool(opponent.is_blocking)
 		attack_blocked = was_blocking
 
-		var dmg:       float = float(data.get("damage", 10.0)) * damage_multiplier
+		var dmg:       float = float(data.get("damage", 10.0)) * damage_multiplier * combat_damage_scale
 		var kb:        float = float(data.get("knockback", 120.0))
 		var stun:      float = float(data.get("hitstun", 0.24))
 		var b_stun:    float = float(data.get("blockstun", 0.10))
@@ -1926,6 +2000,7 @@ func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, a
 
 	# Sin guardia:
 	if is_ai:
+		ai_intro_wait = 0.0
 		ai_hits_taken_streak += 1
 	var effective: float = amount
 	current_health = max(0.0, current_health - effective)
@@ -2025,6 +2100,10 @@ func reset_for_new_round(spawn_pos: Vector2, default_facing: int) -> void:
 	ai_hits_taken_streak = 0
 	ai_guard_timer       = 0.0
 	ai_reposition_timer  = 0.0
+	ai_intro_wait        = 0.75
+	intro_lock_timer     = 0.0
+	ai_attack_burst      = 0
+	ai_space_cooldown    = 0.0
 	can_punch            = true
 	combo_step           = 0
 	combo_window_timer   = 0.0

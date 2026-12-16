@@ -136,7 +136,7 @@ func _init() -> void:
 	var ring_arena = arena_scene.instance()
 	ring_arena.is_pitch_brawl = false
 	root.add_child(ring_arena)
-	assert(ring_arena.is_ring_fight == true and ring_arena.max_rounds == 2, "Pelea en ring debe activar 2 rounds")
+	assert(ring_arena.is_ring_fight == true and ring_arena.max_rounds == 3, "Pelea callejera debe activar 3 rounds (al mejor de 3)")
 	assert(ring_arena.round_label != null, "Pelea en ring debe mostrar RoundLabel en HUD")
 	ring_arena.queue_free()
 	print("  -> Modo Ring 2 Rounds y RoundLabel HUD: OK")

@@ -367,7 +367,7 @@ static func load_pitch_animations() -> Dictionary:
 				var res: Animation = ap.get_animation(chosen)
 				if res:
 					var dup: Animation = res.duplicate(true)
-					dup.loop = (anim_key in ["futbol_idle", "futbol_correr", "futbol_sprint", "futbol_ko", "gk_idle", "gk_sidestep_l", "gk_sidestep_r"])
+					dup.loop = (anim_key in ["futbol_idle", "futbol_correr", "futbol_sprint", "gk_idle", "gk_sidestep_l", "gk_sidestep_r"])
 					cache[anim_key] = dup
 		inst.free()
 	return cache
@@ -434,6 +434,8 @@ static func attach_pitch_character(actor: Node, kit: Dictionary, anim_cache: Dic
 
 static func update_pitch_locomotion(actor: Node, speed: float, is_sprinting: bool, action_timer: float) -> void:
 	if not actor or not actor.has_meta("_pitch_ap"):
+		return
+	if "stun_timer" in actor and actor.stun_timer > 0.0:
 		return
 	var ap: AnimationPlayer = actor.get_meta("_pitch_ap") as AnimationPlayer
 	if not ap or not is_instance_valid(ap):

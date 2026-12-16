@@ -213,7 +213,11 @@ func _physics_process(delta: float) -> void:
 		if stun_timer > 0.0:
 			stun_timer = max(0.0, stun_timer - delta)
 			KitPalette.show_stun_ring(self, stun_timer > 0.0)
-			if stun_timer <= 0.0:
+			if stun_timer > 0.0:
+				var cur_p_anim: String = str(get_meta("_pitch_cur_anim")) if has_meta("_pitch_cur_anim") else ""
+				if cur_p_anim != "futbol_ko":
+					KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15, 0.06)
+			else:
 				_trigger_pitch_action("futbol_levantarse", 0.85, 1.75)
 		else:
 			KitPalette.show_stun_ring(self, false)
@@ -1927,6 +1931,11 @@ func get_facing_direction() -> Vector3:
 func set_stun(duration: float = 8.0) -> void:
 	stun_timer = max(0.0, duration)
 	velocity = Vector3.ZERO
+	if stun_timer > 0.0:
+		KitPalette.trigger_pitch_action(self, "futbol_ko", 1.15, 0.06)
+		KitPalette.show_stun_ring(self, true)
+	else:
+		KitPalette.show_stun_ring(self, false)
 
 func _find_nearest_brawl_rival() -> Spatial:
 	var tree = get_tree()

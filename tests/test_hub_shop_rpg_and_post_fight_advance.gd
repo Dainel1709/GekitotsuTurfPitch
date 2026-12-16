@@ -63,6 +63,7 @@ func _init() -> void:
 	var arena_j2 = arena_scene_j2.instance()
 	arena_j2.is_pitch_brawl = false
 	root.add_child(arena_j2)
+	arena_j2.player_round_wins = 1
 	arena_j2._finish_fight(true)
 	arena_j2.queue_free()
 	assert(int(root.get_meta("gtp_stats").get("day_action_used_md", 0)) == 2, "La accion de la Jornada 2 debe quedar consumida tras pelea real")
@@ -107,6 +108,7 @@ func _init() -> void:
 	j8_stats["matchday"] = 8
 	root.set_meta("gtp_stats", j8_stats)
 	root.add_child(arena)
+	arena.player_round_wins = 1
 	arena._finish_fight(true)
 	assert(int(root.get_meta("gtp_stats")["matchday"]) == 8, "Pelea callejera en LEAGUE NO debe avanzar matchday")
 	assert(gs.story_phase == "LEAGUE", "Debe mantenerse en LEAGUE hasta jugar el partido de J8")

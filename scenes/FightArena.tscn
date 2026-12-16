@@ -108,7 +108,7 @@ render_target_update_mode = 3
 [node name="StreetArena3D" parent="Arena3DViewportContainer/Arena3DViewport" instance=ExtResource( 5 )]
 
 [node name="Player" type="KinematicBody2D" parent="." groups=["fighters", "player"]]
-position = Vector2( 260, 475 )
+position = Vector2( 170, 475 )
 script = ExtResource( 2 )
 fighter_name = "Ryu Hayama"
 
@@ -170,7 +170,7 @@ position = Vector2( 0, -62 )
 texture = SubResource( 4 )
 
 [node name="Rival" type="KinematicBody2D" parent="." groups=["fighters", "rival"]]
-position = Vector2( 764, 475 )
+position = Vector2( 854, 475 )
 script = ExtResource( 2 )
 is_ai = true
 fighter_name = "Pandillero Callejero"

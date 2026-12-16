@@ -646,3 +646,86 @@ func get_stats_snapshot() -> Dictionary:
 		"street_score": int(street_score),
 		"story_phase": story_phase
 	}
+
+# --- Transición cinematográfica global entre escenas (fade oscuro + barra de acento neón) ---
+var _scene_tr_layer: CanvasLayer = null
+var _scene_tr_bg: ColorRect = null
+var _scene_tr_line: ColorRect = null
+var _is_scene_transitioning: bool = false
+
+func _ensure_scene_transition_overlay() -> void:
+	if _scene_tr_layer and is_instance_valid(_scene_tr_layer):
+		return
+	_scene_tr_layer = CanvasLayer.new()
+	_scene_tr_layer.name = "GlobalSceneTransition"
+	_scene_tr_layer.layer = 100
+	_scene_tr_layer.pause_mode = Node.PAUSE_MODE_PROCESS
+	add_child(_scene_tr_layer)
+
+	_scene_tr_bg = ColorRect.new()
+	_scene_tr_bg.name = "FadeRect"
+	_scene_tr_bg.anchor_right = 1.0
+	_scene_tr_bg.anchor_bottom = 1.0
+	_scene_tr_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scene_tr_bg.color = Color(0.02, 0.03, 0.07, 0.0)
+	_scene_tr_bg.visible = false
+	_scene_tr_layer.add_child(_scene_tr_bg)
+
+	_scene_tr_line = ColorRect.new()
+	_scene_tr_line.name = "AccentLine"
+	_scene_tr_line.anchor_left = 0.5
+	_scene_tr_line.anchor_right = 0.5
+	_scene_tr_line.anchor_top = 0.5
+	_scene_tr_line.anchor_bottom = 0.5
+	_scene_tr_line.margin_top = -2.0
+	_scene_tr_line.margin_bottom = 2.0
+	_scene_tr_line.margin_left = 0.0
+	_scene_tr_line.margin_right = 0.0
+	_scene_tr_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scene_tr_line.color = Color(0.0, 0.83, 1.0, 0.0)
+	_scene_tr_line.visible = false
+	_scene_tr_layer.add_child(_scene_tr_line)
+
+func transition_to_scene(scene_path: String, accent_color: Color = Color(0.0, 0.83, 1.0, 1.0)) -> void:
+	if _is_scene_transitioning or not is_inside_tree():
+		return
+	_is_scene_transitioning = true
+	_ensure_scene_transition_overlay()
+
+	_scene_tr_bg.visible = true
+	_scene_tr_bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_scene_tr_bg.color = Color(0.02, 0.03, 0.07, 0.0)
+	_scene_tr_line.visible = true
+	_scene_tr_line.color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92)
+	_scene_tr_line.margin_left = 0.0
+	_scene_tr_line.margin_right = 0.0
+
+	var half_w: float = 540.0
+	if get_viewport():
+		half_w = max(540.0, get_viewport().get_visible_rect().size.x * 0.52)
+
+	var tw_in = get_tree().create_tween()
+	tw_in.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+	tw_in.set_parallel(true)
+	tw_in.tween_property(_scene_tr_bg, "color:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_in.tween_property(_scene_tr_line, "margin_left", -half_w, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(_scene_tr_line, "margin_right", half_w, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	yield(tw_in, "finished")
+
+	if is_inside_tree():
+		get_tree().paused = false
+		get_tree().change_scene(scene_path)
+		yield(get_tree(), "idle_frame")
+
+	if is_inside_tree() and _scene_tr_bg and is_instance_valid(_scene_tr_bg):
+		var tw_out = get_tree().create_tween()
+		tw_out.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+		tw_out.set_parallel(true)
+		tw_out.tween_property(_scene_tr_bg, "color:a", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw_out.tween_property(_scene_tr_line, "color:a", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		yield(tw_out, "finished")
+		_scene_tr_bg.visible = false
+		_scene_tr_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_scene_tr_line.visible = false
+
+	_is_scene_transitioning = false

@@ -37,11 +37,12 @@ var _rival_kit: Dictionary = {}
 var is_ring_fight: bool = false
 var current_round: int = 1
 var max_rounds: int = 1
+var rounds_to_win: int = 1
 var player_round_wins: int = 0
 var rival_round_wins: int = 0
 var round_label: Label = null
-var _player_start_pos: Vector2 = Vector2(260.0, 475.0)
-var _rival_start_pos: Vector2 = Vector2(764.0, 475.0)
+var _player_start_pos: Vector2 = Vector2(170.0, 475.0)
+var _rival_start_pos: Vector2 = Vector2(854.0, 475.0)
 
 # --- Sistema visual 2.5D en escenario 3D compartido ---
 const STAGE_25D_SCALE_X: float = 0.0124
@@ -178,10 +179,28 @@ func _ready() -> void:
 	if is_pitch_brawl:
 		_ensure_pause_process(self)
 
+	# Cada luchador arranca quieto en guardia en su esquina sin lanzarse al frente al entrar (campo y callejera)
+	if player and is_instance_valid(player):
+		player.global_position = _player_start_pos
+		player.velocity = Vector2.ZERO
+		if player.has_method("clear_input_buffer"):
+			player.clear_input_buffer()
+		if "intro_lock_timer" in player:
+			player.intro_lock_timer = 0.95
+	if rival and is_instance_valid(rival):
+		rival.global_position = _rival_start_pos
+		rival.velocity = Vector2.ZERO
+		if "ai_intro_wait" in rival:
+			rival.ai_intro_wait = 0.95
+		if "intro_lock_timer" in rival:
+			rival.intro_lock_timer = 0.95
+	if _stage_25d_active:
+		_update_25d_stage(0.0, true)
+
 	# Mensaje inicial de inicio de pelea
 	if is_pitch_brawl:
-		message_label.text = "¡DUELO EN LA CANCHA!"
-	elif is_ring_fight:
+		message_label.text = "¡PELEA!"
+	elif max_rounds > 1:
 		message_label.text = "ROUND 1\n¡PELEA!"
 	else:
 		message_label.text = "¡PELEA!"
@@ -320,7 +339,11 @@ func _on_arena_exit_pressed() -> void:
 	is_arena_paused = false
 	if get_tree():
 		get_tree().paused = false
-		get_tree().change_scene("res://scenes/MainGame.tscn")
+		var gs = get_node_or_null("/root/GameSettings")
+		if gs and gs.has_method("transition_to_scene"):
+			gs.transition_to_scene("res://scenes/MainGame.tscn", Color(0.0, 0.83, 1.0, 1.0))
+		else:
+			get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_fighter_combo_updated(_fighter, step: int, text: String) -> void:
 	if combo_label and not fight_over:
@@ -355,11 +378,11 @@ func _on_player_fury_changed(new_fury: float, _max_fury: float) -> void:
 func _update_fury_ui(fury_val: float) -> void:
 	if player_fury_label:
 		if fury_val >= 100.0:
-			player_fury_label.text = "¡FURIA LISTA! (A+X / ESPECIAL)"
+			player_fury_label.text = "FURIA MAXIMA  //  A+X"
 			player_fury_label.modulate = Color(1.0, 0.48, 0.14)
 		else:
-			player_fury_label.text = "FURIA: %d%%" % int(fury_val)
-			player_fury_label.modulate = Color(1.0, 0.84, 0.32)
+			player_fury_label.text = "FURIA  %d%%" % int(fury_val)
+			player_fury_label.modulate = Color(1.0, 0.84, 0.34)
 	if _fury_bar_fill:
 		_fury_bar_fill.bg_color = Color("ff4d1a") if fury_val >= 100.0 else Color("f5b700")
 
@@ -376,18 +399,35 @@ func _configure_rival_variety() -> void:
 	_rival_outfit_color = _rival_kit.get("primary", Color(0.75, 0.12, 0.12, 1.0))
 
 	if is_pitch_brawl:
+		# Duelos en cancha: rápidos y explosivos (100 vs 160 HP, daño 100%)
+		player.max_health = 100.0
 		rival.fighter_name = "Rival de Cancha"
 		rival.max_health = 160.0
+		if "combat_damage_scale" in player:
+			player.combat_damage_scale = 1.0
+		if "combat_damage_scale" in rival:
+			rival.combat_damage_scale = 1.0
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.20
 	elif phase == "AMBUSH_J6_BRAWL":
+		# Peleas callejeras (Al mejor de 3 rounds): tácticas e intensas
+		player.max_health = 140.0
 		rival.fighter_name = "Líder de Pandilla (J6)"
-		rival.max_health = 200.0
+		rival.max_health = 240.0
+		if "combat_damage_scale" in player:
+			player.combat_damage_scale = 0.65
+		if "combat_damage_scale" in rival:
+			rival.combat_damage_scale = 0.65
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.45
 	elif phase == "FINAL_BRAWL":
+		player.max_health = 140.0
 		rival.fighter_name = "Campeón Clandestino (J8)"
 		rival.max_health = 220.0
+		if "combat_damage_scale" in player:
+			player.combat_damage_scale = 0.58
+		if "combat_damage_scale" in rival:
+			rival.combat_damage_scale = 0.58
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.60
 	else:
@@ -397,11 +437,18 @@ func _configure_rival_variety() -> void:
 			"As del Callejón", "Retador Élite"
 		]
 		var idx = int(clamp(matchday - 1, 0, street_names.size() - 1))
+		player.max_health = 140.0
 		rival.fighter_name = street_names[idx]
-		rival.max_health = clamp(175.0 + float(matchday - 1) * 7.0, 175.0, 220.0)
+		rival.max_health = clamp(190.0 + float(matchday - 1) * 8.0, 190.0, 246.0)
+		if "combat_damage_scale" in player:
+			player.combat_damage_scale = 0.68
+		if "combat_damage_scale" in rival:
+			rival.combat_damage_scale = 0.68
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.25 + float(matchday - 1) * 0.06
 
+	player.current_health = player.max_health
+	player.health = player.max_health
 	rival.current_health = rival.max_health
 	rival.health = rival.max_health
 
@@ -453,9 +500,9 @@ func _on_rival_health_changed(new_hp: float, _max_hp: float) -> void:
 
 func _update_labels() -> void:
 	if player_hp_label:
-		player_hp_label.text = "%s: %d / %d HP" % [player.fighter_name, int(player.current_health), int(player.max_health)]
+		player_hp_label.text = "%d / %d HP" % [int(player.current_health), int(player.max_health)]
 	if rival_hp_label:
-		rival_hp_label.text = "%s: %d / %d HP" % [rival.fighter_name, int(rival.current_health), int(rival.max_health)]
+		rival_hp_label.text = "%d / %d HP" % [int(rival.current_health), int(rival.max_health)]
 
 func _on_player_died() -> void:
 	_finish_fight(false)
@@ -478,58 +525,65 @@ func _finish_fight(player_won: bool) -> void:
 		if winner.has_method("_play_anim"):
 			winner._play_anim(winner.ANIM_IDLE, true)
 
-	# Si es pelea en el ring con 2 rounds y apenas terminó el Round 1:
-	if is_ring_fight and current_round < max_rounds:
-		if player_won:
-			player_round_wins += 1
-			message_label.text = "¡GANASTE EL ROUND %d!" % current_round
-			message_label.modulate = Color(0.2, 1.0, 0.3)
-		else:
-			rival_round_wins += 1
-			message_label.text = "ROUND %d PERDIDO" % current_round
-			message_label.modulate = Color(1.0, 0.25, 0.25)
-		message_label.visible = true
-		var round_winner = player if player_won else rival
-		if round_winner and is_instance_valid(round_winner) and round_winner.has_method("play_victory_anim"):
-			round_winner.play_victory_anim()
-		_update_round_label()
-
-		# Esperar a que se vea completa la animación caidaatras antes del Round 2
-		yield(get_tree().create_timer(2.8, true), "timeout")
-
-		current_round += 1
-		_update_round_label()
-		if player and is_instance_valid(player) and player.has_method("reset_for_new_round"):
-			player.reset_for_new_round(_player_start_pos, 1)
-			player.set_physics_process(false)
-		if rival and is_instance_valid(rival) and rival.has_method("reset_for_new_round"):
-			rival.reset_for_new_round(_rival_start_pos, -1)
-			rival.set_physics_process(false)
-		_update_labels()
-
-		message_label.text = "ROUND %d" % current_round
-		message_label.modulate = Color(1.0, 0.9, 0.2)
-		message_label.visible = true
-		yield(get_tree().create_timer(1.1, true), "timeout")
-
-		message_label.text = "ROUND %d\n¡PELEA!" % current_round
-		yield(get_tree().create_timer(0.7, true), "timeout")
-
-		message_label.visible = false
-		if player and is_instance_valid(player):
-			player.set_physics_process(true)
-		if rival and is_instance_valid(rival):
-			rival.set_physics_process(true)
-		fight_over = false
-		print("[FightArena] ¡Inicia Round %d de %d!" % [current_round, max_rounds])
-		return
-
-	if is_ring_fight:
+	# Sistema Al Mejor de 3 Rounds (Best of 3) en todas las peleas callejeras
+	if max_rounds > 1:
 		if player_won:
 			player_round_wins += 1
 		else:
 			rival_round_wins += 1
 		_update_round_label()
+
+		var match_decided: bool = (player_round_wins >= rounds_to_win) or (rival_round_wins >= rounds_to_win) or (current_round >= max_rounds)
+		if not match_decided:
+			if player_won:
+				message_label.text = "¡GANASTE EL ROUND %d!" % current_round
+				message_label.modulate = Color(0.2, 1.0, 0.3)
+			else:
+				message_label.text = "ROUND %d PERDIDO" % current_round
+				message_label.modulate = Color(1.0, 0.25, 0.25)
+			message_label.visible = true
+			var round_winner = player if player_won else rival
+			if round_winner and is_instance_valid(round_winner) and round_winner.has_method("play_victory_anim"):
+				round_winner.play_victory_anim()
+
+			# Esperar a que se vea completa la animación caidaatras antes del siguiente round
+			yield(get_tree().create_timer(2.6, true), "timeout")
+
+			current_round += 1
+			_update_round_label()
+			if player and is_instance_valid(player) and player.has_method("reset_for_new_round"):
+				player.reset_for_new_round(_player_start_pos, 1)
+				player.set_physics_process(false)
+			if rival and is_instance_valid(rival) and rival.has_method("reset_for_new_round"):
+				rival.reset_for_new_round(_rival_start_pos, -1)
+				rival.set_physics_process(false)
+			if _stage_25d_active:
+				_update_25d_stage(0.0, true)
+			_update_labels()
+
+			message_label.text = "FINAL ROUND" if current_round == max_rounds else ("ROUND %d" % current_round)
+			message_label.modulate = Color(1.0, 0.85, 0.2)
+			message_label.visible = true
+			yield(get_tree().create_timer(1.0, true), "timeout")
+
+			message_label.text = ("FINAL ROUND\n¡PELEA!" if current_round == max_rounds else ("ROUND %d\n¡PELEA!" % current_round))
+			yield(get_tree().create_timer(0.65, true), "timeout")
+
+			message_label.visible = false
+			if player and is_instance_valid(player):
+				if "intro_lock_timer" in player:
+					player.intro_lock_timer = 0.0
+				player.set_physics_process(true)
+			if rival and is_instance_valid(rival):
+				if "intro_lock_timer" in rival:
+					rival.intro_lock_timer = 0.0
+				if "ai_intro_wait" in rival:
+					rival.ai_intro_wait = 0.35
+				rival.set_physics_process(true)
+			fight_over = false
+			print("[FightArena] ¡Inicia Round %d de %d (%d - %d)!" % [current_round, max_rounds, player_round_wins, rival_round_wins])
+			return
+
 		if player_round_wins != rival_round_wins:
 			player_won = (player_round_wins > rival_round_wins)
 
@@ -674,7 +728,11 @@ func _finish_fight(player_won: bool) -> void:
 
 	# Regresar automáticamente a MainGame.tscn tras esperar la animacion de derrota (caidaatras)
 	yield(get_tree().create_timer(3.0, true), "timeout")
-	get_tree().change_scene("res://scenes/MainGame.tscn")
+	var gs_end = get_node_or_null("/root/GameSettings")
+	if gs_end and gs_end.has_method("transition_to_scene"):
+		gs_end.transition_to_scene("res://scenes/MainGame.tscn", Color(0.0, 0.83, 1.0, 1.0))
+	elif get_tree():
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _swap_to_street_model(fighter_node: Node) -> void:
 	if not fighter_node:
@@ -977,12 +1035,13 @@ func _setup_street_fight_stage() -> void:
 
 	var use_ring: bool = (fight_idx % 2) == 1
 	is_ring_fight = use_ring
-	max_rounds = 2 if use_ring else 1
+	# Todas las peleas callejeras son al mejor de 3 rounds (gana el primero en llegar a 2)
+	max_rounds = 3
+	rounds_to_win = 2
 	current_round = 1
 	player_round_wins = 0
 	rival_round_wins = 0
-	if use_ring:
-		_setup_round_hud()
+	_setup_round_hud()
 	var use_3d_stage: bool = has_node("Arena3DViewportContainer")
 	if use_3d_stage:
 		var arena_3d = get_node("Arena3DViewportContainer")
@@ -1039,20 +1098,25 @@ func _setup_round_hud() -> void:
 	lbl.anchor_top = 0.0
 	lbl.anchor_right = 0.5
 	lbl.anchor_bottom = 0.0
-	lbl.margin_left = -120.0
-	lbl.margin_top = 148.0
-	lbl.margin_right = 120.0
-	lbl.margin_bottom = 172.0
+	lbl.margin_left = -160.0
+	lbl.margin_top = 132.0
+	lbl.margin_right = 160.0
+	lbl.margin_bottom = 156.0
 	lbl.align = Label.ALIGN_CENTER
 	lbl.valign = Label.VALIGN_CENTER
-	lbl.modulate = Color(1.0, 0.92, 0.28, 1.0)
+	lbl.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl.add_color_override("font_color", Color("ffd048"))
+	lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+	lbl.add_constant_override("shadow_offset_x", 1)
+	lbl.add_constant_override("shadow_offset_y", 2)
 	hud_layer.add_child(lbl)
 	round_label = lbl
 	_update_round_label()
 
 func _update_round_label() -> void:
 	if round_label and is_instance_valid(round_label):
-		round_label.text = "ROUND %d / %d  (%d - %d)" % [current_round, max_rounds, player_round_wins, rival_round_wins]
+		var r_txt: String = "FINAL ROUND" if (max_rounds == 3 and current_round == 3) else ("ROUND %d / %d" % [current_round, max_rounds])
+		round_label.text = "%s   |   %d - %d" % [r_txt, player_round_wins, rival_round_wins]
 
 # ---------------------------------------------------------------------------
 # SISTEMA VISUAL 2.5D COMPARTIDO (Luchadores 3D en escenario, sombras, cámara dinámica, chispas y HUD)
@@ -1283,7 +1347,7 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 	var max_y: float = max(p3.y, r3.y)
 	var ko_zoom: float = 0.85 if fight_over else 0.0
 
-	var target_z: float = clamp(4.85 + sep_x * 0.56 + max_y * 0.55 - _cam_zoom_punch - ko_zoom, 4.75, 7.80)
+	var target_z: float = clamp(4.85 + sep_x * 0.56 + max_y * 0.55 - _cam_zoom_punch - ko_zoom, 4.75, 8.75)
 	var target_cam_x: float = clamp(mid_x * 0.86, -3.5, 3.5)
 	var target_cam_y: float = clamp(1.88 + max_y * 0.42 - (0.18 if fight_over else 0.0), 1.62, 2.75)
 
@@ -1415,94 +1479,140 @@ func _spawn_3d_hit_sparks(pos: Vector3, is_blocked: bool, is_heavy: bool) -> voi
 # Estilo visual HUD Tekken 8 / FIFA Street (conservando todos los nodos originales)
 # ---------------------------------------------------------------------------
 func _style_combat_hud() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
 	var top_panel = get_node_or_null("CanvasLayer/TopPanel") as PanelContainer
 	if top_panel:
-		top_panel.margin_top = 40.0
-		top_panel.margin_bottom = 122.0
-		var panel_sb := StyleBoxFlat.new()
-		panel_sb.bg_color = Color(0.04, 0.06, 0.12, 0.84)
-		panel_sb.border_color = Color(0.0, 0.83, 1.0, 0.72)
-		panel_sb.border_width_left = 4
-		panel_sb.border_width_right = 4
-		panel_sb.border_width_top = 2
-		panel_sb.border_width_bottom = 2
-		panel_sb.corner_radius_top_left = 10
-		panel_sb.corner_radius_bottom_right = 10
-		panel_sb.corner_radius_top_right = 4
-		panel_sb.corner_radius_bottom_left = 4
-		panel_sb.content_margin_left = 14
-		panel_sb.content_margin_right = 14
-		panel_sb.content_margin_top = 5
-		panel_sb.content_margin_bottom = 5
-		top_panel.add_stylebox_override("panel", panel_sb)
+		top_panel.margin_left = -450.0
+		top_panel.margin_right = 450.0
+		top_panel.margin_top = 42.0
+		top_panel.margin_bottom = 136.0
+		var empty_sb := StyleBoxEmpty.new()
+		top_panel.add_stylebox_override("panel", empty_sb)
+		var hbox = top_panel.get_node_or_null("HBox") as HBoxContainer
+		if hbox:
+			hbox.add_constant_override("separation", 16)
 		var p_box = top_panel.get_node_or_null("HBox/PlayerBox") as VBoxContainer
 		if p_box:
-			p_box.add_constant_override("separation", 2)
+			p_box.add_constant_override("separation", 3)
 		var r_box = top_panel.get_node_or_null("HBox/RivalBox") as VBoxContainer
 		if r_box:
-			r_box.add_constant_override("separation", 2)
+			r_box.add_constant_override("separation", 3)
 
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.08, 0.11, 0.18, 0.95)
-	bar_bg.border_color = Color(0.24, 0.34, 0.50, 0.85)
-	bar_bg.border_width_left = 1
-	bar_bg.border_width_right = 1
-	bar_bg.border_width_top = 1
-	bar_bg.border_width_bottom = 1
-	bar_bg.corner_radius_top_left = 4
-	bar_bg.corner_radius_top_right = 4
-	bar_bg.corner_radius_bottom_left = 4
-	bar_bg.corner_radius_bottom_right = 4
+	var p_bar_bg := StyleBoxFlat.new()
+	p_bar_bg.bg_color = Color(0.04, 0.07, 0.13, 0.90)
+	p_bar_bg.border_color = Color(0.0, 0.83, 1.0, 0.85)
+	p_bar_bg.border_width_left = 4
+	p_bar_bg.border_width_right = 2
+	p_bar_bg.border_width_top = 2
+	p_bar_bg.border_width_bottom = 2
+	p_bar_bg.corner_radius_top_left = 6
+	p_bar_bg.corner_radius_bottom_right = 6
+	p_bar_bg.corner_radius_top_right = 2
+	p_bar_bg.corner_radius_bottom_left = 2
+
+	var r_bar_bg := p_bar_bg.duplicate()
+	r_bar_bg.border_color = Color(1.0, 0.22, 0.32, 0.85)
+	r_bar_bg.border_width_left = 2
+	r_bar_bg.border_width_right = 4
+	r_bar_bg.corner_radius_top_left = 2
+	r_bar_bg.corner_radius_bottom_right = 2
+	r_bar_bg.corner_radius_top_right = 6
+	r_bar_bg.corner_radius_bottom_left = 6
 
 	if player_hp_bar:
 		_hp_bar_player_fill = StyleBoxFlat.new()
 		_hp_bar_player_fill.bg_color = Color("00d4ff")
 		_hp_bar_player_fill.corner_radius_top_left = 3
-		_hp_bar_player_fill.corner_radius_top_right = 3
-		_hp_bar_player_fill.corner_radius_bottom_left = 3
 		_hp_bar_player_fill.corner_radius_bottom_right = 3
-		player_hp_bar.add_stylebox_override("bg", bar_bg)
+		player_hp_bar.add_stylebox_override("bg", p_bar_bg)
 		player_hp_bar.add_stylebox_override("fg", _hp_bar_player_fill)
-		player_hp_bar.rect_min_size = Vector2(0, 18)
+		player_hp_bar.rect_min_size = Vector2(0, 22)
 		player_hp_bar.percent_visible = false
 
 	if rival_hp_bar:
 		_hp_bar_rival_fill = StyleBoxFlat.new()
 		_hp_bar_rival_fill.bg_color = Color("ff2a4b")
-		_hp_bar_rival_fill.corner_radius_top_left = 3
 		_hp_bar_rival_fill.corner_radius_top_right = 3
 		_hp_bar_rival_fill.corner_radius_bottom_left = 3
-		_hp_bar_rival_fill.corner_radius_bottom_right = 3
-		rival_hp_bar.add_stylebox_override("bg", bar_bg.duplicate())
+		rival_hp_bar.add_stylebox_override("bg", r_bar_bg)
 		rival_hp_bar.add_stylebox_override("fg", _hp_bar_rival_fill)
-		rival_hp_bar.rect_min_size = Vector2(0, 18)
+		rival_hp_bar.rect_min_size = Vector2(0, 22)
 		rival_hp_bar.percent_visible = false
+
+	var f_bar_bg := StyleBoxFlat.new()
+	f_bar_bg.bg_color = Color(0.05, 0.08, 0.14, 0.88)
+	f_bar_bg.border_color = Color(0.95, 0.72, 0.18, 0.55)
+	f_bar_bg.border_width_left = 2
+	f_bar_bg.border_width_right = 1
+	f_bar_bg.border_width_top = 1
+	f_bar_bg.border_width_bottom = 1
+	f_bar_bg.corner_radius_top_left = 3
+	f_bar_bg.corner_radius_bottom_right = 3
 
 	if player_fury_bar:
 		_fury_bar_fill = StyleBoxFlat.new()
 		_fury_bar_fill.bg_color = Color("f5b700")
-		_fury_bar_fill.corner_radius_top_left = 3
-		_fury_bar_fill.corner_radius_top_right = 3
-		_fury_bar_fill.corner_radius_bottom_left = 3
-		_fury_bar_fill.corner_radius_bottom_right = 3
-		player_fury_bar.add_stylebox_override("bg", bar_bg.duplicate())
+		_fury_bar_fill.corner_radius_top_left = 2
+		_fury_bar_fill.corner_radius_bottom_right = 2
+		player_fury_bar.add_stylebox_override("bg", f_bar_bg)
 		player_fury_bar.add_stylebox_override("fg", _fury_bar_fill)
-		player_fury_bar.rect_min_size = Vector2(0, 10)
+		player_fury_bar.rect_min_size = Vector2(0, 9)
 
 	var p_name = get_node_or_null("CanvasLayer/TopPanel/HBox/PlayerBox/PlayerName") as Label
 	if p_name:
-		p_name.add_color_override("font_color", Color("7ce8ff"))
+		var raw_p: String = player.fighter_name if (player and "fighter_name" in player) else "RYU HAYAMA"
+		if gs and "player_name" in gs and gs.player_name != "" and raw_p == "Ryu Hayama":
+			raw_p = gs.player_name if " " in gs.player_name else (gs.player_name + " Hayama" if gs.player_name.to_lower() == "ryu" else gs.player_name)
+		var clean_p: String = gs.sanitize_font_text(raw_p).to_upper() if (gs and gs.has_method("sanitize_font_text")) else raw_p.to_upper()
+		p_name.text = clean_p
+		p_name.add_color_override("font_color", Color("80ecff"))
+		p_name.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+		p_name.add_constant_override("shadow_offset_x", 2)
+		p_name.add_constant_override("shadow_offset_y", 2)
+
 	var r_name = get_node_or_null("CanvasLayer/TopPanel/HBox/RivalBox/RivalName") as Label
 	if r_name:
-		r_name.text = rival.fighter_name.to_upper()
-		r_name.add_color_override("font_color", Color("ff7a8a"))
+		var raw_r: String = rival.fighter_name if (rival and "fighter_name" in rival) else "RIVAL"
+		var clean_r: String = gs.sanitize_font_text(raw_r).to_upper() if (gs and gs.has_method("sanitize_font_text")) else raw_r.to_upper()
+		r_name.text = clean_r
+		r_name.add_color_override("font_color", Color("ff8090"))
+		r_name.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+		r_name.add_constant_override("shadow_offset_x", 2)
+		r_name.add_constant_override("shadow_offset_y", 2)
+
+	if player_hp_label:
+		player_hp_label.add_color_override("font_color", Color(0.86, 0.92, 1.0, 0.92))
+		player_hp_label.align = Label.ALIGN_LEFT
+	if rival_hp_label:
+		rival_hp_label.add_color_override("font_color", Color(0.96, 0.86, 0.88, 0.92))
+		rival_hp_label.align = Label.ALIGN_RIGHT
+
 	var vs_lbl = get_node_or_null("CanvasLayer/TopPanel/HBox/VSLabel") as Label
 	if vs_lbl:
-		vs_lbl.add_color_override("font_color", Color("ffc83d"))
+		vs_lbl.rect_min_size = Vector2(52, 42)
+		vs_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var vs_sb := StyleBoxFlat.new()
+		vs_sb.bg_color = Color(0.05, 0.08, 0.16, 0.94)
+		vs_sb.border_color = Color(1.0, 0.78, 0.24, 0.95)
+		vs_sb.border_width_left = 2
+		vs_sb.border_width_right = 2
+		vs_sb.border_width_top = 2
+		vs_sb.border_width_bottom = 2
+		vs_sb.corner_radius_top_left = 8
+		vs_sb.corner_radius_bottom_right = 8
+		vs_sb.corner_radius_top_right = 2
+		vs_sb.corner_radius_bottom_left = 2
+		vs_lbl.add_stylebox_override("normal", vs_sb)
+		vs_lbl.add_color_override("font_color", Color("ffd048"))
+		vs_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+		vs_lbl.add_constant_override("shadow_offset_x", 1)
+		vs_lbl.add_constant_override("shadow_offset_y", 2)
 
 	var controls_hint = get_node_or_null("CanvasLayer/ControlsHint") as Label
 	if controls_hint:
 		controls_hint.text = ""
 		controls_hint.visible = false
+
+	_update_labels()
 
 

@@ -523,101 +523,250 @@ func _ensure_cinematic_nodes() -> void:
 		card_panel.add_child(card_label)
 		hud_ctrl.add_child(card_panel)
 
-var _brawl_slash_left: ColorRect = null
-var _brawl_slash_right: ColorRect = null
+var _brawl_bar_top: ColorRect = null
+var _brawl_bar_bottom: ColorRect = null
+var _brawl_fade_bg: ColorRect = null
+var _brawl_banner_panel: PanelContainer = null
 var _brawl_curtain_lbl: Label = null
+
+var _ko_panel: PanelContainer = null
+var _ko_label: Label = null
+var _ko_bar: ProgressBar = null
+var _ko_max_time: float = 8.0
+
+var _match_end_backdrop: ColorRect = null
+var _match_end_panel: PanelContainer = null
+var _match_end_continue_btn: Button = null
 
 func _ensure_brawl_curtain() -> void:
 	var hud_ctrl = get_node_or_null("HUDControl")
 	if not hud_ctrl:
 		return
-	if not _brawl_slash_left:
-		_brawl_slash_left = ColorRect.new()
-		_brawl_slash_left.name = "BrawlSlashLeft"
-		_brawl_slash_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_slash_left.color = Color(0.0, 0.83, 1.0, 0.0)
-		_brawl_slash_left.anchor_right = 0.55
-		_brawl_slash_left.anchor_bottom = 1.0
-		_brawl_slash_left.rect_rotation = -6.0
-		_brawl_slash_left.visible = false
-		hud_ctrl.add_child(_brawl_slash_left)
-	if not _brawl_slash_right:
-		_brawl_slash_right = ColorRect.new()
-		_brawl_slash_right.name = "BrawlSlashRight"
-		_brawl_slash_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_slash_right.color = Color(1.0, 0.16, 0.24, 0.0)
-		_brawl_slash_right.anchor_left = 0.45
-		_brawl_slash_right.anchor_right = 1.0
-		_brawl_slash_right.anchor_bottom = 1.0
-		_brawl_slash_right.rect_rotation = -6.0
-		_brawl_slash_right.visible = false
-		hud_ctrl.add_child(_brawl_slash_right)
-	if not _brawl_curtain_lbl:
+	if not _brawl_fade_bg:
+		_brawl_fade_bg = ColorRect.new()
+		_brawl_fade_bg.name = "BrawlFadeBg"
+		_brawl_fade_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_fade_bg.anchor_right = 1.0
+		_brawl_fade_bg.anchor_bottom = 1.0
+		_brawl_fade_bg.color = Color(0.02, 0.04, 0.09, 0.0)
+		_brawl_fade_bg.pause_mode = Node.PAUSE_MODE_PROCESS
+		_brawl_fade_bg.visible = false
+		hud_ctrl.add_child(_brawl_fade_bg)
+	if not _brawl_bar_top:
+		_brawl_bar_top = ColorRect.new()
+		_brawl_bar_top.name = "BrawlLetterboxTop"
+		_brawl_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_bar_top.anchor_right = 1.0
+		_brawl_bar_top.margin_top = 0.0
+		_brawl_bar_top.margin_bottom = 0.0
+		_brawl_bar_top.color = Color(0.03, 0.05, 0.10, 0.96)
+		_brawl_bar_top.pause_mode = Node.PAUSE_MODE_PROCESS
+		_brawl_bar_top.visible = false
+		hud_ctrl.add_child(_brawl_bar_top)
+	if not _brawl_bar_bottom:
+		_brawl_bar_bottom = ColorRect.new()
+		_brawl_bar_bottom.name = "BrawlLetterboxBottom"
+		_brawl_bar_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_bar_bottom.anchor_top = 1.0
+		_brawl_bar_bottom.anchor_right = 1.0
+		_brawl_bar_bottom.anchor_bottom = 1.0
+		_brawl_bar_bottom.margin_top = 0.0
+		_brawl_bar_bottom.margin_bottom = 0.0
+		_brawl_bar_bottom.color = Color(0.03, 0.05, 0.10, 0.96)
+		_brawl_bar_bottom.pause_mode = Node.PAUSE_MODE_PROCESS
+		_brawl_bar_bottom.visible = false
+		hud_ctrl.add_child(_brawl_bar_bottom)
+	if not _brawl_banner_panel:
+		_brawl_banner_panel = PanelContainer.new()
+		_brawl_banner_panel.name = "BrawlBannerPanel"
+		_brawl_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_brawl_banner_panel.anchor_left = 0.5
+		_brawl_banner_panel.anchor_top = 0.5
+		_brawl_banner_panel.anchor_right = 0.5
+		_brawl_banner_panel.anchor_bottom = 0.5
+		_brawl_banner_panel.margin_left = -280.0
+		_brawl_banner_panel.margin_top = -34.0
+		_brawl_banner_panel.margin_right = 280.0
+		_brawl_banner_panel.margin_bottom = 34.0
+		_brawl_banner_panel.pause_mode = Node.PAUSE_MODE_PROCESS
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.04, 0.07, 0.14, 0.94)
+		bsb.border_color = Color(1.0, 0.78, 0.22, 0.95)
+		bsb.border_width_top = 2
+		bsb.border_width_bottom = 2
+		bsb.border_width_left = 6
+		bsb.border_width_right = 6
+		bsb.corner_radius_top_left = 8
+		bsb.corner_radius_bottom_right = 8
+		bsb.content_margin_left = 20
+		bsb.content_margin_right = 20
+		bsb.content_margin_top = 10
+		bsb.content_margin_bottom = 10
+		_brawl_banner_panel.add_stylebox_override("panel", bsb)
+		_brawl_banner_panel.visible = false
+		hud_ctrl.add_child(_brawl_banner_panel)
+
 		_brawl_curtain_lbl = Label.new()
 		_brawl_curtain_lbl.name = "BrawlCurtainLabel"
-		_brawl_curtain_lbl.anchor_left = 0.5
-		_brawl_curtain_lbl.anchor_top = 0.5
-		_brawl_curtain_lbl.anchor_right = 0.5
-		_brawl_curtain_lbl.anchor_bottom = 0.5
-		_brawl_curtain_lbl.margin_left = -320.0
-		_brawl_curtain_lbl.margin_top = -30.0
-		_brawl_curtain_lbl.margin_right = 320.0
-		_brawl_curtain_lbl.margin_bottom = 30.0
 		_brawl_curtain_lbl.align = Label.ALIGN_CENTER
 		_brawl_curtain_lbl.valign = Label.VALIGN_CENTER
-		_brawl_curtain_lbl.text = "¡DUELO EN EL CÉSPED!"
+		_brawl_curtain_lbl.text = "DUELO 1 VS 1 EN LA CANCHA"
 		_brawl_curtain_lbl.add_font_override("font", preload("res://scenes/fonts/MenuTitleFont.tres"))
-		_brawl_curtain_lbl.add_color_override("font_color", Color(1.0, 0.85, 0.2, 1.0))
+		_brawl_curtain_lbl.add_color_override("font_color", Color(1.0, 0.86, 0.24, 1.0))
 		_brawl_curtain_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
 		_brawl_curtain_lbl.add_constant_override("shadow_offset_x", 2)
 		_brawl_curtain_lbl.add_constant_override("shadow_offset_y", 3)
-		_brawl_curtain_lbl.visible = false
-		hud_ctrl.add_child(_brawl_curtain_lbl)
+		_brawl_banner_panel.add_child(_brawl_curtain_lbl)
 
 func play_brawl_transition(banner_text: String = "¡CHISPA EN EL CÉSPED! ¡DUELO 1 VS 1!") -> void:
 	_ensure_cinematic_nodes()
 	_ensure_brawl_curtain()
-	if flash_rect:
-		flash_rect.color = Color(1.0, 1.0, 0.9, 0.75)
-		flash_rect.visible = true
 	if goal_notice_label:
 		goal_notice_label.text = banner_text
-		goal_notice_label.modulate = Color(1.0, 0.85, 0.1)
-		goal_notice_label.visible = true
-	if _brawl_slash_left and _brawl_slash_right and _brawl_curtain_lbl and is_inside_tree():
-		_brawl_slash_left.visible = true
-		_brawl_slash_right.visible = true
-		_brawl_curtain_lbl.visible = true
-		_brawl_slash_left.color.a = 0.65
-		_brawl_slash_right.color.a = 0.65
-		_brawl_curtain_lbl.modulate.a = 1.0
+		goal_notice_label.visible = false
+	if _brawl_curtain_lbl:
+		var gs = get_node_or_null("/root/GameSettings")
+		_brawl_curtain_lbl.text = gs.sanitize_font_text(banner_text) if (gs and gs.has_method("sanitize_font_text")) else banner_text
+	if _brawl_fade_bg and _brawl_bar_top and _brawl_bar_bottom and _brawl_banner_panel and is_inside_tree():
+		_brawl_fade_bg.visible = true
+		_brawl_bar_top.visible = true
+		_brawl_bar_bottom.visible = true
+		_brawl_banner_panel.visible = true
+		_brawl_fade_bg.color.a = 0.0
+		_brawl_bar_top.margin_bottom = 0.0
+		_brawl_bar_bottom.margin_top = 0.0
+		_brawl_banner_panel.modulate.a = 0.0
 		var tw = get_tree().create_tween()
+		tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
 		tw.set_parallel(true)
-		tw.tween_property(_brawl_slash_left, "color:a", 0.0, 0.35)
-		tw.tween_property(_brawl_slash_right, "color:a", 0.0, 0.35)
-		tw.tween_property(_brawl_curtain_lbl, "modulate:a", 0.0, 0.40)
+		tw.tween_property(_brawl_fade_bg, "color:a", 0.72, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_brawl_bar_top, "margin_bottom", 76.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_brawl_bar_bottom, "margin_top", -76.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_brawl_banner_panel, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.set_parallel(false)
-		tw.tween_callback(_brawl_slash_left, "hide")
-		tw.tween_callback(_brawl_slash_right, "hide")
-		tw.tween_callback(_brawl_curtain_lbl, "hide")
+		tw.tween_interval(0.14)
+		tw.set_parallel(true)
+		tw.tween_property(_brawl_banner_panel, "modulate:a", 0.0, 0.16)
+		tw.tween_property(_brawl_fade_bg, "color:a", 0.0, 0.22)
+		tw.tween_property(_brawl_bar_top, "margin_bottom", 0.0, 0.20)
+		tw.tween_property(_brawl_bar_bottom, "margin_top", 0.0, 0.20)
+		tw.set_parallel(false)
+		tw.tween_callback(_brawl_banner_panel, "hide")
+		tw.tween_callback(_brawl_fade_bg, "hide")
+		tw.tween_callback(_brawl_bar_top, "hide")
+		tw.tween_callback(_brawl_bar_bottom, "hide")
 	yield(get_tree().create_timer(0.18, true), "timeout")
-	if flash_rect:
-		flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
 
 func play_brawl_exit_transition() -> void:
 	_ensure_brawl_curtain()
-	if _brawl_slash_left and _brawl_slash_right and is_inside_tree():
-		_brawl_slash_left.visible = true
-		_brawl_slash_right.visible = true
-		_brawl_slash_left.color.a = 0.45
-		_brawl_slash_right.color.a = 0.45
+	if _brawl_fade_bg and is_inside_tree():
+		_brawl_fade_bg.visible = true
+		_brawl_fade_bg.color = Color(0.02, 0.04, 0.09, 0.75)
 		var tw = get_tree().create_tween()
-		tw.set_parallel(true)
-		tw.tween_property(_brawl_slash_left, "color:a", 0.0, 0.30)
-		tw.tween_property(_brawl_slash_right, "color:a", 0.0, 0.30)
-		tw.set_parallel(false)
-		tw.tween_callback(_brawl_slash_left, "hide")
-		tw.tween_callback(_brawl_slash_right, "hide")
+		tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(_brawl_fade_bg, "color:a", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(_brawl_fade_bg, "hide")
+
+func _ensure_ko_indicator() -> void:
+	if _ko_panel and is_instance_valid(_ko_panel):
+		return
+	var hud_ctrl = get_node_or_null("HUDControl")
+	if not hud_ctrl:
+		return
+	_ko_panel = PanelContainer.new()
+	_ko_panel.name = "KOTimerPanel"
+	_ko_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ko_panel.anchor_left = 0.5
+	_ko_panel.anchor_right = 0.5
+	_ko_panel.anchor_top = 0.0
+	_ko_panel.anchor_bottom = 0.0
+	_ko_panel.margin_left = -135.0
+	_ko_panel.margin_top = 56.0
+	_ko_panel.margin_right = 135.0
+	_ko_panel.margin_bottom = 108.0
+	var ksb := StyleBoxFlat.new()
+	ksb.bg_color = Color(0.06, 0.08, 0.14, 0.90)
+	ksb.border_color = Color(1.0, 0.22, 0.28, 0.95)
+	ksb.border_width_left = 4
+	ksb.border_width_right = 2
+	ksb.border_width_top = 2
+	ksb.border_width_bottom = 2
+	ksb.corner_radius_top_left = 8
+	ksb.corner_radius_bottom_right = 8
+	ksb.content_margin_left = 12
+	ksb.content_margin_right = 12
+	ksb.content_margin_top = 6
+	ksb.content_margin_bottom = 6
+	_ko_panel.add_stylebox_override("panel", ksb)
+	_ko_panel.visible = false
+	hud_ctrl.add_child(_ko_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_constant_override("separation", 4)
+	_ko_panel.add_child(vbox)
+
+	_ko_label = Label.new()
+	_ko_label.name = "KOTimerLabel"
+	_ko_label.align = Label.ALIGN_CENTER
+	_ko_label.text = "NOQUEADO  8.0s"
+	_ko_label.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	_ko_label.add_color_override("font_color", Color(1.0, 0.36, 0.36, 1.0))
+	_ko_label.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+	_ko_label.add_constant_override("shadow_offset_x", 1)
+	_ko_label.add_constant_override("shadow_offset_y", 2)
+	vbox.add_child(_ko_label)
+
+	_ko_bar = ProgressBar.new()
+	_ko_bar.name = "KOTimerBar"
+	_ko_bar.rect_min_size = Vector2(0, 10)
+	_ko_bar.min_value = 0.0
+	_ko_bar.max_value = 8.0
+	_ko_bar.value = 0.0
+	_ko_bar.percent_visible = false
+	var kbg := StyleBoxFlat.new()
+	kbg.bg_color = Color(0.12, 0.14, 0.20, 0.95)
+	kbg.corner_radius_top_left = 3
+	kbg.corner_radius_top_right = 3
+	kbg.corner_radius_bottom_left = 3
+	kbg.corner_radius_bottom_right = 3
+	var kfg := StyleBoxFlat.new()
+	kfg.bg_color = Color(1.0, 0.26, 0.30, 1.0)
+	kfg.corner_radius_top_left = 3
+	kfg.corner_radius_top_right = 3
+	kfg.corner_radius_bottom_left = 3
+	kfg.corner_radius_bottom_right = 3
+	_ko_bar.add_stylebox_override("bg", kbg)
+	_ko_bar.add_stylebox_override("fg", kfg)
+	vbox.add_child(_ko_bar)
+
+func _update_ko_indicator() -> void:
+	if match_finished or is_training_mode:
+		if _ko_panel and is_instance_valid(_ko_panel):
+			_ko_panel.visible = false
+		return
+	var tree = get_tree()
+	if not tree:
+		return
+	var players = tree.get_nodes_in_group("player")
+	if players.size() == 0:
+		return
+	var p = players[0]
+	if not is_instance_valid(p) or not ("stun_timer" in p):
+		return
+	var st: float = float(p.stun_timer)
+	if st > 0.01:
+		_ensure_ko_indicator()
+		if st > _ko_max_time:
+			_ko_max_time = st
+		if _ko_panel and _ko_label and _ko_bar:
+			_ko_panel.visible = true
+			_ko_label.text = "NOQUEADO  %.1fs" % st
+			_ko_bar.max_value = max(0.5, _ko_max_time)
+			_ko_bar.value = st
+	else:
+		_ko_max_time = 8.0
+		if _ko_panel and is_instance_valid(_ko_panel):
+			_ko_panel.visible = false
 
 func show_referee_card(card_type: String, msg: String) -> void:
 	_ensure_cinematic_nodes()
@@ -781,6 +930,7 @@ func _process(delta: float) -> void:
 	if not pre_kickoff_wait:
 		real_elapsed_time += delta
 	_update_clock_and_hud()
+	_update_ko_indicator()
 	_check_tactical_rotation()
 
 	# 4. Comprobar si se han cumplido los 90:00 minutos de partido (180 segundos reales)
@@ -932,7 +1082,11 @@ func _on_pause_restart_pressed() -> void:
 
 func _on_pause_exit_pressed() -> void:
 	get_tree().paused = false
-	get_tree().change_scene("res://scenes/MainGame.tscn")
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("transition_to_scene"):
+		gs.transition_to_scene("res://scenes/MainGame.tscn", Color(0.0, 0.83, 1.0, 1.0))
+	else:
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func _on_pause_config_pressed() -> void:
 	var so = get_node_or_null("/root/SettingsOverlay")
@@ -1120,20 +1274,25 @@ func _finish_match_90_minutes() -> void:
 			opp_score = player_goal.fallback_opponent_score
 
 	var result_title = ""
+	var accent_col = Color(0.0, 0.83, 1.0, 1.0)
+	var rewards_summary = ""
 	if p_score > opp_score:
-		result_title = "¡VICTORIA DEL CANTERANO!"
-		goal_notice_label.modulate = Color(0.2, 1.0, 0.3)
+		result_title = "VICTORIA DEL CANTERANO"
+		accent_col = Color(0.22, 0.94, 0.46, 1.0)
+		rewards_summary = "+15 DISCIPLINA   |   +5 COMBATE   |   +$250"
 	elif p_score == opp_score:
-		result_title = "¡EMPATE AL FINAL DE LOS 90 MINUTOS!"
-		goal_notice_label.modulate = Color(1.0, 0.9, 0.2)
+		result_title = "EMPATE AL FINAL DEL PARTIDO"
+		accent_col = Color(1.0, 0.82, 0.22, 1.0)
+		rewards_summary = "+5 DISCIPLINA   |   +$50"
 	else:
-		result_title = "¡DERROTA TRAS EL PITIDO FINAL!"
-		goal_notice_label.modulate = Color(1.0, 0.3, 0.2)
+		result_title = "DERROTA TRAS EL PITIDO FINAL"
+		accent_col = Color(1.0, 0.24, 0.30, 1.0)
+		rewards_summary = "+10 REPUTACION   |   +5 COMBATE   |   +$50"
 
-	goal_notice_label.text = "%s\nMarcador Final: %d - %d (90:00)\nActualizando estadísticas en C++ y regresando..." % [
-		result_title, p_score, opp_score
-	]
-	goal_notice_label.visible = true
+	if goal_notice_label:
+		goal_notice_label.visible = false
+	if _ko_panel and is_instance_valid(_ko_panel):
+		_ko_panel.visible = false
 
 	# 3. Actualizar estadísticas en C++ (apply_match_result)
 	if mechanics and mechanics.has_method("apply_match_result"):
@@ -1176,15 +1335,143 @@ func _finish_match_90_minutes() -> void:
 	if gs and gs.has_method("save_progress"):
 		gs.save_progress(cur_stats)
 
-	print("[PitchHUD] Partido de 90 minutos concluido (%d - %d). Regresando a MainGame tras 2.5s..." % [p_score, opp_score])
-
 	# Evaluar ramas tempranas y transiciones narrativas
 	_evaluate_early_branches_after_match(cur_stats)
 
-	# 4. Regreso a MainGame.tscn tras 2.5 segundos
-	yield(get_tree().create_timer(2.5, true), "timeout")
-	get_tree().paused = false
-	get_tree().change_scene("res://scenes/MainGame.tscn")
+	print("[PitchHUD] Partido de 90 minutos concluido (%d - %d). Pausando y mostrando menú de resultado." % [p_score, opp_score])
+
+	# 4. Pausar el partido y mostrar el menú interactivo de resultado final con botón Continuar
+	if get_tree():
+		get_tree().paused = true
+	_show_match_end_menu(result_title, "CANTERANO   %d  -  %d   RIVAL" % [p_score, opp_score], rewards_summary, accent_col)
+
+func _show_match_end_menu(title_txt: String, score_txt: String, rewards_txt: String, accent_col: Color) -> void:
+	var hud_ctrl = get_node_or_null("HUDControl")
+	if not hud_ctrl:
+		return
+	if _match_end_backdrop and is_instance_valid(_match_end_backdrop):
+		_match_end_backdrop.queue_free()
+	if _match_end_panel and is_instance_valid(_match_end_panel):
+		_match_end_panel.queue_free()
+
+	_match_end_backdrop = ColorRect.new()
+	_match_end_backdrop.name = "MatchEndBackdrop"
+	_match_end_backdrop.anchor_right = 1.0
+	_match_end_backdrop.anchor_bottom = 1.0
+	_match_end_backdrop.color = Color(0.02, 0.04, 0.09, 0.72)
+	_match_end_backdrop.pause_mode = Node.PAUSE_MODE_PROCESS
+	hud_ctrl.add_child(_match_end_backdrop)
+
+	_match_end_panel = PanelContainer.new()
+	_match_end_panel.name = "MatchEndPanel"
+	_match_end_panel.anchor_left = 0.5
+	_match_end_panel.anchor_top = 0.5
+	_match_end_panel.anchor_right = 0.5
+	_match_end_panel.anchor_bottom = 0.5
+	_match_end_panel.margin_left = -280.0
+	_match_end_panel.margin_top = -135.0
+	_match_end_panel.margin_right = 280.0
+	_match_end_panel.margin_bottom = 135.0
+	_match_end_panel.pause_mode = Node.PAUSE_MODE_PROCESS
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.08, 0.15, 0.96)
+	sb.border_color = accent_col
+	sb.border_width_left = 5
+	sb.border_width_right = 2
+	sb.border_width_top = 2
+	sb.border_width_bottom = 2
+	sb.corner_radius_top_left = 12
+	sb.corner_radius_bottom_right = 12
+	sb.corner_radius_top_right = 4
+	sb.corner_radius_bottom_left = 4
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	_match_end_panel.add_stylebox_override("panel", sb)
+	hud_ctrl.add_child(_match_end_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_constant_override("separation", 14)
+	vbox.alignment = BoxContainer.ALIGN_CENTER
+	_match_end_panel.add_child(vbox)
+
+	var lbl_tag := Label.new()
+	lbl_tag.text = "FINAL DEL PARTIDO  //  90:00"
+	lbl_tag.align = Label.ALIGN_CENTER
+	lbl_tag.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl_tag.add_color_override("font_color", Color(0.65, 0.78, 0.92, 0.9))
+	vbox.add_child(lbl_tag)
+
+	var lbl_title := Label.new()
+	lbl_title.text = title_txt
+	lbl_title.align = Label.ALIGN_CENTER
+	lbl_title.add_font_override("font", preload("res://scenes/fonts/MenuTitleFont.tres"))
+	lbl_title.add_color_override("font_color", accent_col)
+	lbl_title.add_color_override("font_color_shadow", Color(0, 0, 0, 0.9))
+	lbl_title.add_constant_override("shadow_offset_x", 2)
+	lbl_title.add_constant_override("shadow_offset_y", 2)
+	vbox.add_child(lbl_title)
+
+	var lbl_score := Label.new()
+	lbl_score.text = score_txt
+	lbl_score.align = Label.ALIGN_CENTER
+	lbl_score.add_font_override("font", preload("res://scenes/fonts/MenuTitleFont.tres"))
+	lbl_score.add_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+	vbox.add_child(lbl_score)
+
+	var lbl_rew := Label.new()
+	lbl_rew.text = rewards_txt
+	lbl_rew.align = Label.ALIGN_CENTER
+	lbl_rew.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	lbl_rew.add_color_override("font_color", Color(1.0, 0.86, 0.36, 1.0))
+	vbox.add_child(lbl_rew)
+
+	var spacer := Control.new()
+	spacer.rect_min_size = Vector2(0, 4)
+	vbox.add_child(spacer)
+
+	var btn := Button.new()
+	btn.name = "MatchEndContinueButton"
+	btn.text = "CONTINUAR AL MENU"
+	btn.rect_min_size = Vector2(260, 44)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.pause_mode = Node.PAUSE_MODE_PROCESS
+	btn.add_font_override("font", preload("res://scenes/fonts/BodyGamesFont.tres"))
+	var btn_norm := StyleBoxFlat.new()
+	btn_norm.bg_color = Color(0.09, 0.14, 0.24, 0.96)
+	btn_norm.border_color = accent_col
+	btn_norm.border_width_left = 4
+	btn_norm.border_width_right = 2
+	btn_norm.border_width_top = 2
+	btn_norm.border_width_bottom = 2
+	btn_norm.corner_radius_top_left = 8
+	btn_norm.corner_radius_bottom_right = 8
+	var btn_foc := btn_norm.duplicate()
+	btn_foc.bg_color = Color(0.14, 0.24, 0.38, 1.0)
+	btn_foc.border_color = Color(1.0, 0.85, 0.24, 1.0)
+	btn.add_stylebox_override("normal", btn_norm)
+	btn.add_stylebox_override("hover", btn_foc)
+	btn.add_stylebox_override("focus", btn_foc)
+	btn.add_stylebox_override("pressed", btn_foc)
+	btn.add_color_override("font_color", Color(0.95, 0.98, 1.0, 1.0))
+	btn.add_color_override("font_color_focus", Color(1.0, 0.90, 0.32, 1.0))
+	btn.add_color_override("font_color_hover", Color(1.0, 0.90, 0.32, 1.0))
+	btn.connect("pressed", self, "_on_match_end_continue_pressed")
+	vbox.add_child(btn)
+	_match_end_continue_btn = btn
+	btn.call_deferred("grab_focus")
+
+func _on_match_end_continue_pressed() -> void:
+	if _match_end_continue_btn and is_instance_valid(_match_end_continue_btn):
+		_match_end_continue_btn.disabled = true
+	if get_tree():
+		get_tree().paused = false
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("transition_to_scene"):
+		gs.transition_to_scene("res://scenes/MainGame.tscn", Color(0.0, 0.83, 1.0, 1.0))
+	elif get_tree():
+		get_tree().change_scene("res://scenes/MainGame.tscn")
 
 func finish_match_disqualification() -> void:
 	match_finished = true
