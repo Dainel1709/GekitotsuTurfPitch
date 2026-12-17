@@ -252,15 +252,15 @@ const SPECIAL_ATTACK_DATA = {
 	"name": "Gekitotsu Breaker",
 	"damage": 55.0,
 	"cooldown": 0.58,
-	"active_start": 0.18,
-	"active_end": 0.31,
+	"active_start": 0.16,
+	"active_end": 0.30,
 	"cancel_start": 0.55,
-	"anim_seek": 0.86,
-	"anim_speed": 2.5,
-	"hb_x": 72.0, "hb_y": -62.0, "hb_w": 86.0, "hb_h": 52.0,
+	"anim_seek": 0.0,
+	"anim_speed": 1.25,
+	"hb_x": 58.0, "hb_y": -62.0, "hb_w": 82.0, "hb_h": 56.0,
 	"knockback": 520.0,
 	"bounce_y": -220.0,
-	"advance": 30.0,
+	"advance": 38.0,
 	"hitstun": 0.45,
 	"blockstun": 0.22,
 	"block_pushback": 220.0,
@@ -377,6 +377,9 @@ var ai_aggression:        float   = 1.0
 var ai_difficulty:        float   = 0.5  # 0.0 = novato (J1), 1.0 = jefe/élite (J8)
 var ai_intro_wait:        float   = 0.0
 var intro_lock_timer:     float   = 0.0
+var cinematic_locked:     bool    = false
+var knockdown_timer:      float   = 0.0
+var getup_timer:          float   = 0.0
 var ai_attack_burst:      int     = 0
 var ai_space_cooldown:    float   = 0.0
 var whiff_recovery_timer: float   = 0.0
@@ -435,12 +438,16 @@ const ANIM_PUNCH_MID   = "golpemedio"
 const ANIM_HEAVY       = "golpe_pesado"
 const ANIM_KICK        = "patada"
 const ANIM_AIR_ATTACK  = "ataque_aereo"
-const ANIM_SPECIAL     = "especial_furia"
+const ANIM_SPECIAL          = "especial_furia"
+const ANIM_FURIA_GRAB_START = "furia_grab_start"
+const ANIM_FURIA_GRAB_ATK   = "furia_grab_atk"
+const ANIM_FURIA_GRAB_VIC   = "furia_grab_vic"
 const ANIM_DODGE_FWD   = "esquive_adelante"
 const ANIM_DODGE_BACK  = "esquive_atras"
 const ANIM_GUARD       = "guardia"
 const ANIM_BLOCK_HIT   = "bloqueo_impacto"
-const ANIM_KO          = "caidaatras"
+const ANIM_KO               = "caidaatras"
+const ANIM_GETUP            = "levantarse"
 const ANIM_HIT_LIGHT   = "recibirgolpemedioarriba"
 const ANIM_HIT_KICK    = "recibirgolpemedio"
 const ANIM_HIT_HEAVY   = "recibirgolpecara"
@@ -649,12 +656,16 @@ func _setup_ext_animations() -> void:
 		ANIM_HEAVY:       "res://assets/animations/golpe_pesado.glb",
 		ANIM_KICK:        "res://assets/animations/patada.glb",
 		ANIM_AIR_ATTACK:  "res://assets/animations/ataque_aereo.glb",
-		ANIM_SPECIAL:     "res://assets/animations/especial_furia.glb",
+		ANIM_SPECIAL:          "res://assets/animations/especial_furia.glb",
+		ANIM_FURIA_GRAB_START: "res://assets/animations/furia_grab_start.glb",
+		ANIM_FURIA_GRAB_ATK:   "res://assets/animations/furia_grab_atk.glb",
+		ANIM_FURIA_GRAB_VIC:   "res://assets/animations/furia_grab_vic.glb",
 		ANIM_DODGE_FWD:   "res://assets/animations/esquive_adelante.glb",
 		ANIM_DODGE_BACK:  "res://assets/animations/esquive_atras.glb",
 		ANIM_GUARD:       "res://assets/animations/guardia.glb",
 		ANIM_BLOCK_HIT:   "res://assets/animations/bloqueo_impacto.glb",
-		ANIM_KO:          "res://assets/animations/caidaatras.glb",
+		ANIM_KO:               "res://assets/animations/caidaatras.glb",
+		ANIM_GETUP:            "res://assets/animations/futbol_levantarse.glb",
 		ANIM_HIT_LIGHT:   "res://assets/animations/recibirgolpemedioarriba.glb",
 		ANIM_HIT_KICK:    "res://assets/animations/recibirgolpemedio.glb",
 		ANIM_HIT_HEAVY:   "res://assets/animations/recibirgolpecara.glb",
@@ -756,6 +767,50 @@ func _play_attack_anim(anim_name: String, speed_scale: float, duration: float, s
 		_ext_anim_player.play(anim_name, 0.04, speed_scale)
 		if start_offset > 0.0:
 			_ext_anim_player.seek(start_offset, true)
+
+func start_knockdown(lie_duration: float = 0.78) -> void:
+	if is_dead:
+		return
+	knockdown_timer = max(0.1, lie_duration)
+	getup_timer = 0.0
+	hitstun_timer = 0.0
+	blockstun_timer = 0.0
+	dodge_timer = 0.0
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	is_blocking = false
+	clear_input_buffer()
+	_change_state(FighterState.HITSTUN, true)
+	if _ext_anim_player and _ext_anim_player.has_animation(ANIM_GETUP):
+		set_cinematic_pose_clip(ANIM_GETUP, 0.0)
+	else:
+		_play_anim(ANIM_KO, true)
+
+func apply_cinematic_chip_damage(amount: float) -> float:
+	if is_dead or amount <= 0.0:
+		return 0.0
+	var actual: float = min(amount, max(0.0, current_health - 1.0))
+	if actual <= 0.0:
+		return 0.0
+	current_health -= actual
+	health = current_health
+	emit_signal("health_changed", current_health, max_health)
+	_flash_color(Color(1.0, 0.35, 0.25, 1.0), 0.07)
+	return actual
+
+func set_cinematic_pose_clip(anim_name: String, time_sec: float) -> void:
+	if not _ext_anim_player or not is_instance_valid(_ext_anim_player):
+		return
+	if not _ext_anim_player.has_animation(anim_name):
+		return
+	_current_anim = anim_name
+	if _ext_anim_player.current_animation != anim_name:
+		_ext_anim_player.stop(true)
+		_ext_anim_player.play(anim_name, 0.0, 1.0)
+	_ext_anim_player.playback_speed = 0.0
+	var anim_res: Animation = _ext_anim_player.get_animation(anim_name)
+	var max_t: float = anim_res.length if anim_res else time_sec
+	_ext_anim_player.seek(clamp(time_sec, 0.0, max_t), true)
 
 # Reproduce la reacción de impacto absorbido en guardia (blockstun)
 func _play_block_hit_anim() -> void:
@@ -946,6 +1001,44 @@ func _physics_process(delta: float) -> void:
 		if global_position.y > ground_y:
 			global_position.y = ground_y
 			velocity.y = 0.0
+		return
+
+	if cinematic_locked:
+		velocity = Vector2.ZERO
+		knockback_velocity = Vector2.ZERO
+		is_blocking = false
+		clear_input_buffer()
+		return
+
+	if knockdown_timer > 0.0:
+		knockdown_timer = max(0.0, knockdown_timer - delta)
+		velocity = Vector2.ZERO
+		knockback_velocity = Vector2.ZERO
+		is_blocking = false
+		clear_input_buffer()
+		if knockdown_timer <= 0.0:
+			getup_timer = 0.90
+			if _ext_anim_player and is_instance_valid(_ext_anim_player) and _ext_anim_player.has_animation(ANIM_GETUP):
+				_ext_anim_player.stop(true)
+				_ext_anim_player.playback_speed = 1.0
+				_ext_anim_player.play(ANIM_GETUP, 0.05, 1.45)
+				_current_anim = ANIM_GETUP
+			else:
+				getup_timer = 0.0
+				_change_state(FighterState.IDLE, true)
+				_play_anim(ANIM_IDLE, true)
+		return
+
+	if getup_timer > 0.0:
+		getup_timer = max(0.0, getup_timer - delta)
+		velocity = Vector2.ZERO
+		knockback_velocity = Vector2.ZERO
+		is_blocking = false
+		clear_input_buffer()
+		if getup_timer <= 0.0:
+			_auto_face_opponent()
+			_change_state(FighterState.IDLE, true)
+			_play_anim(ANIM_IDLE, true)
 		return
 
 	# Capturar entradas incluso durante hitstop para que pulsar en impacto entre al buffer
@@ -1869,6 +1962,10 @@ func _try_resolve_active_attack_hit() -> bool:
 			shake     = 12.0
 			fury_gain = 0.0
 			print("[%s] ¡¡¡GEKITOTSU BREAKER IMPACTÓ SOBRE %s!!!" % [fighter_name, opponent.fighter_name])
+			var arena_node = get_parent()
+			if not opponent.is_jumping and arena_node and arena_node.has_method("start_fury_cinematic"):
+				if arena_node.start_fury_cinematic(self, opponent, dmg, kb, stun, stop, bounce_y):
+					return true
 		elif attack_id == "heavy":
 			hit_anim  = ANIM_HIT_HEAVY
 			shake     = 8.0
@@ -2017,7 +2114,9 @@ func _execute_special_attack() -> void:
 	emit_signal("special_attack_executed")
 
 	_begin_attack("special", data, -1, 0.34)
-	_play_attack_anim(ANIM_SPECIAL, float(data.get("anim_speed", 2.5)), 0.64, float(data.get("anim_seek", 0.86)))
+	var grab_anim: String = ANIM_FURIA_GRAB_START if (_ext_anim_player and _ext_anim_player.has_animation(ANIM_FURIA_GRAB_START)) else ANIM_SPECIAL
+	var grab_seek: float = 0.0 if grab_anim == ANIM_FURIA_GRAB_START else 0.86
+	_play_attack_anim(grab_anim, float(data.get("anim_speed", 1.65)), 0.50, grab_seek)
 	_reset_combo()
 	_apply_micro_advance(float(data["advance"]))
 	_flash_color(Color(1.0, 0.75, 0.1, 1.0), 0.15)
@@ -2080,7 +2179,7 @@ func _reset_combo() -> void:
 # Recibir daño
 # ---------------------------------------------------------------------------
 func take_damage(amount: float, knockback: float = 0.0, hitstun: float = 0.24, attacker_facing: int = 0, bounce_y: float = 0.0, hit_anim: String = "", blockstun: float = 0.10, block_pushback: float = 85.0) -> void:
-	if is_dead:
+	if is_dead or knockdown_timer > 0.0 or getup_timer > 0.0:
 		return
 
 	var push_dir: int = attacker_facing

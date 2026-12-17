@@ -5,6 +5,8 @@ const KitPalette = preload("res://scripts/KitPaletteManager.gd")
 signal brawl_finished(player_won)
 
 var is_pitch_brawl: bool = false
+var pitch_player_kit: Dictionary = {}
+var pitch_rival_kit: Dictionary = {}
 
 # Sin anotación de tipo para evitar errores de cast de Godot 3.6 antes del set_script()
 onready var player = $Player
@@ -63,6 +65,36 @@ var _hp_bar_player_fill: StyleBoxFlat = null
 var _hp_bar_rival_fill: StyleBoxFlat = null
 var _fury_bar_fill: StyleBoxFlat = null
 var show_hitbox_debug: bool = false
+const FURY_CINE_LATCH_DUR: float = 0.36
+const FURY_CINE_HITS = [
+	{"t": 0.33, "frac": 0.25, "shake": 9.0,  "hx": 0.25, "hy": 1.48}, # f=44 golpe cabeza/nuca
+	{"t": 1.53, "frac": 0.25, "shake": 10.5, "hx": 0.35, "hy": 0.95}, # f=80 golpe agachado
+	{"t": 2.47, "frac": 0.25, "shake": 12.5, "hx": 0.30, "hy": 1.38}, # f=108 gancho izquierdo al rostro
+]
+var _fury_cine_active: bool = false
+var _fury_cine_t: float = 0.0
+var _fury_cine_latch_t: float = 0.0
+var _fury_cine_atk = null
+var _fury_cine_vic = null
+var _fury_cine_dir: int = 1
+var _fury_cine_anchor_x3: float = 0.0
+var _fury_cine_atk_start_x3: float = 0.0
+var _fury_cine_vic_start_x3: float = 0.0
+var _fury_cine_atk_hip_start: Vector3 = Vector3.ZERO
+var _fury_cine_vic_hip_start: Vector3 = Vector3.ZERO
+var _fury_cine_atk_hip_end: Vector3 = Vector3.ZERO
+var _fury_cine_vic_hip_end: Vector3 = Vector3.ZERO
+var _fury_cine_atk_start_yaw: float = 90.0
+var _fury_cine_vic_start_yaw: float = -90.0
+var _fury_cine_payload: Dictionary = {}
+var _fury_cine_dmg_dealt: float = 0.0
+var _fury_cine_slam_applied: bool = false
+var _fury_cine_beat_stage: int = 0
+var _cine_layer: CanvasLayer = null
+var _cine_bar_top: ColorRect = null
+var _cine_bar_bot: ColorRect = null
+var _cine_flash: ColorRect = null
+var _cine_saved_hud: Dictionary = {}
 var _hitbox_debug_ctrl: Control = null
 
 func _ready() -> void:
@@ -243,6 +275,9 @@ func _process(delta: float) -> void:
 			else:
 				shake_intensity = 0.0
 
+	if _fury_cine_active and not is_arena_paused:
+		_update_fury_cinematic(delta)
+
 	# Sincronización 2.5D en vivo (luchadores, sombras, cámara dinámica, furia y destellos)
 	if _stage_25d_active:
 		_update_25d_stage(delta)
@@ -389,6 +424,8 @@ func toggle_arena_pause() -> void:
 			rival.clear_input_buffer()
 	if _unified_pause:
 		_unified_pause.set_open(is_arena_paused)
+	if _cine_layer and is_instance_valid(_cine_layer):
+		_cine_layer.layer = 45 if is_arena_paused else 100
 
 func _on_input_device_changed(_dev: String) -> void:
 	_update_arena_controls_label()
@@ -402,6 +439,8 @@ func _on_arena_controls_pressed() -> void:
 	_update_arena_controls_label()
 
 func _on_arena_restart_pressed() -> void:
+	if _fury_cine_active:
+		_finish_fury_cinematic()
 	is_arena_paused = false
 	if get_tree():
 		get_tree().paused = false
@@ -476,7 +515,13 @@ func _configure_rival_variety() -> void:
 	elif gs and gs.has_method("load_progress"):
 		matchday = int(gs.load_progress().get("matchday", 1))
 
-	_rival_kit = KitPalette.get_random_street_kit(phase, is_pitch_brawl)
+	if is_pitch_brawl:
+		if pitch_player_kit.empty():
+			var academy = gs.academy_name if (gs and "academy_name" in gs) else ""
+			pitch_player_kit = KitPalette.get_academy_kit(academy) if academy != "" else KitPalette.get_ryu_default_kit()
+		_rival_kit = pitch_rival_kit.duplicate() if not pitch_rival_kit.empty() else KitPalette.get_rival_kit(matchday, pitch_player_kit)
+	else:
+		_rival_kit = KitPalette.get_random_street_kit(phase, false)
 	_rival_outfit_color = _rival_kit.get("primary", Color(0.75, 0.12, 0.12, 1.0))
 
 	var t_day: float = clamp(float(matchday - 1) / 7.0, 0.0, 1.0)
@@ -592,9 +637,9 @@ func _on_rival_health_changed(new_hp: float, _max_hp: float) -> void:
 
 func _update_labels() -> void:
 	if player_hp_label:
-		player_hp_label.text = "%d / %d HP" % [int(player.current_health), int(player.max_health)]
+		player_hp_label.text = "%d / %d HP" % [int(ceil(max(0.0, player.current_health))), int(round(player.max_health))]
 	if rival_hp_label:
-		rival_hp_label.text = "%d / %d HP" % [int(rival.current_health), int(rival.max_health)]
+		rival_hp_label.text = "%d / %d HP" % [int(ceil(max(0.0, rival.current_health))), int(round(rival.max_health))]
 
 func _on_player_died() -> void:
 	_finish_fight(false)
@@ -863,8 +908,8 @@ func _apply_player_model_materials() -> void:
 	var model_root = p_vp.get_node_or_null("ModelRoot")
 	if not model_root:
 		return
-	# El player mantiene siempre sus colores básicos característicos (sin aleatoriedad)
-	var kit = KitPalette.get_ryu_default_kit()
+	# En duelos de cancha conserva el kit del equipo/academia; en callejera usa el kit base de Ryu
+	var kit: Dictionary = pitch_player_kit if (is_pitch_brawl and not pitch_player_kit.empty()) else KitPalette.get_ryu_default_kit()
 	KitPalette.apply_toon_kit(model_root, kit, true, not is_pitch_brawl)
 
 # ---------------------------------------------------------------------------
@@ -880,7 +925,7 @@ func _apply_rival_model_materials() -> void:
 		return
 
 	if _rival_kit.empty():
-		_rival_kit = KitPalette.get_random_street_kit("LEAGUE", is_pitch_brawl)
+		_rival_kit = KitPalette.get_rival_kit(1, pitch_player_kit) if is_pitch_brawl else KitPalette.get_random_street_kit("LEAGUE", false)
 	KitPalette.apply_toon_kit(model_root, _rival_kit, true, not is_pitch_brawl)
 	print("[FightArena] Shader Toon y paleta callejera aplicados al modelo 3D del Rival.")
 
@@ -1735,6 +1780,69 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 	if not is_instance_valid(pf) or not is_instance_valid(rf):
 		return
 
+	if _fury_cine_active:
+		var yaw_c: float = 90.0 * float(_fury_cine_dir)
+		var lp: float = clamp(_fury_cine_latch_t / FURY_CINE_LATCH_DUR, 0.0, 1.0)
+		var ls: float = lp * lp * (3.0 - 2.0 * lp)
+		var atk_d: Dictionary = p_data if _fury_cine_atk == player else r_data
+		var vic_d: Dictionary = r_data if _fury_cine_vic == rival else p_data
+		var cur_atk_yaw: float = lerp(_fury_cine_atk_start_yaw, yaw_c, ls)
+		var cur_vic_yaw: float = lerp(_fury_cine_vic_start_yaw, yaw_c, ls)
+		atk_d["model"].rotation_degrees.y = cur_atk_yaw
+		vic_d["model"].rotation_degrees.y = cur_vic_yaw
+		if ls < 1.0:
+			# Compensar el offset de cadera del clip t=0 para que ambos giren sobre su propio eje (sin orbitar en círculo)
+			var hip_off_atk := Vector3(0.26, 0.0, -0.31) * STAGE_25D_FIGHTER_SCALE
+			var hip_off_vic := Vector3(-0.26, 0.0, 0.31) * STAGE_25D_FIGHTER_SCALE
+			var des_atk: Vector3 = _fury_cine_atk_hip_start.linear_interpolate(_fury_cine_atk_hip_end, ls)
+			var des_vic: Vector3 = _fury_cine_vic_hip_start.linear_interpolate(_fury_cine_vic_hip_end, ls)
+			atk_d["root"].translation = des_atk - hip_off_atk.rotated(Vector3.UP, deg2rad(cur_atk_yaw))
+			vic_d["root"].translation = des_vic - hip_off_vic.rotated(Vector3.UP, deg2rad(cur_vic_yaw))
+		else:
+			atk_d["root"].translation = Vector3(_fury_cine_anchor_x3, 0.0, 0.0)
+			vic_d["root"].translation = Vector3(_fury_cine_anchor_x3, 0.0, 0.0)
+		for entry_c in [p_data, r_data]:
+			entry_c["holder"].translation = Vector3.ZERO
+			entry_c["shadow"].visible = false
+			entry_c["fury_ring"].visible = false
+		if _impact_flash_light and is_instance_valid(_impact_flash_light):
+			if _impact_flash_timer > 0.0:
+				_impact_flash_timer = max(0.0, _impact_flash_timer - delta)
+				_impact_flash_light.light_energy = lerp(0.0, 6.5, _impact_flash_timer / 0.14)
+				if _impact_flash_timer <= 0.0:
+					_impact_flash_light.visible = false
+		# Cámara estrictamente 2.5D frontal: solo zoom in/out y shake (sin revelar lados/trasera del escenario)
+		var prog: float = clamp(_fury_cine_t / 4.85, 0.0, 1.0)
+		var focus_x: float = _fury_cine_anchor_x3 + float(_fury_cine_dir) * lerp(0.0, 0.78, prog)
+		var cz: float = 4.05
+		var cy: float = 1.62
+		var ly: float = 1.08
+		if _fury_cine_t < 0.65:
+			cz = lerp(5.15, 3.85, _fury_cine_t / 0.65)
+		elif _fury_cine_t < 4.15:
+			cz = 4.05
+		elif _fury_cine_t < 4.85:
+			var ts: float = (_fury_cine_t - 4.15) / 0.70
+			cz = lerp(4.05, 4.55, ts)
+			cy = lerp(1.62, 1.48, ts)
+			ly = lerp(1.08, 0.88, ts)
+		else:
+			var te: float = clamp((_fury_cine_t - 4.85) / 0.55, 0.0, 1.0)
+			cz = lerp(3.90, 5.20, te)
+			cy = lerp(1.48, 1.78, te)
+			ly = lerp(0.88, 1.16, te)
+		var tc := Vector3(clamp(focus_x * 0.86, -3.2, 3.2), cy, cz)
+		var tl := Vector3(clamp(focus_x, -3.5, 3.5), ly, -0.25)
+		var sm_c: float = clamp(7.5 * delta, 0.0, 1.0)
+		_cam_25d_pos = _cam_25d_pos.linear_interpolate(tc, sm_c)
+		_cam_25d_look = _cam_25d_look.linear_interpolate(tl, sm_c)
+		var sh_c := Vector3.ZERO
+		if shake_intensity > 0.08:
+			var amp_c: float = shake_intensity * 0.018
+			sh_c = Vector3(rand_range(-amp_c, amp_c), rand_range(-amp_c, amp_c), 0.0)
+		_arena_3d_cam.look_at_from_position(_cam_25d_pos + sh_c, _cam_25d_look + sh_c * 0.4, Vector3.UP)
+		return
+
 	var p3: Vector3 = _to_stage_3d_pos(pf.global_position, pf.ground_y)
 	var r3: Vector3 = _to_stage_3d_pos(rf.global_position, rf.ground_y)
 
@@ -1835,8 +1943,246 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 	_arena_3d_cam.look_at_from_position(_cam_25d_pos + shake_3d, _cam_25d_look + shake_3d * 0.4, Vector3.UP)
 
 func _on_special_attack_executed() -> void:
-	_cam_zoom_punch = max(_cam_zoom_punch, 0.95)
-	trigger_camera_shake(7.0)
+	_cam_zoom_punch = max(_cam_zoom_punch, 0.65)
+	trigger_camera_shake(5.0)
+
+func _exit_tree() -> void:
+	if get_tree() and get_tree().root and get_tree().root.has_meta("gtp_cinematic_active"):
+		get_tree().root.remove_meta("gtp_cinematic_active")
+		var sh = get_node_or_null("/root/PlayerStatsHUD")
+		if sh and sh.has_method("refresh_stats"):
+			sh.refresh_stats()
+
+func _set_cinematic_hud_mode(active: bool) -> void:
+	var p_box = get_node_or_null("CanvasLayer/TopPanel/HBox/PlayerBox")
+	var vs_lbl = get_node_or_null("CanvasLayer/TopPanel/HBox/VSLabel")
+	var r_name = get_node_or_null("CanvasLayer/TopPanel/HBox/RivalBox/RivalName")
+	var banner = get_node_or_null("CanvasLayer/BrawlBanner")
+	var hint = get_node_or_null("CanvasLayer/ControlsHint")
+	if active:
+		_cine_saved_hud = {
+			"banner": banner.visible if banner else false,
+			"hint": hint.visible if hint else false,
+			"round": round_label.visible if (round_label and is_instance_valid(round_label)) else false,
+		}
+		if p_box: p_box.modulate.a = 0.0
+		if vs_lbl: vs_lbl.modulate.a = 0.0
+		if r_name: r_name.modulate.a = 0.0
+		if banner: banner.visible = false
+		if hint: hint.visible = false
+		if round_label and is_instance_valid(round_label): round_label.visible = false
+		if message_label: message_label.visible = false
+		if combo_label: combo_label.visible = false
+		if get_tree() and get_tree().root:
+			get_tree().root.set_meta("gtp_cinematic_active", true)
+	else:
+		if p_box: p_box.modulate.a = 1.0
+		if vs_lbl: vs_lbl.modulate.a = 1.0
+		if r_name: r_name.modulate.a = 1.0
+		if banner and _cine_saved_hud.has("banner"): banner.visible = bool(_cine_saved_hud["banner"])
+		if hint and _cine_saved_hud.has("hint"): hint.visible = bool(_cine_saved_hud["hint"])
+		if round_label and is_instance_valid(round_label) and _cine_saved_hud.has("round"):
+			round_label.visible = bool(_cine_saved_hud["round"])
+		if message_label and not fight_over:
+			message_label.visible = false
+		_cine_saved_hud.clear()
+		if get_tree() and get_tree().root and get_tree().root.has_meta("gtp_cinematic_active"):
+			get_tree().root.remove_meta("gtp_cinematic_active")
+	var sh = get_node_or_null("/root/PlayerStatsHUD")
+	if sh and sh.has_method("refresh_stats"):
+		sh.refresh_stats()
+
+func _ensure_cine_overlay() -> void:
+	if _cine_layer and is_instance_valid(_cine_layer):
+		return
+	_cine_layer = CanvasLayer.new()
+	_cine_layer.name = "CinematicLetterboxLayer"
+	_cine_layer.layer = 100
+	_cine_layer.pause_mode = Node.PAUSE_MODE_PROCESS
+	add_child(_cine_layer)
+	_cine_flash = ColorRect.new()
+	_cine_flash.color = Color(1.0, 0.95, 0.85, 0.0)
+	_cine_flash.anchor_right = 1.0
+	_cine_flash.anchor_bottom = 1.0
+	_cine_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cine_layer.add_child(_cine_flash)
+	_cine_bar_top = ColorRect.new()
+	_cine_bar_top.color = Color(0.0, 0.0, 0.0, 0.98)
+	_cine_bar_top.anchor_right = 1.0
+	_cine_bar_top.margin_bottom = 0.0
+	_cine_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cine_layer.add_child(_cine_bar_top)
+	_cine_bar_bot = ColorRect.new()
+	_cine_bar_bot.color = Color(0.0, 0.0, 0.0, 0.98)
+	_cine_bar_bot.anchor_top = 1.0
+	_cine_bar_bot.anchor_right = 1.0
+	_cine_bar_bot.anchor_bottom = 1.0
+	_cine_bar_bot.margin_top = 0.0
+	_cine_bar_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cine_layer.add_child(_cine_bar_bot)
+
+func start_fury_cinematic(attacker, victim, dmg: float, kb: float, stun: float, stop: float, bounce_y: float) -> bool:
+	if _fury_cine_active or not _stage_25d_active or not is_instance_valid(attacker) or not is_instance_valid(victim):
+		return false
+	if not attacker._ext_anim_player or not attacker._ext_anim_player.has_animation("furia_grab_atk"):
+		return false
+	if not victim._ext_anim_player or not victim._ext_anim_player.has_animation("furia_grab_vic"):
+		return false
+	_fury_cine_active = true
+	_fury_cine_t = 0.0
+	_fury_cine_latch_t = 0.0
+	_fury_cine_atk = attacker
+	_fury_cine_vic = victim
+	_fury_cine_dir = attacker.facing_direction if ("facing_direction" in attacker and attacker.facing_direction != 0) else 1
+	var a3: Vector3 = _to_stage_3d_pos(attacker.global_position, attacker.ground_y)
+	var v3: Vector3 = _to_stage_3d_pos(victim.global_position, victim.ground_y)
+	_fury_cine_anchor_x3 = clamp((a3.x + v3.x) * 0.5, -3.1, 3.1)
+	_fury_cine_atk_start_x3 = a3.x + float(_fury_cine_dir) * 0.33
+	_fury_cine_vic_start_x3 = v3.x - float(_fury_cine_dir) * 0.33
+	var atk_k: String = "player" if attacker == player else "rival"
+	var vic_k: String = "rival" if victim == rival else "player"
+	_fury_cine_atk_start_yaw = _fighter_3d_nodes[atk_k]["model"].rotation_degrees.y if _fighter_3d_nodes.has(atk_k) else (76.0 * float(_fury_cine_dir))
+	_fury_cine_vic_start_yaw = _fighter_3d_nodes[vic_k]["model"].rotation_degrees.y if _fighter_3d_nodes.has(vic_k) else (-76.0 * float(_fury_cine_dir))
+	# Asegurar giro natural del rival pasando de frente hacia la espalda por el camino más dramático/corto
+	var target_yaw: float = 90.0 * float(_fury_cine_dir)
+	var yaw_diff: float = wrapf(target_yaw - _fury_cine_vic_start_yaw, -180.0, 180.0)
+	_fury_cine_vic_start_yaw = target_yaw - yaw_diff
+	var hip_off_atk := Vector3(0.26, 0.0, -0.31) * STAGE_25D_FIGHTER_SCALE
+	var hip_off_vic := Vector3(-0.26, 0.0, 0.31) * STAGE_25D_FIGHTER_SCALE
+	_fury_cine_atk_hip_start = Vector3(a3.x, 0.0, 0.0)
+	_fury_cine_vic_hip_start = Vector3(v3.x, 0.0, 0.0)
+	_fury_cine_atk_hip_end = Vector3(_fury_cine_anchor_x3, 0.0, 0.0) + hip_off_atk.rotated(Vector3.UP, deg2rad(target_yaw))
+	_fury_cine_vic_hip_end = Vector3(_fury_cine_anchor_x3, 0.0, 0.0) + hip_off_vic.rotated(Vector3.UP, deg2rad(target_yaw))
+	_fury_cine_payload = {"dmg": dmg, "kb": kb, "stun": stun, "stop": stop, "bounce_y": bounce_y}
+	_fury_cine_dmg_dealt = 0.0
+	_fury_cine_slam_applied = false
+	_fury_cine_beat_stage = 0
+	for f in [attacker, victim]:
+		f.cinematic_locked = true
+		f.global_position.y = f.ground_y
+		f.is_jumping = false
+		f.is_blocking = false
+		f.hitstun_timer = 0.0
+		f.blockstun_timer = 0.0
+		f.dodge_timer = 0.0
+	attacker.set_cinematic_pose_clip("furia_grab_atk", 0.0)
+	victim.set_cinematic_pose_clip("furia_grab_vic", 0.0)
+	_ensure_cine_overlay()
+	_set_cinematic_hud_mode(true)
+	if message_label:
+		message_label.text = "¡AGARRADO!"
+		message_label.modulate = Color(1.0, 0.85, 0.2, 1.0)
+		message_label.visible = true
+	if _cine_flash:
+		_cine_flash.color.a = 0.35
+	trigger_camera_shake(4.5)
+	return true
+
+func _update_fury_cinematic(delta: float) -> void:
+	if not is_instance_valid(_fury_cine_atk) or not is_instance_valid(_fury_cine_vic):
+		_finish_fury_cinematic()
+		return
+	var bar_target: float = 0.0 if _fury_cine_t >= 5.05 else 54.0
+	if _cine_bar_top:
+		_cine_bar_top.margin_bottom = lerp(_cine_bar_top.margin_bottom, bar_target, clamp(12.0 * delta, 0.0, 1.0))
+	if _cine_bar_bot:
+		_cine_bar_bot.margin_top = lerp(_cine_bar_bot.margin_top, -bar_target, clamp(12.0 * delta, 0.0, 1.0))
+	if _cine_flash and _cine_flash.color.a > 0.005:
+		_cine_flash.color.a = max(0.0, _cine_flash.color.a - delta * 3.8)
+
+	# Fase de confirmación de agarre (0.36 s): muestra "¡AGARRADO!" y gira suavemente al rival sin voltearlo de golpe
+	if _fury_cine_latch_t < FURY_CINE_LATCH_DUR:
+		_fury_cine_latch_t += delta
+		_fury_cine_atk.set_cinematic_pose_clip("furia_grab_atk", 0.0)
+		_fury_cine_vic.set_cinematic_pose_clip("furia_grab_vic", 0.0)
+		return
+	if message_label and message_label.visible and _fury_cine_t >= 0.22:
+		message_label.visible = false
+
+	var spd: float = 1.40
+	if _fury_cine_t < 0.45:
+		spd = 0.95
+	elif _fury_cine_t >= 4.25 and _fury_cine_t < 4.87:
+		spd = 0.60
+	elif _fury_cine_t >= 4.87:
+		spd = 1.15
+	_fury_cine_t += delta * spd
+	_fury_cine_atk.set_cinematic_pose_clip("furia_grab_atk", _fury_cine_t)
+	_fury_cine_vic.set_cinematic_pose_clip("furia_grab_vic", _fury_cine_t)
+
+	var total_dmg: float = float(_fury_cine_payload.get("dmg", 55.0))
+	while _fury_cine_beat_stage < FURY_CINE_HITS.size() and _fury_cine_t >= float(FURY_CINE_HITS[_fury_cine_beat_stage]["t"]):
+		var hit: Dictionary = FURY_CINE_HITS[_fury_cine_beat_stage]
+		_fury_cine_beat_stage += 1
+		var chip: float = round(total_dmg * float(hit["frac"]))
+		_fury_cine_dmg_dealt += _fury_cine_vic.apply_cinematic_chip_damage(chip)
+		trigger_camera_shake(float(hit["shake"]))
+		_on_fighter_combo_updated(_fury_cine_atk, _fury_cine_beat_stage, "%d HIT%s!" % [_fury_cine_beat_stage, "S" if _fury_cine_beat_stage > 1 else ""])
+		if _impact_flash_light and is_instance_valid(_impact_flash_light):
+			_impact_flash_light.translation = Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * float(hit["hx"]), float(hit["hy"]), 0.40)
+			_impact_flash_light.light_energy = 4.2
+			_impact_flash_light.visible = true
+			_impact_flash_timer = 0.10
+	if not _fury_cine_slam_applied and _fury_cine_t >= 4.87:
+		_fury_cine_slam_applied = true
+		trigger_camera_shake(20.0)
+		_on_fighter_combo_updated(_fury_cine_atk, 6, "4 HITS!")
+		if _cine_flash:
+			_cine_flash.color.a = 0.72
+		if _impact_flash_light and is_instance_valid(_impact_flash_light):
+			_impact_flash_light.translation = Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * 1.48, 0.40, 0.45)
+			_impact_flash_light.light_energy = 6.5
+			_impact_flash_light.visible = true
+			_impact_flash_timer = 0.14
+		var rem_dmg: float = max(1.0, total_dmg - _fury_cine_dmg_dealt)
+		if _fury_cine_vic.current_health - rem_dmg < 1.0:
+			rem_dmg = _fury_cine_vic.current_health
+		_fury_cine_vic.is_blocking = false
+		_fury_cine_vic.take_damage(
+			rem_dmg,
+			0.0,
+			float(_fury_cine_payload.get("stun", 0.45)),
+			_fury_cine_dir,
+			0.0,
+			_fury_cine_vic.ANIM_KO,
+			0.0,
+			0.0
+		)
+
+	if _fury_cine_t >= 5.38:
+		_finish_fury_cinematic()
+
+func _finish_fury_cinematic() -> void:
+	_fury_cine_active = false
+	for k in ["player", "rival"]:
+		if _fighter_3d_nodes.has(k):
+			_fighter_3d_nodes[k]["shadow"].visible = true
+	if _cine_bar_top: _cine_bar_top.margin_bottom = 0.0
+	if _cine_bar_bot: _cine_bar_bot.margin_top = 0.0
+	if _cine_flash:   _cine_flash.color.a = 0.0
+	_set_cinematic_hud_mode(false)
+	var dir_f: float = float(_fury_cine_dir)
+	var atk_x2: float = clamp(512.0 + (_fury_cine_anchor_x3 + dir_f * 0.12) / STAGE_25D_SCALE_X, 60.0, 964.0)
+	var vic_x2: float = clamp(512.0 + (_fury_cine_anchor_x3 + dir_f * 1.62) / STAGE_25D_SCALE_X, 60.0, 964.0)
+	if is_instance_valid(_fury_cine_atk):
+		_fury_cine_atk.global_position = Vector2(atk_x2, _fury_cine_atk.ground_y)
+		_fury_cine_atk.cinematic_locked = false
+		_fury_cine_atk.can_punch = true
+		if _fury_cine_atk._ext_anim_player:
+			_fury_cine_atk._ext_anim_player.playback_speed = 1.0
+		if not fight_over:
+			_fury_cine_atk._change_state(_fury_cine_atk.FighterState.IDLE)
+			_fury_cine_atk._play_anim(_fury_cine_atk.ANIM_IDLE, true)
+	if is_instance_valid(_fury_cine_vic):
+		_fury_cine_vic.global_position = Vector2(vic_x2, _fury_cine_vic.ground_y)
+		_fury_cine_vic.cinematic_locked = false
+		_fury_cine_vic.knockback_velocity = Vector2.ZERO
+		if _fury_cine_vic._ext_anim_player:
+			_fury_cine_vic._ext_anim_player.playback_speed = 1.0
+		if not _fury_cine_vic.is_dead:
+			_fury_cine_vic.start_knockdown(0.78)
+	_fury_cine_atk = null
+	_fury_cine_vic = null
 
 func _on_fighter_impact_effect(victim, is_blocked: bool, is_heavy: bool) -> void:
 	if not _stage_25d_active or not _arena_3d_root or not is_instance_valid(victim):

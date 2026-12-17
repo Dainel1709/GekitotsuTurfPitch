@@ -171,7 +171,8 @@ func _is_hud_visible_for_context(gs) -> bool:
 
 func refresh_stats() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
-	var should_show = _is_hud_visible_for_context(gs)
+	var cine_hide: bool = get_tree() and get_tree().root and get_tree().root.has_meta("gtp_cinematic_active")
+	var should_show = (not cine_hide) and _is_hud_visible_for_context(gs)
 	visible = should_show
 	if bar_panel:
 		bar_panel.visible = should_show

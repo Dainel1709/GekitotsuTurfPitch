@@ -2169,6 +2169,15 @@ func _start_pitch_brawl_overlay(rival):
 	arena.name = "FightArena"
 	arena.pause_mode = Node.PAUSE_MODE_PROCESS
 	arena.is_pitch_brawl = true
+	var pitch_node = get_parent()
+	if pitch_node:
+		if "_player_kit" in pitch_node and pitch_node._player_kit is Dictionary:
+			arena.pitch_player_kit = pitch_node._player_kit.duplicate()
+		var is_gk_rival: bool = rival and is_instance_valid(rival) and rival.is_in_group("goalkeepers")
+		if is_gk_rival and "_rival_gk_kit" in pitch_node and pitch_node._rival_gk_kit is Dictionary:
+			arena.pitch_rival_kit = pitch_node._rival_gk_kit.duplicate()
+		elif "_rival_kit" in pitch_node and pitch_node._rival_kit is Dictionary:
+			arena.pitch_rival_kit = pitch_node._rival_kit.duplicate()
 
 	arena.connect("brawl_finished", self, "_on_brawl_finished", [brawl_layer, rival])
 
