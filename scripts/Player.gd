@@ -2150,9 +2150,11 @@ func _start_pitch_brawl_overlay(rival):
 	var vp = Viewport.new()
 	vp.name = "BrawlViewport"
 	vp.pause_mode = Node.PAUSE_MODE_PROCESS
-	vp.transparent_bg = true
+	vp.transparent_bg = false
 	vp.own_world = true
-	vp.msaa = Viewport.MSAA_4X
+	vp.disable_3d = true
+	vp.hdr = false
+	vp.msaa = Viewport.MSAA_DISABLED
 	vp.size = Vector2(1024, 600)
 	vp.set_size_override(true, Vector2(1024, 600))
 	vp.size_override_stretch = true
@@ -2192,12 +2194,22 @@ func _start_pitch_brawl_overlay(rival):
 	else:
 		add_child(brawl_layer)
 
+	# Ocultar el mundo 3D del estadio principal mientras dura el duelo: evita renderizar 2 estadios
+	# completos + 22 jugadores (~335 draw calls ocultos) detrás del overlay opaco.
+	if pitch_node and is_instance_valid(pitch_node) and pitch_node is Spatial:
+		pitch_node.visible = false
+
 	get_tree().paused = true
 	print("[Player] ¡DUELO INICIADO EN LA CANCHA! Cancha pausada, overlay 2.5D activo.")
 	return brawl_layer
 
 func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	pitch_brawls_count += 1
+
+	# 0. Restaurar visibilidad del estadio 3D principal
+	var pitch_node = get_parent()
+	if pitch_node and is_instance_valid(pitch_node) and pitch_node is Spatial:
+		pitch_node.visible = true
 
 	# 1. Destruir overlay
 	if brawl_layer and is_instance_valid(brawl_layer):

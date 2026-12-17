@@ -33,6 +33,7 @@ var _tab_l_icon: TextureRect = null
 var _tab_r_icon: TextureRect = null
 var _diagram_panel = null
 var _active_category: String = "CONTROLS"
+var _graphics_btn: Button = null
 
 func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
@@ -62,6 +63,7 @@ func _ready() -> void:
 
 	_setup_hub_tabs_bar()
 	_setup_diagram_preview()
+	_setup_graphics_quality_option()
 	_setup_focus_neighbours()
 	_connect_tekken_button_fx()
 	_sync_ui_from_settings()
@@ -274,6 +276,7 @@ func _sync_ui_from_settings() -> void:
 
 	if fullscreen_check:
 		fullscreen_check.pressed = bool(gs.fullscreen_enabled)
+	_update_graphics_label()
 
 func _update_scheme_labels() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -314,6 +317,35 @@ func _on_sfx_changed(val: float) -> void:
 	if sfx_value_label:
 		sfx_value_label.text = "%d%%" % int(round(val))
 
+func _setup_graphics_quality_option() -> void:
+	if not display_page or _graphics_btn:
+		return
+	var btn := Button.new()
+	btn.name = "GraphicsQualityButton"
+	btn.rect_min_size = Vector2(0, 44)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.connect("pressed", self, "_on_graphics_quality_pressed")
+	display_page.add_child(btn)
+	if fullscreen_check and fullscreen_check.get_parent() == display_page:
+		display_page.move_child(btn, fullscreen_check.get_index() + 1)
+	_graphics_btn = btn
+	_update_graphics_label()
+
+func _update_graphics_label() -> void:
+	if not _graphics_btn:
+		return
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("get_graphics_quality_label"):
+		_graphics_btn.text = "Graficos: %s" % gs.get_graphics_quality_label()
+	else:
+		_graphics_btn.text = "Graficos: Auto"
+
+func _on_graphics_quality_pressed() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("cycle_graphics_quality"):
+		gs.cycle_graphics_quality()
+	_update_graphics_label()
+
 func _on_fullscreen_toggled(button_pressed: bool) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
@@ -349,10 +381,16 @@ func _setup_focus_neighbours() -> void:
 		cat_display_btn.focus_neighbour_right = fullscreen_check.get_path()
 		fullscreen_check.focus_neighbour_left = cat_display_btn.get_path()
 		fullscreen_check.focus_neighbour_top = cat_display_btn.get_path()
-		fullscreen_check.focus_neighbour_bottom = save_close_button.get_path() if save_close_button else cat_display_btn.get_path()
+		if _graphics_btn:
+			fullscreen_check.focus_neighbour_bottom = _graphics_btn.get_path()
+			_graphics_btn.focus_neighbour_left = cat_display_btn.get_path()
+			_graphics_btn.focus_neighbour_top = fullscreen_check.get_path()
+			_graphics_btn.focus_neighbour_bottom = save_close_button.get_path() if save_close_button else cat_display_btn.get_path()
+		else:
+			fullscreen_check.focus_neighbour_bottom = save_close_button.get_path() if save_close_button else cat_display_btn.get_path()
 
 func _connect_tekken_button_fx() -> void:
-	for b in [cat_controls_btn, cat_audio_btn, cat_display_btn, save_close_button, scheme_button, fullscreen_check]:
+	for b in [cat_controls_btn, cat_audio_btn, cat_display_btn, save_close_button, scheme_button, fullscreen_check, _graphics_btn]:
 		if not b:
 			continue
 		if not b.is_connected("mouse_entered", self, "_on_btn_mouse_entered"):

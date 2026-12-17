@@ -1,6 +1,7 @@
 extends Node
 
 signal input_device_changed(device_name)
+signal graphics_quality_changed(mode)
 
 enum ControlScheme {
 	FIFA_CLASSIC = 0,
@@ -21,6 +22,9 @@ var last_input_device: String = "KEYBOARD"
 var music_volume: float = 0.8
 var sfx_volume: float = 0.9
 var fullscreen_enabled: bool = false
+var graphics_quality: String = "AUTO" # "AUTO", "HIGH", "LOW"
+var _detected_low_end_gpu: bool = false
+var _gpu_detected: bool = false
 
 # Base de datos de mapeos SDL para mandos Sony DualShock 4 y DualSense en Windows
 const SDL_PLAYSTATION_MAPPINGS = [
@@ -135,7 +139,8 @@ func get_default_save_data() -> Dictionary:
 		"control_scheme": current_control_scheme,
 		"music_volume": 0.8,
 		"sfx_volume": 0.9,
-		"fullscreen_enabled": false,
+		"fullscreen_enabled": fullscreen_enabled,
+		"graphics_quality": graphics_quality,
 		"story_phase": "LEAGUE",
 		"ending_id": "",
 		"red_cards_total": 0,
@@ -170,6 +175,7 @@ func load_progress() -> Dictionary:
 		fallback["music_volume"] = music_volume
 		fallback["sfx_volume"] = sfx_volume
 		fallback["fullscreen_enabled"] = fullscreen_enabled
+		fallback["graphics_quality"] = graphics_quality
 		fallback["story_phase"] = story_phase
 		fallback["ending_id"] = ending_id
 		fallback["red_cards_total"] = red_cards_total
@@ -189,6 +195,10 @@ func load_progress() -> Dictionary:
 		sfx_volume = clamp(float(data["sfx_volume"]), 0.0, 1.0)
 	if data.has("fullscreen_enabled"):
 		fullscreen_enabled = bool(data["fullscreen_enabled"])
+	if data.has("graphics_quality"):
+		var gq: String = str(data["graphics_quality"]).to_upper()
+		if gq in ["AUTO", "HIGH", "LOW"]:
+			graphics_quality = gq
 	# Sincronizar variables narrativas desde el guardado
 	if data.has("story_phase"):
 		story_phase = str(data["story_phase"])
@@ -220,6 +230,7 @@ func save_progress(new_fields: Dictionary = {}) -> bool:
 	data["music_volume"] = music_volume
 	data["sfx_volume"] = sfx_volume
 	data["fullscreen_enabled"] = fullscreen_enabled
+	data["graphics_quality"] = graphics_quality
 	# Siempre persistir el estado narrativo actual
 	data["story_phase"] = story_phase
 	data["ending_id"] = ending_id
@@ -412,11 +423,60 @@ func get_scheme_short_name() -> String:
 		return "Alternativo (PES)"
 	return "Clásico (FIFA)"
 
+func is_low_end_gpu() -> bool:
+	if not _gpu_detected:
+		_gpu_detected = true
+		_detected_low_end_gpu = _detect_low_end_gpu()
+	return _detected_low_end_gpu
+
+func _detect_low_end_gpu() -> bool:
+	var adapter: String = VisualServer.get_video_adapter_name().to_lower()
+	var vendor: String = VisualServer.get_video_adapter_vendor().to_lower()
+	if adapter == "" and vendor == "":
+		return false
+	for sw in ["llvmpipe", "swiftshader", "microsoft basic", "gdi generic", "software", "virgl", "vmware"]:
+		if sw in adapter:
+			return true
+	if ("intel" in adapter or "intel" in vendor) and not ("arc" in adapter):
+		return true
+	for igpu in ["radeon(tm) graphics", "vega 3", "vega 6", "vega 8", "radeon r2", "radeon r3", "radeon r4", "radeon r5", "radeon hd 2", "radeon hd 3", "radeon hd 4", "radeon hd 5", "radeon hd 6", "geforce 210", "gt 610", "gt 710", "mali", "adreno"]:
+		if igpu in adapter:
+			return true
+	return false
+
+func is_performance_mode() -> bool:
+	if graphics_quality == "LOW":
+		return true
+	if graphics_quality == "HIGH":
+		return false
+	return is_low_end_gpu()
+
+func cycle_graphics_quality() -> String:
+	if graphics_quality == "AUTO":
+		graphics_quality = "LOW"
+	elif graphics_quality == "LOW":
+		graphics_quality = "HIGH"
+	else:
+		graphics_quality = "AUTO"
+	apply_audio_and_display_settings()
+	emit_signal("graphics_quality_changed", graphics_quality)
+	return graphics_quality
+
+func get_graphics_quality_label() -> String:
+	if graphics_quality == "LOW":
+		return "Rendimiento (PC sin grafica / integrada)"
+	if graphics_quality == "HIGH":
+		return "Alta (MSAA 4x / Resolucion nativa)"
+	return "Auto (%s)" % ("Rendimiento" if is_low_end_gpu() else "Alta")
+
 func apply_audio_and_display_settings() -> void:
 	_apply_bus_volume("Music", music_volume)
 	_apply_bus_volume("SFX", sfx_volume)
 	if not ("--no-window" in OS.get_cmdline_args()) and OS.window_fullscreen != fullscreen_enabled:
 		OS.window_fullscreen = fullscreen_enabled
+	var vp = get_viewport()
+	if vp:
+		vp.msaa = Viewport.MSAA_DISABLED if is_performance_mode() else Viewport.MSAA_4X
 
 func _apply_bus_volume(bus_name: String, vol: float) -> void:
 	var idx = AudioServer.get_bus_index(bus_name)

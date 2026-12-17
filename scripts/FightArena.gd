@@ -60,6 +60,15 @@ var _cam_25d_look: Vector3 = Vector3(0.0, 1.05, 0.0)
 var _cam_zoom_punch: float = 0.0
 var _impact_flash_light: OmniLight = null
 var _impact_flash_timer: float = 0.0
+var _impact_flash_dur: float = 0.12
+var _impact_flash_peak: float = 5.5
+var _impact_flash_color: Color = Color(1.0, 0.85, 0.45)
+var _impact_flash_pos: Vector3 = Vector3.ZERO
+var _baked_materials: Array = []
+var _stage_model_node: Node = null
+var _spark_torus_mesh: TorusMesh = null
+var _spark_shard_light: CubeMesh = null
+var _spark_shard_heavy: CubeMesh = null
 var _fury_pulse_t: float = 0.0
 var _hp_bar_player_fill: StyleBoxFlat = null
 var _hp_bar_rival_fill: StyleBoxFlat = null
@@ -106,6 +115,8 @@ func _ready() -> void:
 	var gs_ar = get_node_or_null("/root/GameSettings")
 	if gs_ar and gs_ar.has_signal("input_device_changed") and not gs_ar.is_connected("input_device_changed", self, "_on_input_device_changed"):
 		gs_ar.connect("input_device_changed", self, "_on_input_device_changed")
+	if gs_ar and gs_ar.has_signal("graphics_quality_changed") and not gs_ar.is_connected("graphics_quality_changed", self, "_on_graphics_quality_changed"):
+		gs_ar.connect("graphics_quality_changed", self, "_on_graphics_quality_changed")
 
 	# Vincular referencias cruzadas entre luchadores
 	player.opponent = rival
@@ -218,6 +229,7 @@ func _ready() -> void:
 		_sync_fighters_pitch_brawl_lighting()
 	else:
 		_sync_fighters_stage_lighting(current_stage_id)
+	_bake_arena_lighting()
 	_style_combat_hud()
 	if is_pitch_brawl:
 		_ensure_pause_process(self)
@@ -429,6 +441,9 @@ func toggle_arena_pause() -> void:
 
 func _on_input_device_changed(_dev: String) -> void:
 	_update_arena_controls_label()
+
+func _on_graphics_quality_changed(_mode: String) -> void:
+	_sync_arena_viewport_resolution()
 	if player and "fury" in player:
 		_update_fury_ui(player.fury)
 
@@ -1035,16 +1050,27 @@ func _sync_arena_viewport_resolution() -> void:
 		camera.position = Vector2(512.0, 300.0)
 	var arena_container = get_node_or_null("Arena3DViewportContainer")
 	if arena_container and arena_container is ViewportContainer:
+		var gs = get_node_or_null("/root/GameSettings")
+		var perf_mode: bool = (gs != null and gs.has_method("is_performance_mode") and gs.is_performance_mode())
+		var render_scale: float = min(1.0, 540.0 / vp_sz.y) if perf_mode else 1.0
+		var render_sz := Vector2(
+			max(64.0, round(vp_sz.x * render_scale)),
+			max(64.0, round(vp_sz.y * render_scale))
+		)
 		var vis_w: float = vp_sz.x * z
 		var vis_h: float = vp_sz.y * z
 		arena_container.stretch = true
 		arena_container.rect_position = Vector2(512.0 - vis_w * 0.5, 300.0 - vis_h * 0.5)
-		arena_container.rect_size = vp_sz
-		arena_container.rect_scale = Vector2(z, z)
+		arena_container.rect_size = render_sz
+		arena_container.rect_scale = Vector2(vis_w / render_sz.x, vis_h / render_sz.y)
 		var arena_vp = arena_container.get_node_or_null("Arena3DViewport")
 		if arena_vp and arena_vp is Viewport:
-			arena_vp.msaa = Viewport.MSAA_4X
-			arena_vp.size = vp_sz
+			arena_vp.msaa = Viewport.MSAA_DISABLED if perf_mode else Viewport.MSAA_4X
+			arena_vp.hdr = false
+			arena_vp.size = render_sz
+			var vp_tex = arena_vp.get_texture()
+			if vp_tex:
+				vp_tex.flags = vp_tex.flags | Texture.FLAG_FILTER
 
 func _mount_pitch_brawl_stage_3d() -> void:
 	var arena_3d = get_node_or_null("Arena3DViewportContainer")
@@ -1064,7 +1090,9 @@ func _mount_pitch_brawl_stage_3d() -> void:
 			child.visible = false
 	var old_stage = st3d.get_node_or_null("StageModel3D")
 	if old_stage:
+		st3d.remove_child(old_stage)
 		old_stage.queue_free()
+	_stage_model_node = null
 
 	var pitch_scene = load("res://scenes/FootballPitch.tscn")
 	if pitch_scene:
@@ -1113,6 +1141,7 @@ func _mount_pitch_brawl_stage_3d() -> void:
 		pitch_inst.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		pitch_inst.translation = Vector3(0.0, 0.0, 3.0)
 		st3d.add_child(pitch_inst)
+		_stage_model_node = pitch_inst
 
 	# Cielo Golden Hour, niebla lejana y luces idénticas a FootballPitch.gd compartidas por estadio y luchadores
 	var we = st3d.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -1255,7 +1284,9 @@ func _mount_sifu_stage_model(stage_id: String) -> void:
 			child.visible = false
 	var old_stage = st3d.get_node_or_null("StageModel3D")
 	if old_stage:
+		st3d.remove_child(old_stage)
 		old_stage.queue_free()
+	_stage_model_node = null
 
 	var inst = stage_scene.instance()
 	inst.name = "StageModel3D"
@@ -1280,6 +1311,7 @@ func _mount_sifu_stage_model(stage_id: String) -> void:
 		env_hi_tint = Color(1.0, 0.90, 0.74)
 	KitPalette.apply_environment_toon_shader(inst, env_sh_tint, env_hi_tint, 1.02, env_grain, env_rim)
 	st3d.add_child(inst)
+	_stage_model_node = inst
 
 	# Configurar iluminación chiaroscuro estilo Sifu específica para cada uno de los 5 recintos
 	var we = st3d.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -1302,6 +1334,10 @@ func _mount_sifu_stage_model(stage_id: String) -> void:
 		extra_l2 = OmniLight.new()
 		extra_l2.name = "SifuSideGlowLight"
 		st3d.add_child(extra_l2)
+	# Reactivar temporalmente las luces por si se remonta otro recinto tras un horneado previo
+	for lnode in [key_l, rim_l, lamp_l, lamp_r, extra_l, extra_l2]:
+		if lnode:
+			lnode.visible = true
 
 	if stage_id == "ring_almacen":
 		# Ring #1: Almacén Clandestino (tungsteno cálido sobre lona + faroles rojo ladrillo)
@@ -1522,6 +1558,8 @@ func _mount_sifu_stage_model(stage_id: String) -> void:
 		extra_l2.omni_range = 5.5
 		extra_l2.omni_attenuation = 1.8
 
+	if _stage_25d_active:
+		_bake_arena_lighting()
 	print("[FightArena] Recinto 3D estilo Sifu montado: %s" % stage_id)
 
 func _sync_fighters_pitch_brawl_lighting() -> void:
@@ -1597,6 +1635,175 @@ func _disable_stage_shadow_casting(node: Node) -> void:
 				sm.metallic_specular = min(sm.metallic_specular, 0.24)
 	for c in node.get_children():
 		_disable_stage_shadow_casting(c)
+
+# ---------------------------------------------------------------------------
+# RENDIMIENTO GLES2: iluminación estática horneada en 1 solo pase (escenario + luchadores)
+# En Godot 3 GLES2, cada luz en tiempo real duplica el elemento en la lista de render (1 draw call
+# y 1 pase completo de vertex/skinning/fragment por cada luz; light_cull_mask NO evita esos pases).
+# Con 2 direccionales + 4 omni, cada pared y luchador se dibujaba 6-7 veces por frame.
+# Al cambiar sus shaders a variantes `unshaded` equivalentes (toon_environment_baked /
+# toon_street_baked), GLES2 dibuja cada malla UNA sola vez con la misma fórmula Toon, niebla y
+# destello de impacto dinámico, reduciendo ~5x los draw calls, ~4x los vértices y ~6x el fillrate.
+# ---------------------------------------------------------------------------
+func _bake_arena_lighting() -> void:
+	var st3d: Node = _arena_3d_root if (_arena_3d_root and is_instance_valid(_arena_3d_root)) else get_node_or_null("Arena3DViewportContainer/Arena3DViewport/StreetArena3D")
+	if not st3d or not KitPalette.SHADER_ENV_TOON_BAKED or not KitPalette.SHADER_TOON_BAKED:
+		return
+
+	var dirs: Array = []
+	var omnis: Array = []
+	for c in st3d.get_children():
+		if not (c is Light) or not c.visible or c == _impact_flash_light or c.name == "ImpactFlashLight":
+			continue
+		if c.shadow_enabled or c.light_negative:
+			continue
+		if c is DirectionalLight and dirs.size() < 2:
+			dirs.append(c)
+		elif c is OmniLight and omnis.size() < 4:
+			omnis.append(c)
+
+	var we = st3d.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var env: Environment = we.environment if we else null
+	var amb_col := Color(0.24, 0.30, 0.42, 0.25)
+	var sky_col := Color(0.0, 0.0, 0.0, 0.0)
+	var gnd_col := Color(0.0, 0.0, 0.0, 1.0)
+	var fog_col := Color(0.05, 0.07, 0.12, 1.0)
+	var fog_par := Color(9.0, 26.0, 1.25, 0.0)
+
+	if env:
+		amb_col = Color(env.ambient_light_color.r, env.ambient_light_color.g, env.ambient_light_color.b, env.ambient_light_energy)
+		if env.background_mode == Environment.BG_SKY and env.background_sky is ProceduralSky:
+			var sky: ProceduralSky = env.background_sky
+			var sky_rgb: Color = sky.sky_horizon_color.linear_interpolate(sky.sky_top_color, 0.42)
+			var gnd_rgb: Color = sky.ground_horizon_color.linear_interpolate(sky.ground_bottom_color, 0.45)
+			var be: float = env.background_energy * 0.95
+			sky_col = Color(sky_rgb.r * be, sky_rgb.g * be, sky_rgb.b * be, env.ambient_light_sky_contribution)
+			gnd_col = Color(gnd_rgb.r * be, gnd_rgb.g * be, gnd_rgb.b * be, 1.0)
+		fog_col = env.fog_color
+		var f_end: float = env.fog_depth_end if env.fog_depth_end > 0.0 else 65.0
+		fog_par = Color(env.fog_depth_begin, f_end, env.fog_depth_curve, 1.0 if env.fog_enabled else 0.0)
+
+	var params: Dictionary = {
+		"bk_ambient_col": amb_col,
+		"bk_sky_col": sky_col,
+		"bk_ground_col": gnd_col,
+		"bk_fog_color": fog_col,
+		"bk_fog_params": fog_par,
+		"bk_dyn_pos": Vector3.ZERO,
+		"bk_dyn_col": Color(0.0, 0.0, 0.0, 0.0),
+		"bk_dyn_par": Vector2(4.2, 1.6)
+	}
+	for i in range(2):
+		var l_vec := Vector3.UP
+		var l_col := Color(0.0, 0.0, 0.0, 0.0)
+		if i < dirs.size():
+			var dl: DirectionalLight = dirs[i]
+			var xf: Transform = dl.global_transform if dl.is_inside_tree() else dl.transform
+			l_vec = xf.basis.z.normalized()  # GLES2: L = -(dirección -Z de la luz)
+			l_col = _baked_light_color(dl)
+		params["bk_dir%d_l" % i] = l_vec
+		params["bk_dir%d_col" % i] = l_col
+	for i in range(4):
+		var o_pos := Vector3.ZERO
+		var o_col := Color(0.0, 0.0, 0.0, 0.0)
+		var o_par := Vector2(1.0, 1.0)
+		if i < omnis.size():
+			var ol: OmniLight = omnis[i]
+			o_pos = ol.global_transform.origin if ol.is_inside_tree() else ol.transform.origin
+			o_col = _baked_light_color(ol)
+			o_par = Vector2(max(ol.omni_range, 0.001), ol.omni_attenuation)
+		params["bk_omni%d_pos" % i] = o_pos
+		params["bk_omni%d_col" % i] = o_col
+		params["bk_omni%d_par" % i] = o_par
+
+	var baked_set: Dictionary = {}
+	var stage_inst: Node = _stage_model_node if (_stage_model_node and is_instance_valid(_stage_model_node)) else st3d.get_node_or_null("StageModel3D")
+	if stage_inst and not stage_inst.is_queued_for_deletion():
+		_convert_to_baked_shaders(stage_inst, baked_set, false)
+	for key in _fighter_3d_nodes.keys():
+		var m_root = _fighter_3d_nodes[key].get("model", null)
+		if m_root and is_instance_valid(m_root):
+			_convert_to_baked_shaders(m_root, baked_set, not is_pitch_brawl)
+
+	_baked_materials = baked_set.values()
+	for m in _baked_materials:
+		for k in params.keys():
+			m.set_shader_param(k, params[k])
+
+	# En peleas callejeras (not is_pitch_brawl) el 100% de las mallas visibles ya es unshaded:
+	# apagamos las 6 luces en tiempo real para que GLES2 haga exactamente 0 pases de luz extra.
+	# En pitch_brawl dejamos KeyLight + RimLight solo para PitchGround/StadiumGround/PitchLines;
+	# estadio y luchadores son unshaded así que GLES2 igualmente los dibuja en 1 solo pase.
+	if not is_pitch_brawl:
+		for dl in dirs:
+			dl.visible = false
+		for ol in omnis:
+			ol.visible = false
+	if _impact_flash_light and is_instance_valid(_impact_flash_light):
+		_impact_flash_light.visible = false
+
+	print("[FightArena] Iluminación horneada 1-pase: %d dir + %d omni en %d materiales (luces RT activas: %s)." % [
+		dirs.size(), omnis.size(), _baked_materials.size(), "2 (césped)" if is_pitch_brawl else "0"
+	])
+
+func _baked_light_color(l: Light) -> Color:
+	# Igual que LIGHT_COLOR en GLES2: color * energía * PI (a = 1 indica luz activa)
+	var k: float = l.light_energy * PI
+	return Color(l.light_color.r * k, l.light_color.g * k, l.light_color.b * k, 1.0)
+
+func _convert_to_baked_shaders(node: Node, baked_set: Dictionary, unshade_eyes: bool) -> void:
+	if node is MeshInstance and node.mesh:
+		var n_surf: int = node.get_surface_material_count()
+		if n_surf == 0:
+			n_surf = node.mesh.get_surface_count()
+		for s in range(n_surf):
+			var m = node.get_active_material(s)
+			if m is ShaderMaterial:
+				if m.shader == KitPalette.SHADER_ENV_TOON:
+					m.shader = KitPalette.SHADER_ENV_TOON_BAKED
+					baked_set[m.get_instance_id()] = m
+				elif m.shader == KitPalette.SHADER_ENV_TOON_BAKED:
+					baked_set[m.get_instance_id()] = m
+				elif m.shader == KitPalette.SHADER_TOON:
+					m.shader = KitPalette.SHADER_TOON_BAKED
+					baked_set[m.get_instance_id()] = m
+				elif m.shader == KitPalette.SHADER_TOON_BAKED:
+					baked_set[m.get_instance_id()] = m
+			elif unshade_eyes and m is SpatialMaterial and not m.flags_unshaded and ("eye" in node.name.to_lower()):
+				m.flags_unshaded = true
+				m.albedo_color = Color(
+					min(1.0, m.albedo_color.r * 0.78),
+					min(1.0, m.albedo_color.g * 0.78),
+					min(1.0, m.albedo_color.b * 0.78),
+					m.albedo_color.a
+				)
+	for c in node.get_children():
+		_convert_to_baked_shaders(c, baked_set, unshade_eyes)
+
+func _trigger_impact_flash(pos: Vector3, col: Color, energy: float, duration: float) -> void:
+	_impact_flash_pos = pos
+	_impact_flash_color = col
+	_impact_flash_peak = energy
+	_impact_flash_dur = max(duration, 0.01)
+	_impact_flash_timer = _impact_flash_dur
+	_apply_impact_flash_uniforms(energy)
+
+func _update_impact_flash(delta: float) -> void:
+	if _impact_flash_timer <= 0.0:
+		return
+	_impact_flash_timer = max(0.0, _impact_flash_timer - delta)
+	var cur_e: float = lerp(0.0, _impact_flash_peak, _impact_flash_timer / _impact_flash_dur)
+	_apply_impact_flash_uniforms(cur_e)
+
+func _apply_impact_flash_uniforms(energy: float) -> void:
+	var dyn_col := Color(0.0, 0.0, 0.0, 0.0)
+	if energy > 0.02:
+		var k: float = energy * PI
+		dyn_col = Color(_impact_flash_color.r * k, _impact_flash_color.g * k, _impact_flash_color.b * k, 1.0)
+	for m in _baked_materials:
+		if is_instance_valid(m):
+			m.set_shader_param("bk_dyn_pos", _impact_flash_pos)
+			m.set_shader_param("bk_dyn_col", dyn_col)
 
 func _setup_round_hud() -> void:
 	var hud_layer = get_node_or_null("CanvasLayer")
@@ -1734,13 +1941,15 @@ func _mount_25d_fighters() -> void:
 		fury_ring.visible = false
 		stage_root.add_child(fury_ring)
 
-		# Ocultar recorte 2D viejo y apagar ModelViewport redundante (ahorro masivo de GPU)
+		# Ocultar recorte 2D viejo y liberar ModelViewport redundante (ahorro de GPU y VRAM)
 		var sp2d = f.get_node_or_null("FighterSprite3D")
 		if sp2d:
 			sp2d.visible = false
 		var old_vp = f.get_node_or_null("ModelViewport")
 		if old_vp and old_vp is Viewport:
 			old_vp.render_target_update_mode = Viewport.UPDATE_DISABLED
+			old_vp.disable_3d = true
+			old_vp.size = Vector2(2, 2)
 
 		if "_mounted_in_25d" in f:
 			f._mounted_in_25d = true
@@ -1805,12 +2014,7 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 			entry_c["holder"].translation = Vector3.ZERO
 			entry_c["shadow"].visible = false
 			entry_c["fury_ring"].visible = false
-		if _impact_flash_light and is_instance_valid(_impact_flash_light):
-			if _impact_flash_timer > 0.0:
-				_impact_flash_timer = max(0.0, _impact_flash_timer - delta)
-				_impact_flash_light.light_energy = lerp(0.0, 6.5, _impact_flash_timer / 0.14)
-				if _impact_flash_timer <= 0.0:
-					_impact_flash_light.visible = false
+		_update_impact_flash(delta)
 		# Cámara estrictamente 2.5D frontal: solo zoom in/out y shake (sin revelar lados/trasera del escenario)
 		var prog: float = clamp(_fury_cine_t / 4.85, 0.0, 1.0)
 		var focus_x: float = _fury_cine_anchor_x3 + float(_fury_cine_dir) * lerp(0.0, 0.78, prog)
@@ -1900,13 +2104,8 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 			ring3.scale = Vector3(pulse, 0.25, pulse)
 			ring3.rotation_degrees.y += 110.0 * delta
 
-	# Destello puntual de impacto 3D
-	if _impact_flash_light and is_instance_valid(_impact_flash_light):
-		if _impact_flash_timer > 0.0:
-			_impact_flash_timer = max(0.0, _impact_flash_timer - delta)
-			_impact_flash_light.light_energy = lerp(0.0, 5.5, _impact_flash_timer / 0.12)
-			if _impact_flash_timer <= 0.0:
-				_impact_flash_light.visible = false
+	# Destello puntual de impacto 3D (en shader horneado, 0 pases extra)
+	_update_impact_flash(delta)
 
 	# Decaimiento del zoom dramático en golpe especial
 	if _cam_zoom_punch > 0.005 and not snap:
@@ -2118,22 +2317,24 @@ func _update_fury_cinematic(delta: float) -> void:
 		_fury_cine_dmg_dealt += _fury_cine_vic.apply_cinematic_chip_damage(chip)
 		trigger_camera_shake(float(hit["shake"]))
 		_on_fighter_combo_updated(_fury_cine_atk, _fury_cine_beat_stage, "%d HIT%s!" % [_fury_cine_beat_stage, "S" if _fury_cine_beat_stage > 1 else ""])
-		if _impact_flash_light and is_instance_valid(_impact_flash_light):
-			_impact_flash_light.translation = Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * float(hit["hx"]), float(hit["hy"]), 0.40)
-			_impact_flash_light.light_energy = 4.2
-			_impact_flash_light.visible = true
-			_impact_flash_timer = 0.10
+		_trigger_impact_flash(
+			Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * float(hit["hx"]), float(hit["hy"]), 0.40),
+			Color(1.0, 0.72, 0.28),
+			4.2,
+			0.10
+		)
 	if not _fury_cine_slam_applied and _fury_cine_t >= 4.87:
 		_fury_cine_slam_applied = true
 		trigger_camera_shake(20.0)
 		_on_fighter_combo_updated(_fury_cine_atk, 6, "4 HITS!")
 		if _cine_flash:
 			_cine_flash.color.a = 0.72
-		if _impact_flash_light and is_instance_valid(_impact_flash_light):
-			_impact_flash_light.translation = Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * 1.48, 0.40, 0.45)
-			_impact_flash_light.light_energy = 6.5
-			_impact_flash_light.visible = true
-			_impact_flash_timer = 0.14
+		_trigger_impact_flash(
+			Vector3(_fury_cine_anchor_x3 + float(_fury_cine_dir) * 1.48, 0.40, 0.45),
+			Color(1.0, 0.48, 0.15),
+			6.5,
+			0.14
+		)
 		var rem_dmg: float = max(1.0, total_dmg - _fury_cine_dmg_dealt)
 		if _fury_cine_vic.current_health - rem_dmg < 1.0:
 			rem_dmg = _fury_cine_vic.current_health
@@ -2199,13 +2400,9 @@ func _on_fighter_impact_effect(victim, is_blocked: bool, is_heavy: bool) -> void
 	if is_heavy and not is_blocked:
 		_cam_zoom_punch = max(_cam_zoom_punch, 0.55)
 
-	# Destello de luz 3D en el punto exacto de impacto
-	if _impact_flash_light and is_instance_valid(_impact_flash_light):
-		_impact_flash_light.translation = impact_pos + Vector3(0.0, 0.0, 0.45)
-		_impact_flash_light.light_color = Color(0.2, 0.85, 1.0) if is_blocked else (Color(1.0, 0.45, 0.12) if is_heavy else Color(1.0, 0.86, 0.35))
-		_impact_flash_light.light_energy = 5.5 if is_heavy else 3.4
-		_impact_flash_light.visible = true
-		_impact_flash_timer = 0.12
+	# Destello de luz 3D en el punto exacto de impacto (uniform en shader, sin añadir pase GLES2)
+	var flash_col: Color = Color(0.2, 0.85, 1.0) if is_blocked else (Color(1.0, 0.45, 0.12) if is_heavy else Color(1.0, 0.86, 0.35))
+	_trigger_impact_flash(impact_pos + Vector3(0.0, 0.0, 0.45), flash_col, 5.5 if is_heavy else 3.4, 0.12)
 
 	# Chispas 3D arcade (azul bloqueo, dorado golpe, naranja fuego en golpe fuerte)
 	_spawn_3d_hit_sparks(impact_pos, is_blocked, is_heavy)
@@ -2215,14 +2412,15 @@ func _spawn_3d_hit_sparks(pos: Vector3, is_blocked: bool, is_heavy: bool) -> voi
 		return
 	var spark_col: Color = Color(0.25, 0.92, 1.0, 0.96) if is_blocked else (Color(1.0, 0.42, 0.08, 0.98) if is_heavy else Color(1.0, 0.88, 0.28, 0.96))
 
-	# 1. Onda expansiva 3D estilo Tekken / Street Fighter en el punto exacto de impacto
+	# 1. Onda expansiva 3D estilo Tekken / Street Fighter (reutilizando malla en caché)
+	if _spark_torus_mesh == null:
+		_spark_torus_mesh = TorusMesh.new()
+		_spark_torus_mesh.inner_radius = 0.72
+		_spark_torus_mesh.outer_radius = 1.0
+		_spark_torus_mesh.rings = 16
+		_spark_torus_mesh.ring_segments = 6
 	var ring := MeshInstance.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.72
-	torus.outer_radius = 1.0
-	torus.rings = 24
-	torus.ring_segments = 6
-	ring.mesh = torus
+	ring.mesh = _spark_torus_mesh
 	ring.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 	ring.translation = pos
 	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
@@ -2247,16 +2445,21 @@ func _spawn_3d_hit_sparks(pos: Vector3, is_blocked: bool, is_heavy: bool) -> voi
 	rtw.connect("tween_all_completed", ring, "queue_free")
 	rtw.start()
 
-	# 2. Estelas finas de chispas 3D (afiladas, nunca esferas grandes)
+	# 2. Estelas finas de chispas 3D (mallas cacheadas para evitar micro-tirones al golpear)
+	if _spark_shard_light == null:
+		_spark_shard_light = CubeMesh.new()
+		_spark_shard_light.size = Vector3(0.022, 0.10, 0.022)
+		var lmat := SpatialMaterial.new()
+		lmat.flags_unshaded = true
+		lmat.flags_transparent = true
+		lmat.vertex_color_use_as_albedo = true
+		_spark_shard_light.material = lmat
+	if _spark_shard_heavy == null:
+		_spark_shard_heavy = CubeMesh.new()
+		_spark_shard_heavy.size = Vector3(0.022, 0.15, 0.022)
+		_spark_shard_heavy.material = _spark_shard_light.material
 	var p := CPUParticles.new()
-	var shard := CubeMesh.new()
-	shard.size = Vector3(0.022, 0.15 if is_heavy else 0.10, 0.022)
-	var mat := SpatialMaterial.new()
-	mat.flags_unshaded = true
-	mat.flags_transparent = true
-	mat.albedo_color = spark_col
-	shard.material = mat
-	p.mesh = shard
+	p.mesh = _spark_shard_heavy if is_heavy else _spark_shard_light
 	p.translation = pos
 	p.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 	p.flag_align_y = true

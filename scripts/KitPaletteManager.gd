@@ -32,9 +32,11 @@ const PITCH_ANIM_PATHS = {
 }
 
 const SHADER_TOON = preload("res://shaders/toon_street.shader")
+const SHADER_TOON_BAKED = preload("res://shaders/toon_street_baked.shader")
 const SHADER_OUTLINE = preload("res://shaders/toon_outline.shader")
 const SHADER_BLOB_SHADOW = preload("res://shaders/blob_shadow.shader")
 const SHADER_ENV_TOON = preload("res://shaders/toon_environment.shader")
+const SHADER_ENV_TOON_BAKED = preload("res://shaders/toon_environment_baked.shader")
 
 const MASK_BODY = preload("res://assets/textures/characters/kit_mask_body.png")
 const MASK_TOPS = preload("res://assets/textures/characters/kit_mask_tops.png")

@@ -116,9 +116,9 @@ valign = 1
 
 [node name="IntroLabel" type="Label" parent="MainLayout/ContentVBox"]
 visible = false
-margin_top = 239.0
+margin_top = 194.0
 margin_right = 520.0
-margin_bottom = 258.0
+margin_bottom = 235.0
 rect_min_size = Vector2( 520, 0 )
 size_flags_horizontal = 0
 custom_colors/font_color = Color( 0.94, 0.96, 0.99, 1 )
@@ -156,7 +156,7 @@ align = 0
 [node name="AdminButton" type="Button" parent="MainLayout/ContentVBox/ButtonsVBox"]
 visible = false
 margin_top = 120.0
-margin_right = 340.0
+margin_right = 353.0
 margin_bottom = 166.0
 rect_min_size = Vector2( 340, 46 )
 size_flags_horizontal = 0
