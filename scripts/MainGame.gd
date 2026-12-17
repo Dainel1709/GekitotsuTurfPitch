@@ -1,6 +1,5 @@
 extends Control
 
-onready var prologue_video_player = get_node_or_null("PrologueVideoPlayer")
 onready var header_card = $MarginContainer/VBoxContainer/HeaderCard
 onready var story_card = $MarginContainer/VBoxContainer/HubSplitHBox/StoryCard
 onready var player_header_label = $MarginContainer/VBoxContainer/HeaderCard/HeaderMargin/HeaderVBox/HeaderTopRow/PlayerHeaderLabel
@@ -126,13 +125,11 @@ func _ready() -> void:
 		reset_button.connect("pressed", self, "_on_reset_pressed")
 	if config_button:
 		config_button.connect("pressed", self, "_on_config_pressed")
+		config_button.text = "Config"
 	if shop_button:
 		shop_button.connect("pressed", self, "_open_shop_panel")
 	if rpg_button:
 		rpg_button.connect("pressed", self, "_open_rpg_panel")
-	if prologue_video_player:
-		prologue_video_player.connect("finished", self, "_on_prologue_video_finished")
-		config_button.text = "Config"
 
 	_sync_from_save_file()
 	if get_tree() and get_tree().root:
@@ -467,7 +464,6 @@ func update_ui() -> void:
 
 	# Limpiar iconos de cantera antes de despachar la fase actual
 	_clear_choice_button_logos()
-	_update_prologue_video_layer(current_phase == "PROLOGUE_HIT")
 	_refresh_hub_footer_items()
 
 	# Despacho por fase narrativa
@@ -610,32 +606,6 @@ func _show_create_player_screen(gs) -> void:
 		{"banner": "ACTO I - CREACION DEL CANTERANO", "text": "Antes de que el balon cambie tu vida, escribe el nombre de tu personaje.\nTu historia se dividira durante 8 jornadas entre la disciplina del futbol y la ley del callejon."}
 	], true)
 	_setup_focus()
-
-func _update_prologue_video_layer(is_prologue: bool) -> void:
-	if bg_texture:
-		bg_texture.visible = not is_prologue
-	if prologue_video_player:
-		prologue_video_player.visible = is_prologue
-		if is_prologue and not prologue_video_player.is_playing():
-			prologue_video_player.play()
-		elif not is_prologue and prologue_video_player.is_playing():
-			prologue_video_player.stop()
-
-	var card_alpha = 0.25 if is_prologue else 0.72
-	var story_alpha = 0.36 if is_prologue else 0.76
-	if header_card:
-		var hc_style = header_card.get_stylebox("panel")
-		if hc_style is StyleBoxFlat:
-			hc_style.bg_color.a = card_alpha
-	if story_card:
-		var sc_style = story_card.get_stylebox("panel")
-		if sc_style is StyleBoxFlat:
-			sc_style.bg_color.a = story_alpha
-
-func _on_prologue_video_finished() -> void:
-	var gs = get_node_or_null("/root/GameSettings")
-	if gs and gs.story_phase == "PROLOGUE_HIT" and prologue_video_player:
-		prologue_video_player.play()
 
 func _show_prologue_hit_screen(gs) -> void:
 	var pname = gs.player_name if gs else "Ryu"
