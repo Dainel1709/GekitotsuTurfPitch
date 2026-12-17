@@ -2089,7 +2089,8 @@ func _trigger_pitch_brawl(instant: bool = false) -> bool:
 	return layer != null
 
 func _delayed_start_pitch_brawl_overlay(rival) -> void:
-	yield(get_tree().create_timer(0.35, true), "timeout")
+	# Sincronizado con el pico del flash en PitchHUD.play_brawl_transition() (~0.86s)
+	yield(get_tree().create_timer(0.86, true), "timeout")
 	if is_in_brawl:
 		_start_pitch_brawl_overlay(rival)
 
@@ -2151,6 +2152,7 @@ func _start_pitch_brawl_overlay(rival):
 	vp.pause_mode = Node.PAUSE_MODE_PROCESS
 	vp.transparent_bg = true
 	vp.own_world = true
+	vp.msaa = Viewport.MSAA_4X
 	vp.size = Vector2(1024, 600)
 	vp.set_size_override(true, Vector2(1024, 600))
 	vp.size_override_stretch = true
@@ -2221,7 +2223,9 @@ func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	if hud and hud.has_method("play_brawl_exit_transition"):
 		hud.play_brawl_exit_transition()
 	if hud and hud.has_method("show_duel_result"):
-		var result_msg = ("¡RIVAL NOQUEADO! +BALÓN Y ADRENALINA" if grant_ball else "¡RIVAL NOQUEADO! +ADRENALINA") if player_won else "¡RYU ATURDIDO!"
+		var _gs_res = get_node_or_null("/root/GameSettings")
+		var _pname_res: String = _gs_res.get_display_player_name().to_upper() if (_gs_res and _gs_res.has_method("get_display_player_name")) else "RYU"
+		var result_msg = ("¡RIVAL NOQUEADO! +BALÓN Y ADRENALINA" if grant_ball else "¡RIVAL NOQUEADO! +ADRENALINA") if player_won else ("¡%s ATURDIDO!" % _pname_res)
 		hud.show_duel_result(result_msg, player_won)
 
 	# 5. Recompensas por victoria (balón solo si el rival lo tenía o era el más cercano, adrenalina, debuff rival) o KO a Ryu

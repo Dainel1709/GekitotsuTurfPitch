@@ -35,6 +35,7 @@ var _combo_base_scale: Vector2 = Vector2(1.4, 1.4)
 var _rival_outfit_color: Color = Color(0.72, 0.08, 0.08, 1.0)
 var _rival_kit: Dictionary = {}
 var is_ring_fight: bool = false
+var current_stage_id: String = "callejon"
 var current_round: int = 1
 var max_rounds: int = 1
 var rounds_to_win: int = 1
@@ -175,6 +176,14 @@ func _ready() -> void:
 
 	# Montar ambos luchadores 3D directamente en el escenario compartido 2.5D (con sombras, cámara dinámica y chispas)
 	_mount_25d_fighters()
+	_sync_arena_viewport_resolution()
+	if get_viewport() and not get_viewport().is_connected("size_changed", self, "_sync_arena_viewport_resolution"):
+		get_viewport().connect("size_changed", self, "_sync_arena_viewport_resolution")
+	call_deferred("_sync_arena_viewport_resolution")
+	if is_pitch_brawl:
+		_sync_fighters_pitch_brawl_lighting()
+	else:
+		_sync_fighters_stage_lighting(current_stage_id)
 	_style_combat_hud()
 	if is_pitch_brawl:
 		_ensure_pause_process(self)
@@ -816,33 +825,10 @@ func _apply_mats_recursive(node: Node, body_mat: SpatialMaterial, shorts_mat: Sp
 func _setup_pitch_brawl_mode() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
 
-	# ------------------------------------------------------------------
-	# FONDO: Cámara frontal de la cancha congelada renderizada en un
-	# Viewport y mostrada como TextureRect detrás de los luchadores.
-	# ------------------------------------------------------------------
-	_add_pitch_background()
+	# Montar el estadio 3D real directamente dentro de StreetArena3D (misma cámara 2.5D,
+	# misma iluminación Golden Hour y mismo suelo Y=0 que los luchadores — cero efecto de caminar en Z).
+	_mount_pitch_brawl_stage_3d()
 
-	# En modo duelo de cancha, mantener Arena3DViewportContainer visible con fondo transparente
-	# para renderizar los luchadores 3D con cámara 2.5D compartida y sombras sobre el fondo del estadio.
-	var arena_3d = get_node_or_null("Arena3DViewportContainer")
-	if arena_3d:
-		arena_3d.visible = true
-		var arena_vp = arena_3d.get_node_or_null("Arena3DViewport")
-		if arena_vp and arena_vp is Viewport:
-			arena_vp.transparent_bg = true
-		var st3d = arena_3d.get_node_or_null("Arena3DViewport/StreetArena3D")
-		if st3d:
-			var we = st3d.get_node_or_null("WorldEnvironment")
-			if we and we is WorldEnvironment and we.environment:
-				var p_env: Environment = we.environment.duplicate()
-				p_env.background_mode = Environment.BG_CLEAR_COLOR
-				p_env.fog_enabled = false
-				p_env.ambient_light_color = Color(0.82, 0.88, 1.0)
-				p_env.ambient_light_energy = 0.62
-				we.environment = p_env
-			for child in st3d.get_children():
-				if child is MeshInstance or child.name in ["LampLightL", "LampLightR"]:
-					child.visible = false
 	var alley_bg = get_node_or_null("AlleyBackground")
 	if alley_bg:
 		alley_bg.visible = false
@@ -904,100 +890,146 @@ func _ensure_pause_process(node: Node) -> void:
 		_ensure_pause_process(child)
 
 # ---------------------------------------------------------------------------
-# Fondo de cancha congelado para el modo duelo (is_pitch_brawl == true)
+# Estadio 3D real montado dentro de StreetArena3D para duelos en cancha (is_pitch_brawl == true)
 # ---------------------------------------------------------------------------
-func _add_pitch_background() -> void:
-	var pitch_scene = load("res://scenes/FootballPitch.tscn")
-	if pitch_scene == null:
-		push_warning("[FightArena] FootballPitch.tscn no encontrado; usando fondo de callejón.")
+func _sync_arena_viewport_resolution() -> void:
+	var vp = get_viewport()
+	if not vp:
+		return
+	var vp_sz: Vector2 = vp.size
+	if vp_sz.x < 64.0 or vp_sz.y < 64.0:
+		return
+	var z: float = min(1024.0 / vp_sz.x, 600.0 / vp_sz.y)
+	if z <= 0.0:
+		z = 1.0
+	if camera:
+		camera.zoom = Vector2(z, z)
+		camera.position = Vector2(512.0, 300.0)
+	var arena_container = get_node_or_null("Arena3DViewportContainer")
+	if arena_container and arena_container is ViewportContainer:
+		var vis_w: float = vp_sz.x * z
+		var vis_h: float = vp_sz.y * z
+		arena_container.stretch = true
+		arena_container.rect_position = Vector2(512.0 - vis_w * 0.5, 300.0 - vis_h * 0.5)
+		arena_container.rect_size = vp_sz
+		arena_container.rect_scale = Vector2(z, z)
+		var arena_vp = arena_container.get_node_or_null("Arena3DViewport")
+		if arena_vp and arena_vp is Viewport:
+			arena_vp.msaa = Viewport.MSAA_4X
+			arena_vp.size = vp_sz
+
+func _mount_pitch_brawl_stage_3d() -> void:
+	var arena_3d = get_node_or_null("Arena3DViewportContainer")
+	if not arena_3d:
+		return
+	arena_3d.visible = true
+	var arena_vp = arena_3d.get_node_or_null("Arena3DViewport")
+	if arena_vp and arena_vp is Viewport:
+		arena_vp.transparent_bg = false
+	var st3d = arena_3d.get_node_or_null("Arena3DViewport/StreetArena3D")
+	if not st3d or not (st3d is Spatial):
 		return
 
-	# Crear Viewport dedicado para renderizar la cancha (con v_flip para que no quede invertido)
-	var bg_vp = Viewport.new()
-	bg_vp.name = "PitchBgViewport"
-	bg_vp.size = Vector2(1024, 600)
-	bg_vp.own_world = true
-	bg_vp.hdr = false
-	bg_vp.usage = Viewport.USAGE_3D
-	bg_vp.render_target_v_flip = true
-	bg_vp.render_target_update_mode = Viewport.UPDATE_ONCE  # Congelado tras el primer frame
-	bg_vp.pause_mode = Node.PAUSE_MODE_PROCESS
-	add_child(bg_vp)
-	move_child(bg_vp, 0)  # Fondo: colocar antes de los demás nodos
+	# Ocultar geometría y lámparas callejeras de StreetArena3D
+	for child in st3d.get_children():
+		if child is MeshInstance or child.name in ["LampLightL", "LampLightR", "SifuAccentLight", "SifuSideGlowLight"]:
+			child.visible = false
+	var old_stage = st3d.get_node_or_null("StageModel3D")
+	if old_stage:
+		old_stage.queue_free()
 
-	# Instanciar la cancha dentro del Viewport
-	var pitch_inst = pitch_scene.instance()
-	bg_vp.add_child(pitch_inst)
+	var pitch_scene = load("res://scenes/FootballPitch.tscn")
+	if pitch_scene:
+		var pitch_inst = pitch_scene.instance()
+		pitch_inst.set_script(null)  # Solo geometría visual estática, sin lógica ni IA
+		pitch_inst.name = "StageModel3D"
+		# Eliminar cámaras, luces, físicas, jugadores y HUD del prefab del estadio
+		for drop_name in ["OverheadCamera", "DirectionalLight", "Boundaries", "RivalGoalArea", "PlayerGoalArea", "FootballBall", "Player", "AIActors", "Referee"]:
+			var dn = pitch_inst.get_node_or_null(drop_name)
+			if dn:
+				pitch_inst.remove_child(dn)
+				dn.free()
+		for c in pitch_inst.get_children():
+			if c is CanvasLayer or c is Camera or c is Light:
+				pitch_inst.remove_child(c)
+				c.free()
 
-	# Desactivar lógica de juego, ocultar HUD y ocultar jugadores placeholder en el fondo
-	pitch_inst.set_process(false)
-	pitch_inst.set_physics_process(false)
-	pitch_inst.set_process_input(false)
-	for child in pitch_inst.get_children():
-		if child is CanvasLayer:
-			for c2 in child.get_children():
-				if c2 is CanvasItem:
-					c2.visible = false
-	for hide_name in ["AIActors", "Player", "Referee", "FootballBall"]:
-		var n = pitch_inst.get_node_or_null(hide_name)
-		if n:
-			n.visible = false
+		# Aplicar exactamente los mismos shaders de césped y entorno que en partido 11v11
+		var pg = pitch_inst.get_node_or_null("PitchGround")
+		if pg and pg is MeshInstance:
+			var turf_sh = load("res://shaders/turf_stylized.shader")
+			if turf_sh:
+				var sm = ShaderMaterial.new()
+				sm.shader = turf_sh
+				pg.material_override = sm
+			var gsb = pg.get_node_or_null("GroundStaticBody")
+			if gsb:
+				pg.remove_child(gsb)
+				gsb.free()
+		var sg = pitch_inst.get_node_or_null("StadiumGround")
+		if sg and sg is MeshInstance:
+			var sur_sh = load("res://shaders/stadium_surround.shader")
+			if sur_sh:
+				var sm2 = ShaderMaterial.new()
+				sm2.shader = sur_sh
+				sg.material_override = sm2
 
-	# Cielo de estadio y luz de relleno para que las gradas se vean claras en el fondo 2D
-	var bg_env = Environment.new()
-	bg_env.background_mode = Environment.BG_SKY
-	var bg_sky = ProceduralSky.new()
-	bg_sky.sky_top_color = Color(0.14, 0.34, 0.65)
-	bg_sky.sky_horizon_color = Color(0.58, 0.74, 0.90)
-	bg_sky.ground_bottom_color = Color(0.12, 0.25, 0.12)
-	bg_sky.ground_horizon_color = Color(0.35, 0.50, 0.35)
-	bg_env.background_sky = bg_sky
-	bg_env.ambient_light_color = Color(0.85, 0.90, 1.0)
-	bg_env.ambient_light_energy = 0.55
-	var we = WorldEnvironment.new()
-	we.environment = bg_env
-	pitch_inst.add_child(we)
+		_disable_stage_shadow_casting(pitch_inst)
+		# Aplicar shader Toon pictórico a las gradas y porterías del estadio (coherente con jugadores y césped)
+		for stad_node_name in ["StadiumModel", "GoalsVisual"]:
+			var sn = pitch_inst.get_node_or_null(stad_node_name)
+			if sn:
+				KitPalette.apply_environment_toon_shader(sn, Color(0.30, 0.40, 0.62), Color(1.0, 0.94, 0.80), 1.0, 0.032, 0.12)
+		# Rotar +90° en Y para que la tribuna principal (+X del estadio) quede justo detrás en -Z
+		# y la línea central quede vertical entre ambos luchadores sobre Y = 0.0
+		pitch_inst.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+		pitch_inst.translation = Vector3(0.0, 0.0, 3.0)
+		st3d.add_child(pitch_inst)
 
-	# Buscar la cámara de la cancha y ubicarla en vista lateral 2D mirando a la tribuna principal
-	var pitch_cam: Camera = null
-	for child in pitch_inst.get_children():
-		if child is Camera:
-			pitch_cam = child
-			break
-	if pitch_cam == null:
-		pitch_cam = pitch_inst.get_node_or_null("OverheadCamera")
+	# Cielo Golden Hour, niebla lejana y luces idénticas a FootballPitch.gd compartidas por estadio y luchadores
+	var we = st3d.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		var bg_env = Environment.new()
+		bg_env.background_mode = Environment.BG_SKY
+		var bg_sky = ProceduralSky.new()
+		bg_sky.sky_top_color = Color(0.14, 0.34, 0.66)
+		bg_sky.sky_horizon_color = Color(0.94, 0.72, 0.46)
+		bg_sky.sky_curve = 0.22
+		bg_sky.ground_bottom_color = Color(0.12, 0.17, 0.22)
+		bg_sky.ground_horizon_color = Color(0.54, 0.48, 0.42)
+		bg_sky.sun_color = Color(1.0, 0.88, 0.62)
+		bg_sky.sun_energy = 1.35
+		bg_env.background_sky = bg_sky
+		bg_env.ambient_light_color = Color(0.42, 0.56, 0.78)
+		bg_env.ambient_light_energy = 0.40
+		bg_env.ambient_light_sky_contribution = 0.32
+		bg_env.fog_enabled = true
+		bg_env.fog_color = Color(0.74, 0.68, 0.64)
+		bg_env.fog_depth_begin = 52.0
+		bg_env.fog_depth_end = 165.0
+		bg_env.fog_depth_curve = 1.2
+		we.environment = bg_env
 
-	if pitch_cam:
-		pitch_cam.set_script(null)  # Desactivar PitchCamera.gd
-		pitch_cam.look_at_from_position(Vector3(3.0, 2.0, 0.0), Vector3(28.0, 2.6, 0.0), Vector3.UP)
-		pitch_cam.fov = 54.0
-		pitch_cam.current = true
+	var p_key = st3d.get_node_or_null("KeyLight") as DirectionalLight
+	if p_key:
+		p_key.visible = true
+		p_key.rotation_degrees = Vector3(-34.0, -30.0, 0.0)
+		p_key.light_color = Color(1.0, 0.90, 0.74)
+		p_key.light_energy = 0.92
+		p_key.shadow_enabled = false
+	var p_rim = st3d.get_node_or_null("RimLight") as DirectionalLight
+	if p_rim:
+		p_rim.visible = true
+		p_rim.rotation_degrees = Vector3(-24.0, 150.0, 0.0)
+		p_rim.light_color = Color(0.52, 0.74, 1.0)
+		p_rim.light_energy = 0.36
+		p_rim.shadow_enabled = false
 
-	# Mostrar el Viewport como TextureRect cubriendo exactamente el viewport 2D
-	var bg_rect = TextureRect.new()
-	bg_rect.name = "PitchBackground"
-	bg_rect.texture = bg_vp.get_texture()
-	bg_rect.anchor_left = 0.0
-	bg_rect.anchor_top = 0.0
-	bg_rect.anchor_right = 1.0
-	bg_rect.anchor_bottom = 1.0
-	bg_rect.margin_left = 0.0
-	bg_rect.margin_top = 0.0
-	bg_rect.margin_right = 0.0
-	bg_rect.margin_bottom = 0.0
-	bg_rect.expand = true
-	bg_rect.stretch_mode = TextureRect.STRETCH_SCALE_ON_EXPAND
-	bg_rect.pause_mode = Node.PAUSE_MODE_PROCESS
+	var cam = st3d.get_node_or_null("ArenaCamera") as Camera
+	if cam:
+		cam.far = 260.0
 
-	# Colocar en un CanvasLayer de fondo (layer -5 para que quede detrás de todo)
-	var bg_canvas = CanvasLayer.new()
-	bg_canvas.name = "PitchBgCanvas"
-	bg_canvas.layer = -5
-	bg_canvas.pause_mode = Node.PAUSE_MODE_PROCESS
-	add_child(bg_canvas)
-	bg_canvas.add_child(bg_rect)
-
-	print("[FightArena] Fondo de cancha congelado cargado (pitch_brawl mode).")
+	print("[FightArena] Estadio 3D real montado en StreetArena3D (pitch_brawl mode unificado).")
 
 # ---------------------------------------------------------------------------
 # Escenarios de Pelea Callejera (alterna callejon.jpg -> rinbox.jpg por carrera)
@@ -1034,7 +1066,18 @@ func _setup_street_fight_stage() -> void:
 				gs.save_progress({})
 
 	var use_ring: bool = (fight_idx % 2) == 1
+	var street_pool: Array = ["callejon", "tunel", "azotea"]
+	var ring_pool: Array = ["ring_almacen", "ring_jaula"]
+	var chosen_stage: String = ring_pool[int(fight_idx / 2) % ring_pool.size()] if use_ring else street_pool[int(fight_idx / 2) % street_pool.size()]
+	if gs and "story_phase" in gs:
+		if gs.story_phase == "FINAL_BRAWL":
+			use_ring = true
+			chosen_stage = "ring_jaula"
+		elif gs.story_phase == "AMBUSH_J6_BRAWL":
+			use_ring = false
+			chosen_stage = "callejon"
 	is_ring_fight = use_ring
+	current_stage_id = chosen_stage
 	# Todas las peleas callejeras son al mejor de 3 rounds (gana el primero en llegar a 2)
 	max_rounds = 3
 	rounds_to_win = 2
@@ -1046,6 +1089,7 @@ func _setup_street_fight_stage() -> void:
 	if use_3d_stage:
 		var arena_3d = get_node("Arena3DViewportContainer")
 		arena_3d.visible = true
+		_mount_sifu_stage_model(chosen_stage)
 	else:
 		var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
 		var bg_tex: Texture = _load_bg_texture(bg_path)
@@ -1087,6 +1131,373 @@ func _setup_street_fight_stage() -> void:
 				sp.position = Vector2(0.0, -72.0)
 
 	print("[FightArena] Escenario 3D pelea callejera #%d (Rounds: %d)" % [fight_idx + 1, max_rounds])
+
+func _mount_sifu_stage_model(stage_id: String) -> void:
+	var st3d = get_node_or_null("Arena3DViewportContainer/Arena3DViewport/StreetArena3D")
+	if not st3d or not (st3d is Spatial):
+		return
+	var stage_paths = {
+		"callejon": "res://assets/models/arena_callejon.glb",
+		"tunel": "res://assets/models/arena_tunel_estadio.glb",
+		"azotea": "res://assets/models/arena_azotea.glb",
+		"ring_almacen": "res://assets/models/arena_ring.glb",
+		"ring_jaula": "res://assets/models/arena_ring_jaula.glb"
+	}
+	var stage_path: String = str(stage_paths.get(stage_id, "res://assets/models/arena_callejon.glb"))
+	if not ResourceLoader.exists(stage_path):
+		return
+	var stage_scene = load(stage_path)
+	if not stage_scene:
+		return
+
+	# Ocultar geometría placeholder antigua de StreetArena3D (manteniendo luces, cámara y entorno)
+	for child in st3d.get_children():
+		if child is MeshInstance:
+			child.visible = false
+	var old_stage = st3d.get_node_or_null("StageModel3D")
+	if old_stage:
+		old_stage.queue_free()
+
+	var inst = stage_scene.instance()
+	inst.name = "StageModel3D"
+	_disable_stage_shadow_casting(inst)
+	var env_sh_tint := Color(0.26, 0.34, 0.52)
+	var env_hi_tint := Color(1.0, 0.92, 0.80)
+	var env_grain := 0.048
+	var env_rim := 0.16
+	if stage_id == "ring_almacen":
+		env_sh_tint = Color(0.38, 0.24, 0.24)
+		env_hi_tint = Color(1.0, 0.90, 0.74)
+	elif stage_id == "ring_jaula":
+		env_sh_tint = Color(0.42, 0.20, 0.22)
+		env_hi_tint = Color(1.0, 0.88, 0.74)
+		env_rim = 0.20
+	elif stage_id == "tunel":
+		env_sh_tint = Color(0.24, 0.36, 0.38)
+		env_hi_tint = Color(0.88, 0.98, 0.94)
+		env_grain = 0.042
+	elif stage_id == "azotea":
+		env_sh_tint = Color(0.26, 0.32, 0.54)
+		env_hi_tint = Color(1.0, 0.90, 0.74)
+	KitPalette.apply_environment_toon_shader(inst, env_sh_tint, env_hi_tint, 1.02, env_grain, env_rim)
+	st3d.add_child(inst)
+
+	# Configurar iluminación chiaroscuro estilo Sifu específica para cada uno de los 5 recintos
+	var we = st3d.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var key_l = st3d.get_node_or_null("KeyLight") as DirectionalLight
+	var rim_l = st3d.get_node_or_null("RimLight") as DirectionalLight
+	var lamp_l = st3d.get_node_or_null("LampLightL") as OmniLight
+	var lamp_r = st3d.get_node_or_null("LampLightR") as OmniLight
+	if key_l:
+		key_l.rotation_degrees = Vector3(-32.0, -24.0, 0.0)
+	if rim_l:
+		rim_l.rotation_degrees = Vector3(-22.0, 156.0, 0.0)
+
+	var extra_l = st3d.get_node_or_null("SifuAccentLight") as OmniLight
+	if not extra_l:
+		extra_l = OmniLight.new()
+		extra_l.name = "SifuAccentLight"
+		st3d.add_child(extra_l)
+	var extra_l2 = st3d.get_node_or_null("SifuSideGlowLight") as OmniLight
+	if not extra_l2:
+		extra_l2 = OmniLight.new()
+		extra_l2.name = "SifuSideGlowLight"
+		st3d.add_child(extra_l2)
+
+	if stage_id == "ring_almacen":
+		# Ring #1: Almacén Clandestino (tungsteno cálido sobre lona + faroles rojo ladrillo)
+		if we and we.environment:
+			var env_r: Environment = we.environment.duplicate()
+			env_r.background_mode = Environment.BG_COLOR
+			env_r.background_color = Color(0.032, 0.028, 0.036)
+			env_r.ambient_light_color = Color(0.28, 0.22, 0.20)
+			env_r.ambient_light_energy = 0.24
+			env_r.fog_enabled = true
+			env_r.fog_color = Color(0.055, 0.042, 0.048)
+			env_r.fog_depth_begin = 9.5
+			env_r.fog_depth_end = 26.0
+			we.environment = env_r
+		if key_l:
+			key_l.light_color = Color(1.0, 0.84, 0.62)
+			key_l.light_energy = 0.56
+			key_l.shadow_enabled = false
+		if rim_l:
+			rim_l.light_color = Color(0.95, 0.36, 0.22)
+			rim_l.light_energy = 0.34
+		if lamp_l:
+			lamp_l.translation = Vector3(-3.4, 3.7, -0.45)
+			lamp_l.light_color = Color(1.0, 0.78, 0.48)
+			lamp_l.light_energy = 0.72
+			lamp_l.omni_range = 8.5
+			lamp_l.omni_attenuation = 1.75
+		if lamp_r:
+			lamp_r.translation = Vector3(3.4, 3.7, -0.45)
+			lamp_r.light_color = Color(1.0, 0.78, 0.48)
+			lamp_r.light_energy = 0.72
+			lamp_r.omni_range = 8.5
+			lamp_r.omni_attenuation = 1.75
+		extra_l.translation = Vector3(0.0, 3.75, -0.45)
+		extra_l.light_color = Color(1.0, 0.82, 0.52)
+		extra_l.light_energy = 0.78
+		extra_l.omni_range = 8.5
+		extra_l.omni_attenuation = 1.7
+		extra_l2.translation = Vector3(0.0, 3.3, -8.2)
+		extra_l2.light_color = Color(0.92, 0.26, 0.16)
+		extra_l2.light_energy = 0.58
+		extra_l2.omni_range = 9.5
+		extra_l2.omni_attenuation = 1.8
+	elif stage_id == "ring_jaula":
+		# Ring #2: Ring Jaula Subterráneo / El Foso (reflectores industriales cálidos + túnel rojo sangre al fondo)
+		if we and we.environment:
+			var env_c: Environment = we.environment.duplicate()
+			env_c.background_mode = Environment.BG_COLOR
+			env_c.background_color = Color(0.025, 0.024, 0.032)
+			env_c.ambient_light_color = Color(0.24, 0.20, 0.24)
+			env_c.ambient_light_energy = 0.22
+			env_c.fog_enabled = true
+			env_c.fog_color = Color(0.048, 0.036, 0.042)
+			env_c.fog_depth_begin = 9.0
+			env_c.fog_depth_end = 25.0
+			we.environment = env_c
+		if key_l:
+			key_l.light_color = Color(1.0, 0.86, 0.66)
+			key_l.light_energy = 0.52
+			key_l.shadow_enabled = false
+		if rim_l:
+			rim_l.light_color = Color(0.98, 0.22, 0.18)
+			rim_l.light_energy = 0.42
+		if lamp_l:
+			lamp_l.translation = Vector3(-4.2, 4.3, -1.2)
+			lamp_l.light_color = Color(1.0, 0.82, 0.52)
+			lamp_l.light_energy = 0.78
+			lamp_l.omni_range = 9.0
+			lamp_l.omni_attenuation = 1.7
+		if lamp_r:
+			lamp_r.translation = Vector3(4.2, 4.3, -1.2)
+			lamp_r.light_color = Color(1.0, 0.82, 0.52)
+			lamp_r.light_energy = 0.78
+			lamp_r.omni_range = 9.0
+			lamp_r.omni_attenuation = 1.7
+		extra_l.translation = Vector3(0.0, 1.8, -8.5)
+		extra_l.light_color = Color(1.0, 0.18, 0.14)
+		extra_l.light_energy = 1.15
+		extra_l.omni_range = 10.5
+		extra_l.omni_attenuation = 1.6
+		extra_l2.translation = Vector3(0.0, 4.5, -1.0)
+		extra_l2.light_color = Color(1.0, 0.88, 0.68)
+		extra_l2.light_energy = 0.60
+		extra_l2.omni_range = 8.0
+		extra_l2.omni_attenuation = 1.8
+	elif stage_id == "tunel":
+		# Callejero #2: Estacionamiento / Túnel bajo el Estadio (fluorescente frío de garaje Sifu + señal roja EXIT)
+		if we and we.environment:
+			var env_t: Environment = we.environment.duplicate()
+			env_t.background_mode = Environment.BG_COLOR
+			env_t.background_color = Color(0.032, 0.042, 0.052)
+			env_t.ambient_light_color = Color(0.24, 0.34, 0.36)
+			env_t.ambient_light_energy = 0.24
+			env_t.fog_enabled = true
+			env_t.fog_color = Color(0.048, 0.064, 0.074)
+			env_t.fog_depth_begin = 8.5
+			env_t.fog_depth_end = 24.0
+			we.environment = env_t
+		if key_l:
+			key_l.light_color = Color(0.84, 0.96, 0.90)
+			key_l.light_energy = 0.48
+			key_l.shadow_enabled = false
+		if rim_l:
+			rim_l.light_color = Color(0.95, 0.74, 0.30)
+			rim_l.light_energy = 0.30
+		if lamp_l:
+			lamp_l.translation = Vector3(-4.2, 3.8, -0.6)
+			lamp_l.light_color = Color(0.82, 0.96, 0.90)
+			lamp_l.light_energy = 0.78
+			lamp_l.omni_range = 8.5
+			lamp_l.omni_attenuation = 1.75
+		if lamp_r:
+			lamp_r.translation = Vector3(4.2, 3.8, -0.6)
+			lamp_r.light_color = Color(0.82, 0.96, 0.90)
+			lamp_r.light_energy = 0.78
+			lamp_r.omni_range = 8.5
+			lamp_r.omni_attenuation = 1.75
+		extra_l.translation = Vector3(0.0, 3.2, -8.8)
+		extra_l.light_color = Color(1.0, 0.20, 0.16)
+		extra_l.light_energy = 0.95
+		extra_l.omni_range = 8.0
+		extra_l.omni_attenuation = 1.6
+		extra_l2.translation = Vector3(0.0, 3.8, -4.5)
+		extra_l2.light_color = Color(0.80, 0.94, 0.88)
+		extra_l2.light_energy = 0.65
+		extra_l2.omni_range = 8.5
+		extra_l2.omni_attenuation = 1.8
+	elif stage_id == "azotea":
+		# Callejero #3: Azotea Urbana al Anochecer (cielo crepuscular azul-naranja + focos de obra ámbar)
+		if we and we.environment:
+			var env_z: Environment = we.environment.duplicate()
+			env_z.background_mode = Environment.BG_SKY
+			var sky_z := ProceduralSky.new()
+			sky_z.sky_top_color = Color(0.035, 0.062, 0.135)
+			sky_z.sky_horizon_color = Color(0.28, 0.22, 0.32)
+			sky_z.sky_curve = 0.24
+			sky_z.ground_bottom_color = Color(0.03, 0.04, 0.07)
+			sky_z.ground_horizon_color = Color(0.10, 0.12, 0.18)
+			sky_z.sun_color = Color(1.0, 0.56, 0.28)
+			sky_z.sun_latitude = 8.0
+			sky_z.sun_energy = 0.9
+			env_z.background_sky = sky_z
+			env_z.ambient_light_color = Color(0.22, 0.30, 0.48)
+			env_z.ambient_light_energy = 0.26
+			env_z.fog_enabled = true
+			env_z.fog_color = Color(0.07, 0.085, 0.145)
+			env_z.fog_depth_begin = 11.0
+			env_z.fog_depth_end = 30.0
+			we.environment = env_z
+		if key_l:
+			key_l.light_color = Color(1.0, 0.82, 0.56)
+			key_l.light_energy = 0.46
+			key_l.shadow_enabled = false
+		if rim_l:
+			rim_l.light_color = Color(0.36, 0.66, 1.0)
+			rim_l.light_energy = 0.42
+		if lamp_l:
+			lamp_l.translation = Vector3(-4.5, 2.3, -2.1)
+			lamp_l.light_color = Color(1.0, 0.78, 0.40)
+			lamp_l.light_energy = 0.85
+			lamp_l.omni_range = 8.5
+			lamp_l.omni_attenuation = 1.7
+		if lamp_r:
+			lamp_r.translation = Vector3(4.5, 2.3, -2.1)
+			lamp_r.light_color = Color(1.0, 0.78, 0.40)
+			lamp_r.light_energy = 0.85
+			lamp_r.omni_range = 8.5
+			lamp_r.omni_attenuation = 1.7
+		extra_l.translation = Vector3(0.0, 3.6, -6.5)
+		extra_l.light_color = Color(0.32, 0.56, 0.95)
+		extra_l.light_energy = 0.55
+		extra_l.omni_range = 10.0
+		extra_l.omni_attenuation = 1.7
+		extra_l2.translation = Vector3(-8.0, 5.5, -3.2)
+		extra_l2.light_color = Color(1.0, 0.20, 0.18)
+		extra_l2.light_energy = 0.40
+		extra_l2.omni_range = 6.0
+		extra_l2.omni_attenuation = 1.8
+	else:
+		# Callejero #1: Callejón Nocturno (farolas ámbar + neón rojo + pasillo cian)
+		if we and we.environment:
+			var env_a: Environment = we.environment.duplicate()
+			env_a.background_mode = Environment.BG_SKY
+			env_a.ambient_light_color = Color(0.20, 0.30, 0.48)
+			env_a.ambient_light_energy = 0.22
+			env_a.fog_enabled = true
+			env_a.fog_color = Color(0.04, 0.065, 0.12)
+			env_a.fog_depth_begin = 9.0
+			env_a.fog_depth_end = 26.0
+			we.environment = env_a
+		if key_l:
+			key_l.light_color = Color(1.0, 0.86, 0.68)
+			key_l.light_energy = 0.56
+			key_l.shadow_enabled = false
+		if rim_l:
+			rim_l.light_color = Color(0.24, 0.78, 1.0)
+			rim_l.light_energy = 0.34
+		if lamp_l:
+			lamp_l.translation = Vector3(-3.6, 3.4, -2.6)
+			lamp_l.light_color = Color(1.0, 0.70, 0.28)
+			lamp_l.light_energy = 0.75
+			lamp_l.omni_range = 8.0
+			lamp_l.omni_attenuation = 1.8
+		if lamp_r:
+			lamp_r.translation = Vector3(3.6, 3.4, -2.6)
+			lamp_r.light_color = Color(1.0, 0.70, 0.28)
+			lamp_r.light_energy = 0.75
+			lamp_r.omni_range = 8.0
+			lamp_r.omni_attenuation = 1.8
+		extra_l.translation = Vector3(0.0, 2.8, -7.2)
+		extra_l.light_color = Color(0.10, 0.78, 1.0)
+		extra_l.light_energy = 0.82
+		extra_l.omni_range = 8.5
+		extra_l.omni_attenuation = 1.65
+		extra_l2.translation = Vector3(-3.1, 3.0, -2.5)
+		extra_l2.light_color = Color(1.0, 0.16, 0.26)
+		extra_l2.light_energy = 0.55
+		extra_l2.omni_range = 5.5
+		extra_l2.omni_attenuation = 1.8
+
+	print("[FightArena] Recinto 3D estilo Sifu montado: %s" % stage_id)
+
+func _sync_fighters_pitch_brawl_lighting() -> void:
+	# Toon estilizado armonizado con la luz Golden Hour del estadio (rostro y kit luminosos, sombra celeste suave)
+	for key in _fighter_3d_nodes.keys():
+		var m_root = _fighter_3d_nodes[key].get("model", null)
+		if m_root and is_instance_valid(m_root):
+			_apply_stage_toon_params(m_root, Color(1.0, 0.96, 0.89), Color(0.56, 0.64, 0.80), Color(1.0, 0.90, 0.62), 0.22, 0.94, 0.24)
+
+func _sync_fighters_stage_lighting(stage_id: String) -> void:
+	# Toon estilizado con outline + sombra luminosa teñida con la temperatura de luz de cada recinto Sifu
+	var s_tint := Color(0.98, 0.94, 0.90)
+	var sh_tint := Color(0.44, 0.56, 0.76)
+	var r_col := Color(0.45, 0.84, 1.0)
+	var r_str := 0.28
+	var exp_val := 0.94
+	var sh_floor := 0.30
+
+	if stage_id == "ring_almacen":
+		s_tint = Color(1.0, 0.94, 0.85)
+		sh_tint = Color(0.58, 0.46, 0.44)
+		r_col = Color(1.0, 0.78, 0.46)
+		r_str = 0.26
+		exp_val = 0.94
+		sh_floor = 0.30
+	elif stage_id == "ring_jaula":
+		s_tint = Color(1.0, 0.93, 0.86)
+		sh_tint = Color(0.58, 0.40, 0.42)
+		r_col = Color(1.0, 0.48, 0.36)
+		r_str = 0.28
+		exp_val = 0.95
+		sh_floor = 0.32
+	elif stage_id == "tunel":
+		s_tint = Color(0.93, 1.0, 0.96)
+		sh_tint = Color(0.46, 0.60, 0.62)
+		r_col = Color(0.78, 0.98, 0.90)
+		r_str = 0.24
+		exp_val = 0.94
+		sh_floor = 0.30
+	elif stage_id == "azotea":
+		s_tint = Color(1.0, 0.94, 0.86)
+		sh_tint = Color(0.46, 0.54, 0.78)
+		r_col = Color(1.0, 0.78, 0.46)
+		r_str = 0.26
+		exp_val = 0.94
+		sh_floor = 0.30
+
+	for key in _fighter_3d_nodes.keys():
+		var m_root = _fighter_3d_nodes[key].get("model", null)
+		if m_root and is_instance_valid(m_root):
+			_apply_stage_toon_params(m_root, s_tint, sh_tint, r_col, r_str, exp_val, sh_floor)
+
+func _apply_stage_toon_params(node: Node, s_tint: Color, sh_tint: Color, r_col: Color, r_str: float, exp_val: float, sh_floor: float = 0.40) -> void:
+	if node is MeshInstance:
+		for s in range(node.get_surface_material_count()):
+			var sm = node.get_active_material(s)
+			if sm is ShaderMaterial:
+				sm.set_shader_param("stage_tint", s_tint)
+				sm.set_shader_param("shadow_tint", sh_tint)
+				sm.set_shader_param("shadow_floor", sh_floor)
+				sm.set_shader_param("rim_color", r_col)
+				sm.set_shader_param("rim_strength", r_str)
+				sm.set_shader_param("stage_exposure", exp_val)
+	for c in node.get_children():
+		_apply_stage_toon_params(c, s_tint, sh_tint, r_col, r_str, exp_val, sh_floor)
+
+func _disable_stage_shadow_casting(node: Node) -> void:
+	if node is MeshInstance:
+		node.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		for s in range(node.get_surface_material_count()):
+			var sm = node.get_active_material(s)
+			if sm is SpatialMaterial and not ("Puddle" in node.name or "Manhole" in node.name):
+				sm.metallic_specular = min(sm.metallic_specular, 0.24)
+	for c in node.get_children():
+		_disable_stage_shadow_casting(c)
 
 func _setup_round_hud() -> void:
 	var hud_layer = get_node_or_null("CanvasLayer")
@@ -1197,7 +1608,7 @@ func _mount_25d_fighters() -> void:
 		var spm := PlaneMesh.new()
 		spm.size = Vector2(1.38, 1.38)
 		shadow.mesh = spm
-		shadow.translation = Vector3(0.0, 0.02, 0.0)
+		shadow.translation = Vector3(0.0, 0.026, 0.0)
 		shadow.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 		var smat := ShaderMaterial.new()
 		smat.shader = KitPalette.SHADER_BLOB_SHADOW
@@ -1347,9 +1758,9 @@ func _update_25d_stage(delta: float, snap: bool = false) -> void:
 	var max_y: float = max(p3.y, r3.y)
 	var ko_zoom: float = 0.85 if fight_over else 0.0
 
-	var target_z: float = clamp(4.85 + sep_x * 0.56 + max_y * 0.55 - _cam_zoom_punch - ko_zoom, 4.75, 8.75)
+	var target_z: float = clamp(5.15 + sep_x * 0.44 + max_y * 0.45 - _cam_zoom_punch - ko_zoom, 5.05, 7.85)
 	var target_cam_x: float = clamp(mid_x * 0.86, -3.5, 3.5)
-	var target_cam_y: float = clamp(1.88 + max_y * 0.42 - (0.18 if fight_over else 0.0), 1.62, 2.75)
+	var target_cam_y: float = clamp(1.82 + max_y * 0.38 - (0.16 if fight_over else 0.0), 1.62, 2.65)
 
 	var target_cam := Vector3(target_cam_x, target_cam_y, target_z)
 	var target_look := Vector3(clamp(mid_x, -3.8, 3.8), 1.18 + max_y * 0.36, -0.25)
@@ -1560,9 +1971,11 @@ func _style_combat_hud() -> void:
 
 	var p_name = get_node_or_null("CanvasLayer/TopPanel/HBox/PlayerBox/PlayerName") as Label
 	if p_name:
-		var raw_p: String = player.fighter_name if (player and "fighter_name" in player) else "RYU HAYAMA"
-		if gs and "player_name" in gs and gs.player_name != "" and raw_p == "Ryu Hayama":
-			raw_p = gs.player_name if " " in gs.player_name else (gs.player_name + " Hayama" if gs.player_name.to_lower() == "ryu" else gs.player_name)
+		var raw_p: String = gs.get_display_player_name() if (gs and gs.has_method("get_display_player_name")) else (player.fighter_name if (player and "fighter_name" in player) else "Ryu")
+		if player and "fighter_name" in player and (player.fighter_name == "" or player.fighter_name == "Ryu Hayama"):
+			player.fighter_name = raw_p
+		elif player and "fighter_name" in player and player.fighter_name != "Ryu Hayama" and (not gs or not ("player_name" in gs) or gs.player_name.strip_edges() == ""):
+			raw_p = player.fighter_name
 		var clean_p: String = gs.sanitize_font_text(raw_p).to_upper() if (gs and gs.has_method("sanitize_font_text")) else raw_p.to_upper()
 		p_name.text = clean_p
 		p_name.add_color_override("font_color", Color("80ecff"))

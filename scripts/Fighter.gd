@@ -71,11 +71,11 @@ const COMBO_DATA = [
 		"cooldown": 0.23,
 		"active_time": 0.07,
 		"cancel_start": 0.11,
-		"knockback": 120.0,
-		"advance": 18.0,
-		"hitstun": 0.25,
-		"blockstun": 0.10,
-		"block_pushback": 80.0,
+		"knockback": 225.0,
+		"advance": 10.0,
+		"hitstun": 0.26,
+		"blockstun": 0.13,
+		"block_pushback": 195.0,
 		"hitstop": 0.032,
 		"range_mult": 1.02,
 		"cancel_routes": ["special", "basic", "kick", "heavy", "dodge", "jump"]
@@ -86,11 +86,11 @@ const COMBO_DATA = [
 		"cooldown": 0.24,
 		"active_time": 0.07,
 		"cancel_start": 0.12,
-		"knockback": 128.0,
-		"advance": 18.0,
-		"hitstun": 0.25,
-		"blockstun": 0.10,
-		"block_pushback": 85.0,
+		"knockback": 250.0,
+		"advance": 10.0,
+		"hitstun": 0.26,
+		"blockstun": 0.13,
+		"block_pushback": 210.0,
 		"hitstop": 0.034,
 		"range_mult": 1.02,
 		"cancel_routes": ["special", "basic", "kick", "heavy", "dodge", "jump"]
@@ -101,11 +101,11 @@ const COMBO_DATA = [
 		"cooldown": 0.25,
 		"active_time": 0.08,
 		"cancel_start": 0.13,
-		"knockback": 138.0,
-		"advance": 22.0,
-		"hitstun": 0.26,
-		"blockstun": 0.11,
-		"block_pushback": 92.0,
+		"knockback": 280.0,
+		"advance": 12.0,
+		"hitstun": 0.27,
+		"blockstun": 0.14,
+		"block_pushback": 225.0,
 		"hitstop": 0.038,
 		"range_mult": 1.05,
 		"cancel_routes": ["special", "basic", "kick", "heavy", "dodge", "jump"]
@@ -116,11 +116,11 @@ const COMBO_DATA = [
 		"cooldown": 0.26,
 		"active_time": 0.08,
 		"cancel_start": 0.14,
-		"knockback": 148.0,
-		"advance": 22.0,
-		"hitstun": 0.27,
-		"blockstun": 0.12,
-		"block_pushback": 100.0,
+		"knockback": 310.0,
+		"advance": 12.0,
+		"hitstun": 0.28,
+		"blockstun": 0.15,
+		"block_pushback": 245.0,
 		"hitstop": 0.040,
 		"range_mult": 1.08,
 		"cancel_routes": ["special", "basic", "kick", "heavy", "dodge", "jump"]
@@ -131,11 +131,11 @@ const COMBO_DATA = [
 		"cooldown": 0.27,
 		"active_time": 0.08,
 		"cancel_start": 0.14,
-		"knockback": 158.0,
-		"advance": 24.0,
-		"hitstun": 0.29,
-		"blockstun": 0.13,
-		"block_pushback": 110.0,
+		"knockback": 345.0,
+		"advance": 14.0,
+		"hitstun": 0.30,
+		"blockstun": 0.16,
+		"block_pushback": 265.0,
 		"hitstop": 0.045,
 		"range_mult": 1.10,
 		"cancel_routes": ["special", "basic", "heavy", "kick", "dodge"]
@@ -146,12 +146,12 @@ const COMBO_DATA = [
 		"cooldown": 0.38,
 		"active_time": 0.10,
 		"cancel_start": 0.22,
-		"knockback": 540.0,
+		"knockback": 680.0,
 		"bounce_y": -185.0,
-		"advance": 26.0,
-		"hitstun": 0.44,
-		"blockstun": 0.18,
-		"block_pushback": 165.0,
+		"advance": 16.0,
+		"hitstun": 0.46,
+		"blockstun": 0.20,
+		"block_pushback": 325.0,
 		"hitstop": 0.072,
 		"range_mult": 1.45,
 		"cancel_routes": ["special"]
@@ -164,12 +164,12 @@ const HEAVY_ATTACK_DATA = {
 	"cooldown": 0.68,
 	"active_time": 0.10,
 	"cancel_start": 0.26,
-	"knockback": 720.0,
+	"knockback": 820.0,
 	"bounce_y": -280.0,
-	"advance": 18.0,
-	"hitstun": 0.54,
-	"blockstun": 0.18,
-	"block_pushback": 175.0,
+	"advance": 12.0,
+	"hitstun": 0.56,
+	"blockstun": 0.20,
+	"block_pushback": 340.0,
 	"hitstop": 0.082,
 	"range_mult": 1.22,
 	"cancel_routes": ["special", "dodge"]
@@ -181,12 +181,12 @@ const KICK_ATTACK_DATA = {
 	"cooldown": 0.44,
 	"active_time": 0.09,
 	"cancel_start": 0.20,
-	"knockback": 460.0,
+	"knockback": 580.0,
 	"bounce_y": -145.0,
-	"advance": 20.0,
-	"hitstun": 0.40,
-	"blockstun": 0.14,
-	"block_pushback": 130.0,
+	"advance": 14.0,
+	"hitstun": 0.42,
+	"blockstun": 0.17,
+	"block_pushback": 295.0,
 	"hitstop": 0.058,
 	"range_mult": 1.28,
 	"cancel_routes": ["special", "heavy", "dodge", "jump"]
@@ -198,11 +198,11 @@ const AIR_ATTACK_DATA = {
 	"cooldown": 0.30,
 	"active_time": 0.12,
 	"cancel_start": 0.18,
-	"knockback": 175.0,
+	"knockback": 340.0,
 	"advance": 0.0,
-	"hitstun": 0.32,
-	"blockstun": 0.12,
-	"block_pushback": 95.0,
+	"hitstun": 0.34,
+	"blockstun": 0.15,
+	"block_pushback": 225.0,
 	"hitstop": 0.055,
 	"range_mult": 1.38,
 	"cancel_routes": []
@@ -238,7 +238,7 @@ export(float)  var move_speed:             float  = 220.0 setget set_speed, get_
 export(float)  var attack_damage:          float  = 20.0  setget set_attack_damage, get_attack_damage
 export(float)  var punch_damage:           float  = 20.0  setget set_punch_damage,  get_punch_damage
 export(float)  var heavy_damage:           float  = 26.0
-export(float)  var punch_range:            float  = 65.0
+export(float)  var punch_range:            float  = 82.0
 export(float)  var punch_cooldown:         float  = 0.45
 export(float)  var heavy_cooldown:         float  = 0.68
 export(float)  var dodge_speed:            float  = 340.0
@@ -989,7 +989,7 @@ func _physics_process(delta: float) -> void:
 	if hitstun_timer > 0.0:
 		_change_state(FighterState.HITSTUN)
 		hitstun_timer = max(0.0, hitstun_timer - delta)
-		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, clamp(6.0 * delta, 0.0, 1.0))
+		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, clamp(4.0 * delta, 0.0, 1.0))
 		velocity.x = knockback_velocity.x
 		velocity = move_and_slide(velocity, Vector2.UP)
 		if global_position.y > ground_y:
@@ -1009,7 +1009,7 @@ func _physics_process(delta: float) -> void:
 	if blockstun_timer > 0.0:
 		_change_state(FighterState.BLOCKSTUN)
 		blockstun_timer = max(0.0, blockstun_timer - delta)
-		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, clamp(13.0 * delta, 0.0, 1.0))
+		knockback_velocity.x = lerp(knockback_velocity.x, 0.0, clamp(6.2 * delta, 0.0, 1.0))
 		velocity.x = knockback_velocity.x
 		velocity = move_and_slide(velocity, Vector2.UP)
 		global_position.x = clamp(global_position.x, 35.0, 989.0)
@@ -1101,9 +1101,10 @@ func _process_attack_state(delta: float) -> void:
 		elif is_ai and _try_ai_cancel():
 			return
 
-	# En suelo amortiguar velocidad; en aire mantener inercia diagonal
+	# En suelo amortiguar velocidad (menos fricción al retroceder por empuje de impacto para que ambos se separen)
 	if not is_jumping:
-		velocity.x = lerp(velocity.x, 0.0, clamp(16.0 * delta, 0.0, 1.0))
+		var atk_drag: float = 7.2 if (sign(velocity.x) == -float(facing_direction) and abs(velocity.x) > 10.0) else 16.0
+		velocity.x = lerp(velocity.x, 0.0, clamp(atk_drag * delta, 0.0, 1.0))
 
 	velocity = move_and_slide(velocity, Vector2.UP)
 	global_position.x = clamp(global_position.x, 35.0, 989.0)
@@ -1762,6 +1763,14 @@ func _try_resolve_active_attack_hit() -> bool:
 
 		opponent.take_damage(dmg, kb, stun, facing_direction, bounce_y, hit_anim, b_stun, b_push)
 
+		# Retroceso real del atacante (pushback + corner pushback si el rival está contra la pared)
+		if opponent and is_instance_valid(opponent) and not is_jumping:
+			var opp_cornered: bool = (opponent.global_position.x <= 72.0 and facing_direction < 0) or (opponent.global_position.x >= 952.0 and facing_direction > 0)
+			var self_push: float = (b_push * 0.70) if was_blocking else (kb * 0.32)
+			if opp_cornered:
+				self_push += (b_push * 0.55) if was_blocking else (kb * 0.55)
+			velocity.x = -float(facing_direction) * clamp(self_push, 0.0, 560.0)
+
 		if fury_gain > 0.0:
 			add_fury(fury_gain * fury_gain_mult)
 
@@ -1933,8 +1942,8 @@ func _apply_micro_advance(amount: float) -> void:
 		var dir_to_opp = sign(opponent.global_position.x - global_position.x)
 		if dir_to_opp != 0.0 and int(dir_to_opp) == facing_direction:
 			var cur_dist = abs(opponent.global_position.x - global_position.x)
-			# Evitar sobrepasar al oponente en suelo si ya están en contacto (~36 px)
-			var max_advance = max(0.0, cur_dist - 36.0)
+			# Evitar pegarse o sobrepasar al oponente en suelo si ya están cerca (~54 px)
+			var max_advance = max(0.0, cur_dist - 54.0)
 			amount = min(amount, max_advance)
 	global_position.x += float(facing_direction) * amount
 	global_position.x = clamp(global_position.x, 35.0, 989.0)

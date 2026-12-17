@@ -389,7 +389,9 @@ func _build_player_card_hud() -> void:
 	player_card_panel.add_child(vbox)
 
 	card_name_lbl = Label.new()
-	card_name_lbl.text = "RYU  |  ASISTIDO"
+	var _gs_init = get_node_or_null("/root/GameSettings")
+	var _init_pname: String = _gs_init.get_display_player_name().to_upper() if (_gs_init and _gs_init.has_method("get_display_player_name")) else "RYU"
+	card_name_lbl.text = "%s  |  ASISTIDO" % _init_pname
 	card_name_lbl.add_font_override("font", body_font)
 	card_name_lbl.add_color_override("font_color", Color(1.0, 0.82, 0.4, 1.0))
 	vbox.add_child(card_name_lbl)
@@ -523,9 +525,18 @@ func _ensure_cinematic_nodes() -> void:
 		card_panel.add_child(card_label)
 		hud_ctrl.add_child(card_panel)
 
+var _brawl_fx_layer: CanvasLayer = null
 var _brawl_bar_top: ColorRect = null
 var _brawl_bar_bottom: ColorRect = null
 var _brawl_fade_bg: ColorRect = null
+var _brawl_flash_rect: ColorRect = null
+var _brawl_clash_fx: Control = null
+var _brawl_left_box: VBoxContainer = null
+var _brawl_right_box: VBoxContainer = null
+var _brawl_left_name: Label = null
+var _brawl_left_sub: Label = null
+var _brawl_right_sub: Label = null
+var _brawl_vs_lbl: Label = null
 var _brawl_banner_panel: PanelContainer = null
 var _brawl_curtain_lbl: Label = null
 
@@ -539,84 +550,173 @@ var _match_end_panel: PanelContainer = null
 var _match_end_continue_btn: Button = null
 
 func _ensure_brawl_curtain() -> void:
-	var hud_ctrl = get_node_or_null("HUDControl")
-	if not hud_ctrl:
+	if _brawl_fx_layer and is_instance_valid(_brawl_fx_layer):
 		return
-	if not _brawl_fade_bg:
-		_brawl_fade_bg = ColorRect.new()
-		_brawl_fade_bg.name = "BrawlFadeBg"
-		_brawl_fade_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_fade_bg.anchor_right = 1.0
-		_brawl_fade_bg.anchor_bottom = 1.0
-		_brawl_fade_bg.color = Color(0.02, 0.04, 0.09, 0.0)
-		_brawl_fade_bg.pause_mode = Node.PAUSE_MODE_PROCESS
-		_brawl_fade_bg.visible = false
-		hud_ctrl.add_child(_brawl_fade_bg)
-	if not _brawl_bar_top:
-		_brawl_bar_top = ColorRect.new()
-		_brawl_bar_top.name = "BrawlLetterboxTop"
-		_brawl_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_bar_top.anchor_right = 1.0
-		_brawl_bar_top.margin_top = 0.0
-		_brawl_bar_top.margin_bottom = 0.0
-		_brawl_bar_top.color = Color(0.03, 0.05, 0.10, 0.96)
-		_brawl_bar_top.pause_mode = Node.PAUSE_MODE_PROCESS
-		_brawl_bar_top.visible = false
-		hud_ctrl.add_child(_brawl_bar_top)
-	if not _brawl_bar_bottom:
-		_brawl_bar_bottom = ColorRect.new()
-		_brawl_bar_bottom.name = "BrawlLetterboxBottom"
-		_brawl_bar_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_bar_bottom.anchor_top = 1.0
-		_brawl_bar_bottom.anchor_right = 1.0
-		_brawl_bar_bottom.anchor_bottom = 1.0
-		_brawl_bar_bottom.margin_top = 0.0
-		_brawl_bar_bottom.margin_bottom = 0.0
-		_brawl_bar_bottom.color = Color(0.03, 0.05, 0.10, 0.96)
-		_brawl_bar_bottom.pause_mode = Node.PAUSE_MODE_PROCESS
-		_brawl_bar_bottom.visible = false
-		hud_ctrl.add_child(_brawl_bar_bottom)
-	if not _brawl_banner_panel:
-		_brawl_banner_panel = PanelContainer.new()
-		_brawl_banner_panel.name = "BrawlBannerPanel"
-		_brawl_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_brawl_banner_panel.anchor_left = 0.5
-		_brawl_banner_panel.anchor_top = 0.5
-		_brawl_banner_panel.anchor_right = 0.5
-		_brawl_banner_panel.anchor_bottom = 0.5
-		_brawl_banner_panel.margin_left = -280.0
-		_brawl_banner_panel.margin_top = -34.0
-		_brawl_banner_panel.margin_right = 280.0
-		_brawl_banner_panel.margin_bottom = 34.0
-		_brawl_banner_panel.pause_mode = Node.PAUSE_MODE_PROCESS
-		var bsb := StyleBoxFlat.new()
-		bsb.bg_color = Color(0.04, 0.07, 0.14, 0.94)
-		bsb.border_color = Color(1.0, 0.78, 0.22, 0.95)
-		bsb.border_width_top = 2
-		bsb.border_width_bottom = 2
-		bsb.border_width_left = 6
-		bsb.border_width_right = 6
-		bsb.corner_radius_top_left = 8
-		bsb.corner_radius_bottom_right = 8
-		bsb.content_margin_left = 20
-		bsb.content_margin_right = 20
-		bsb.content_margin_top = 10
-		bsb.content_margin_bottom = 10
-		_brawl_banner_panel.add_stylebox_override("panel", bsb)
-		_brawl_banner_panel.visible = false
-		hud_ctrl.add_child(_brawl_banner_panel)
+	var host_parent = get_parent() if get_parent() else self
+	_brawl_fx_layer = CanvasLayer.new()
+	_brawl_fx_layer.name = "BrawlClashLayer"
+	_brawl_fx_layer.layer = 65  # Por encima del BrawlOverlayLayer (20) para un corte con flash impecable
+	_brawl_fx_layer.pause_mode = Node.PAUSE_MODE_PROCESS
+	host_parent.add_child(_brawl_fx_layer)
 
-		_brawl_curtain_lbl = Label.new()
-		_brawl_curtain_lbl.name = "BrawlCurtainLabel"
-		_brawl_curtain_lbl.align = Label.ALIGN_CENTER
-		_brawl_curtain_lbl.valign = Label.VALIGN_CENTER
-		_brawl_curtain_lbl.text = "DUELO 1 VS 1 EN LA CANCHA"
-		_brawl_curtain_lbl.add_font_override("font", preload("res://scenes/fonts/MenuTitleFont.tres"))
-		_brawl_curtain_lbl.add_color_override("font_color", Color(1.0, 0.86, 0.24, 1.0))
-		_brawl_curtain_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
-		_brawl_curtain_lbl.add_constant_override("shadow_offset_x", 2)
-		_brawl_curtain_lbl.add_constant_override("shadow_offset_y", 3)
-		_brawl_banner_panel.add_child(_brawl_curtain_lbl)
+	var root_ctrl := Control.new()
+	root_ctrl.name = "BrawlClashRoot"
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.anchor_right = 1.0
+	root_ctrl.anchor_bottom = 1.0
+	root_ctrl.pause_mode = Node.PAUSE_MODE_PROCESS
+	_brawl_fx_layer.add_child(root_ctrl)
+
+	_brawl_fade_bg = ColorRect.new()
+	_brawl_fade_bg.name = "BrawlFadeBg"
+	_brawl_fade_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_fade_bg.anchor_right = 1.0
+	_brawl_fade_bg.anchor_bottom = 1.0
+	_brawl_fade_bg.color = Color(0.02, 0.03, 0.07, 0.0)
+	_brawl_fade_bg.visible = false
+	root_ctrl.add_child(_brawl_fade_bg)
+
+	var fx_script = load("res://scripts/BrawlClashFX.gd")
+	_brawl_clash_fx = Control.new()
+	if fx_script:
+		_brawl_clash_fx.set_script(fx_script)
+	_brawl_clash_fx.name = "BrawlClashFX"
+	_brawl_clash_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_clash_fx.anchor_right = 1.0
+	_brawl_clash_fx.anchor_bottom = 1.0
+	_brawl_clash_fx.pause_mode = Node.PAUSE_MODE_PROCESS
+	_brawl_clash_fx.visible = false
+	root_ctrl.add_child(_brawl_clash_fx)
+
+	_brawl_bar_top = ColorRect.new()
+	_brawl_bar_top.name = "BrawlLetterboxTop"
+	_brawl_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_bar_top.anchor_right = 1.0
+	_brawl_bar_top.margin_top = 0.0
+	_brawl_bar_top.margin_bottom = 0.0
+	_brawl_bar_top.color = Color(0.02, 0.03, 0.07, 0.98)
+	_brawl_bar_top.visible = false
+	root_ctrl.add_child(_brawl_bar_top)
+
+	_brawl_bar_bottom = ColorRect.new()
+	_brawl_bar_bottom.name = "BrawlLetterboxBottom"
+	_brawl_bar_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_bar_bottom.anchor_top = 1.0
+	_brawl_bar_bottom.anchor_right = 1.0
+	_brawl_bar_bottom.anchor_bottom = 1.0
+	_brawl_bar_bottom.margin_top = 0.0
+	_brawl_bar_bottom.margin_bottom = 0.0
+	_brawl_bar_bottom.color = Color(0.02, 0.03, 0.07, 0.98)
+	_brawl_bar_bottom.visible = false
+	root_ctrl.add_child(_brawl_bar_bottom)
+
+	var title_font = preload("res://scenes/fonts/MenuTitleFont.tres")
+	var body_font = preload("res://scenes/fonts/BodyGamesFont.tres")
+
+	# Bloque izquierdo: RYU HAYAMA
+	_brawl_left_box = VBoxContainer.new()
+	_brawl_left_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_left_box.anchor_left = 0.0
+	_brawl_left_box.anchor_right = 0.5
+	_brawl_left_box.anchor_top = 0.5
+	_brawl_left_box.anchor_bottom = 0.5
+	_brawl_left_box.margin_top = -44.0
+	_brawl_left_box.margin_bottom = 44.0
+	_brawl_left_box.margin_left = 36.0
+	_brawl_left_box.margin_right = -74.0
+	_brawl_left_box.alignment = BoxContainer.ALIGN_CENTER
+	_brawl_left_box.visible = false
+	root_ctrl.add_child(_brawl_left_box)
+
+	_brawl_left_name = Label.new()
+	_brawl_left_name.text = "RYU"
+	_brawl_left_name.align = Label.ALIGN_RIGHT
+	_brawl_left_name.add_font_override("font", title_font)
+	_brawl_left_name.add_color_override("font_color", Color(0.22, 0.88, 1.0, 1.0))
+	_brawl_left_name.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+	_brawl_left_name.add_constant_override("shadow_offset_x", 2)
+	_brawl_left_name.add_constant_override("shadow_offset_y", 3)
+	_brawl_left_box.add_child(_brawl_left_name)
+
+	_brawl_left_sub = Label.new()
+	_brawl_left_sub.text = "CANTERANO"
+	_brawl_left_sub.align = Label.ALIGN_RIGHT
+	_brawl_left_sub.add_font_override("font", body_font)
+	_brawl_left_sub.add_color_override("font_color", Color(0.88, 0.96, 1.0, 0.92))
+	_brawl_left_box.add_child(_brawl_left_sub)
+
+	# Bloque derecho: RIVAL DE CANCHA
+	_brawl_right_box = VBoxContainer.new()
+	_brawl_right_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_right_box.anchor_left = 0.5
+	_brawl_right_box.anchor_right = 1.0
+	_brawl_right_box.anchor_top = 0.5
+	_brawl_right_box.anchor_bottom = 0.5
+	_brawl_right_box.margin_top = -44.0
+	_brawl_right_box.margin_bottom = 44.0
+	_brawl_right_box.margin_left = 74.0
+	_brawl_right_box.margin_right = -36.0
+	_brawl_right_box.alignment = BoxContainer.ALIGN_CENTER
+	_brawl_right_box.visible = false
+	root_ctrl.add_child(_brawl_right_box)
+
+	var r_name := Label.new()
+	r_name.text = "RIVAL DE CANCHA"
+	r_name.align = Label.ALIGN_LEFT
+	r_name.add_font_override("font", title_font)
+	r_name.add_color_override("font_color", Color(1.0, 0.28, 0.40, 1.0))
+	r_name.add_color_override("font_color_shadow", Color(0, 0, 0, 0.95))
+	r_name.add_constant_override("shadow_offset_x", 2)
+	r_name.add_constant_override("shadow_offset_y", 3)
+	_brawl_right_box.add_child(r_name)
+
+	_brawl_right_sub = Label.new()
+	_brawl_right_sub.text = "DUELO 1 VS 1"
+	_brawl_right_sub.align = Label.ALIGN_LEFT
+	_brawl_right_sub.add_font_override("font", body_font)
+	_brawl_right_sub.add_color_override("font_color", Color(1.0, 0.88, 0.90, 0.92))
+	_brawl_right_box.add_child(_brawl_right_sub)
+
+	# Emblema VS central con impacto de escala
+	_brawl_vs_lbl = Label.new()
+	_brawl_vs_lbl.name = "BrawlVSEmblem"
+	_brawl_vs_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_vs_lbl.text = "VS"
+	_brawl_vs_lbl.align = Label.ALIGN_CENTER
+	_brawl_vs_lbl.valign = Label.VALIGN_CENTER
+	_brawl_vs_lbl.anchor_left = 0.5
+	_brawl_vs_lbl.anchor_top = 0.5
+	_brawl_vs_lbl.anchor_right = 0.5
+	_brawl_vs_lbl.anchor_bottom = 0.5
+	_brawl_vs_lbl.margin_left = -64.0
+	_brawl_vs_lbl.margin_top = -40.0
+	_brawl_vs_lbl.margin_right = 64.0
+	_brawl_vs_lbl.margin_bottom = 40.0
+	_brawl_vs_lbl.rect_pivot_offset = Vector2(64.0, 40.0)
+	_brawl_vs_lbl.add_font_override("font", title_font)
+	_brawl_vs_lbl.add_color_override("font_color", Color(1.0, 0.90, 0.28, 1.0))
+	_brawl_vs_lbl.add_color_override("font_color_shadow", Color(0, 0, 0, 1.0))
+	_brawl_vs_lbl.add_constant_override("shadow_offset_x", 3)
+	_brawl_vs_lbl.add_constant_override("shadow_offset_y", 4)
+	_brawl_vs_lbl.visible = false
+	root_ctrl.add_child(_brawl_vs_lbl)
+
+	# Flash dorado-blanco para el corte de impacto y la entrada a FightArena
+	_brawl_flash_rect = ColorRect.new()
+	_brawl_flash_rect.name = "BrawlFlashRect"
+	_brawl_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brawl_flash_rect.anchor_right = 1.0
+	_brawl_flash_rect.anchor_bottom = 1.0
+	_brawl_flash_rect.color = Color(1.0, 0.96, 0.84, 0.0)
+	_brawl_flash_rect.visible = false
+	root_ctrl.add_child(_brawl_flash_rect)
+
+func _hide_brawl_clash_nodes() -> void:
+	for n in [_brawl_fade_bg, _brawl_bar_top, _brawl_bar_bottom, _brawl_clash_fx, _brawl_left_box, _brawl_right_box, _brawl_vs_lbl, _brawl_flash_rect]:
+		if n and is_instance_valid(n):
+			n.visible = false
+	if _brawl_clash_fx and is_instance_valid(_brawl_clash_fx):
+		_brawl_clash_fx.set_process(false)
 
 func play_brawl_transition(banner_text: String = "¡CHISPA EN EL CÉSPED! ¡DUELO 1 VS 1!") -> void:
 	_ensure_cinematic_nodes()
@@ -624,44 +724,102 @@ func play_brawl_transition(banner_text: String = "¡CHISPA EN EL CÉSPED! ¡DUEL
 	if goal_notice_label:
 		goal_notice_label.text = banner_text
 		goal_notice_label.visible = false
-	if _brawl_curtain_lbl:
-		var gs = get_node_or_null("/root/GameSettings")
-		_brawl_curtain_lbl.text = gs.sanitize_font_text(banner_text) if (gs and gs.has_method("sanitize_font_text")) else banner_text
-	if _brawl_fade_bg and _brawl_bar_top and _brawl_bar_bottom and _brawl_banner_panel and is_inside_tree():
-		_brawl_fade_bg.visible = true
-		_brawl_bar_top.visible = true
-		_brawl_bar_bottom.visible = true
-		_brawl_banner_panel.visible = true
-		_brawl_fade_bg.color.a = 0.0
-		_brawl_bar_top.margin_bottom = 0.0
-		_brawl_bar_bottom.margin_top = 0.0
-		_brawl_banner_panel.modulate.a = 0.0
-		var tw = get_tree().create_tween()
-		tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
-		tw.set_parallel(true)
-		tw.tween_property(_brawl_fade_bg, "color:a", 0.72, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_brawl_bar_top, "margin_bottom", 76.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_brawl_bar_bottom, "margin_top", -76.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_brawl_banner_panel, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.set_parallel(false)
-		tw.tween_interval(0.14)
-		tw.set_parallel(true)
-		tw.tween_property(_brawl_banner_panel, "modulate:a", 0.0, 0.16)
-		tw.tween_property(_brawl_fade_bg, "color:a", 0.0, 0.22)
-		tw.tween_property(_brawl_bar_top, "margin_bottom", 0.0, 0.20)
-		tw.tween_property(_brawl_bar_bottom, "margin_top", 0.0, 0.20)
-		tw.set_parallel(false)
-		tw.tween_callback(_brawl_banner_panel, "hide")
-		tw.tween_callback(_brawl_fade_bg, "hide")
-		tw.tween_callback(_brawl_bar_top, "hide")
-		tw.tween_callback(_brawl_bar_bottom, "hide")
-	yield(get_tree().create_timer(0.18, true), "timeout")
+	if not is_inside_tree() or not _brawl_clash_fx:
+		return
+
+	var gs = get_node_or_null("/root/GameSettings")
+	if _brawl_left_name:
+		var disp_name: String = gs.get_display_player_name() if (gs and gs.has_method("get_display_player_name")) else (str(gs.player_name) if (gs and "player_name" in gs and str(gs.player_name).strip_edges() != "") else "Ryu")
+		_brawl_left_name.text = disp_name.to_upper()
+	if _brawl_left_sub and gs and "academy_name" in gs and str(gs.academy_name) != "":
+		var acad: String = str(gs.academy_name).to_upper()
+		_brawl_left_sub.text = gs.sanitize_font_text(acad) if gs.has_method("sanitize_font_text") else acad
+	elif _brawl_left_sub:
+		_brawl_left_sub.text = "CANTERANO"
+	if _brawl_right_sub:
+		_brawl_right_sub.text = "DUELO EN LA CANCHA"
+
+	# Estado inicial del corte cinematográfico
+	_brawl_fade_bg.visible = true
+	_brawl_fade_bg.color = Color(0.02, 0.03, 0.07, 0.0)
+	_brawl_bar_top.visible = true
+	_brawl_bar_top.margin_bottom = 0.0
+	_brawl_bar_bottom.visible = true
+	_brawl_bar_bottom.margin_top = 0.0
+	_brawl_clash_fx.visible = true
+	_brawl_clash_fx.set_process(true)
+	_brawl_clash_fx.set("speed_alpha", 0.0)
+	_brawl_clash_fx.set("slash_alpha", 0.0)
+	_brawl_clash_fx.set("ring_alpha", 0.0)
+	_brawl_clash_fx.set("ring_radius", 24.0)
+	_brawl_left_box.visible = true
+	_brawl_left_box.modulate.a = 0.0
+	_brawl_left_box.margin_left = -460.0
+	_brawl_left_box.margin_right = -570.0
+	_brawl_right_box.visible = true
+	_brawl_right_box.modulate.a = 0.0
+	_brawl_right_box.margin_left = 570.0
+	_brawl_right_box.margin_right = 460.0
+	_brawl_vs_lbl.visible = true
+	_brawl_vs_lbl.modulate.a = 0.0
+	_brawl_vs_lbl.rect_scale = Vector2(3.2, 3.2)
+	_brawl_flash_rect.visible = true
+	_brawl_flash_rect.color = Color(1.0, 0.96, 0.84, 0.72)
+
+	var tw = get_tree().create_tween()
+	tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
+
+	# Fase 1 (0.00 - 0.22s): Flash inicial, barras de cine, speedlines y entrada explosiva de los nombres
+	tw.set_parallel(true)
+	tw.tween_property(_brawl_flash_rect, "color:a", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_fade_bg, "color:a", 0.62, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_bar_top, "margin_bottom", 62.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_bar_bottom, "margin_top", -62.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_clash_fx, "speed_alpha", 0.95, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_clash_fx, "slash_alpha", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_left_box, "margin_left", 36.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_left_box, "margin_right", -82.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_left_box, "modulate:a", 1.0, 0.14)
+	tw.tween_property(_brawl_right_box, "margin_left", 82.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_right_box, "margin_right", -36.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_right_box, "modulate:a", 1.0, 0.14)
+
+	# Golpe del emblema VS + onda expansiva dorada
+	tw.tween_property(_brawl_vs_lbl, "modulate:a", 1.0, 0.10).set_delay(0.10)
+	tw.tween_property(_brawl_vs_lbl, "rect_scale", Vector2(1.0, 1.0), 0.22).set_delay(0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_clash_fx, "ring_alpha", 0.95, 0.04).set_delay(0.14)
+	tw.tween_property(_brawl_clash_fx, "ring_radius", 360.0, 0.36).set_delay(0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_brawl_clash_fx, "ring_alpha", 0.0, 0.32).set_delay(0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	# Fase 2 (0.22 - 0.72s): Sostener tensión mientras la cámara hace zoom en la cancha
+	tw.set_parallel(false)
+	tw.tween_interval(0.46)
+
+	# Fase 3 (0.72 - 0.92s): Flash brillante de corte justo cuando aparece FightArena (0.86s)
+	tw.set_parallel(true)
+	tw.tween_property(_brawl_flash_rect, "color:a", 0.92, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_brawl_vs_lbl, "rect_scale", Vector2(1.65, 1.65), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.set_parallel(false)
+
+	# Fase 4 (0.92 - 1.22s): Ocultar franjas y desvanecer el flash revelando el estadio 3D del duelo
+	tw.set_parallel(true)
+	tw.tween_property(_brawl_clash_fx, "slash_alpha", 0.0, 0.06)
+	tw.tween_property(_brawl_clash_fx, "speed_alpha", 0.0, 0.08)
+	tw.tween_property(_brawl_left_box, "modulate:a", 0.0, 0.06)
+	tw.tween_property(_brawl_right_box, "modulate:a", 0.0, 0.06)
+	tw.tween_property(_brawl_vs_lbl, "modulate:a", 0.0, 0.06)
+	tw.tween_property(_brawl_fade_bg, "color:a", 0.0, 0.10)
+	tw.tween_property(_brawl_bar_top, "margin_bottom", 0.0, 0.12)
+	tw.tween_property(_brawl_bar_bottom, "margin_top", 0.0, 0.12)
+	tw.tween_property(_brawl_flash_rect, "color:a", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
+	tw.tween_callback(self, "_hide_brawl_clash_nodes")
 
 func play_brawl_exit_transition() -> void:
 	_ensure_brawl_curtain()
 	if _brawl_fade_bg and is_inside_tree():
 		_brawl_fade_bg.visible = true
-		_brawl_fade_bg.color = Color(0.02, 0.04, 0.09, 0.75)
+		_brawl_fade_bg.color = Color(0.02, 0.04, 0.09, 0.72)
 		var tw = get_tree().create_tween()
 		tw.set_pause_mode(SceneTreeTween.TWEEN_PAUSE_PROCESS)
 		tw.tween_property(_brawl_fade_bg, "color:a", 0.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

@@ -100,9 +100,10 @@ mouse_filter = 2
 stretch = true
 
 [node name="Arena3DViewport" type="Viewport" parent="Arena3DViewportContainer"]
-size = Vector2( 1024, 600 )
+size = Vector2( 1280, 720 )
 own_world = true
 handle_input_locally = false
+msaa = 2
 render_target_update_mode = 3
 
 [node name="StreetArena3D" parent="Arena3DViewportContainer/Arena3DViewport" instance=ExtResource( 5 )]

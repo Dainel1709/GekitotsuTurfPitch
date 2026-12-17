@@ -56,3 +56,12 @@ void fragment() {
 	ROUGHNESS = 0.88;
 	METALLIC = 0.0;
 }
+
+void light() {
+	float ndotl = dot(NORMAL, LIGHT);
+	float mid_band = smoothstep(-0.14, 0.18, ndotl);
+	float key_band = smoothstep(0.28, 0.54, ndotl);
+	float tonal = (mid_band * 0.42 + key_band * 0.58) * 0.34;
+	vec3 lcol = min(LIGHT_COLOR, vec3(1.12));
+	DIFFUSE_LIGHT += ALBEDO * lcol * ATTENUATION * tonal;
+}

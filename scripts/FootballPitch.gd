@@ -35,6 +35,7 @@ func _ready() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")
 	_setup_stadium_model()
+	_setup_stadium_lighting()
 	_apply_stylized_pitch_ground()
 	_init_shared_resources()
 	_init_team_kits_and_anims()
@@ -76,6 +77,71 @@ func _setup_stadium_model() -> void:
 		var extra_node = get_node_or_null(extra_name)
 		if extra_node:
 			_disable_shadow_casting_recursive(extra_node)
+
+func _setup_stadium_lighting() -> void:
+	# Iluminación cinematográfica Golden Hour (estética Sifu / FIFA Street: cálido solar + sombras azul cielo)
+	var we = get_node_or_null("StadiumWorldEnv") as WorldEnvironment
+	if not we:
+		we = WorldEnvironment.new()
+		we.name = "StadiumWorldEnv"
+		add_child(we)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := ProceduralSky.new()
+	sky.sky_top_color = Color(0.14, 0.34, 0.66)
+	sky.sky_horizon_color = Color(0.94, 0.72, 0.46)
+	sky.sky_curve = 0.22
+	sky.ground_bottom_color = Color(0.12, 0.17, 0.22)
+	sky.ground_horizon_color = Color(0.54, 0.48, 0.42)
+	sky.sun_color = Color(1.0, 0.88, 0.62)
+	sky.sun_latitude = 26.0
+	sky.sun_longitude = 36.0
+	sky.sun_energy = 1.35
+	env.background_sky = sky
+	env.ambient_light_color = Color(0.42, 0.56, 0.78)
+	env.ambient_light_energy = 0.40
+	env.ambient_light_sky_contribution = 0.32
+	env.fog_enabled = true
+	env.fog_color = Color(0.74, 0.68, 0.64)
+	env.fog_depth_begin = 68.0
+	env.fog_depth_end = 185.0
+	env.fog_depth_curve = 1.2
+	we.environment = env
+
+	var sun = get_node_or_null("DirectionalLight") as DirectionalLight
+	if sun:
+		sun.rotation_degrees = Vector3(-38.0, 36.0, 0.0)
+		sun.light_color = Color(1.0, 0.89, 0.72)
+		sun.light_energy = 0.90
+		sun.shadow_enabled = false
+
+	var fill = get_node_or_null("StadiumFillLight") as DirectionalLight
+	if not fill:
+		fill = DirectionalLight.new()
+		fill.name = "StadiumFillLight"
+		add_child(fill)
+	fill.rotation_degrees = Vector3(-24.0, -144.0, 0.0)
+	fill.light_color = Color(0.50, 0.72, 1.0)
+	fill.light_energy = 0.34
+	fill.shadow_enabled = false
+
+	# Aplicar shader Toon pictórico al estadio y porterías para unificarlo con jugadores y césped
+	for stad_node_name in ["StadiumModel", "GoalsVisual"]:
+		var sn = get_node_or_null(stad_node_name)
+		if sn:
+			KitPalette.apply_environment_toon_shader(sn, Color(0.30, 0.40, 0.62), Color(1.0, 0.94, 0.80), 1.0, 0.032, 0.12)
+
+func _apply_stadium_toon_lighting(mat_dict: Dictionary) -> void:
+	for k in mat_dict.keys():
+		var m = mat_dict[k]
+		if m is ShaderMaterial:
+			m.set_shader_param("stage_tint", Color(1.0, 0.96, 0.89))
+			m.set_shader_param("shadow_tint", Color(0.56, 0.64, 0.80))
+			m.set_shader_param("shadow_floor", 0.24)
+			m.set_shader_param("rim_color", Color(1.0, 0.90, 0.62))
+			m.set_shader_param("rim_strength", 0.24)
+			m.set_shader_param("stage_exposure", 0.96)
 
 func _apply_stylized_pitch_ground() -> void:
 	var pitch_ground = get_node_or_null("PitchGround")
@@ -184,6 +250,8 @@ func _init_team_kits_and_anims() -> void:
 	_shared_ally_gk_mats = KitPalette.build_kit_material_set(_ally_gk_kit, false)
 	_shared_rival_gk_mats = KitPalette.build_kit_material_set(_rival_gk_kit, false)
 	_shared_ref_mats = KitPalette.build_kit_material_set(KitPalette.get_referee_kit(), false)
+	for mset in [_shared_ryu_mats, _shared_ally_mats, _shared_rival_mats, _shared_ally_gk_mats, _shared_rival_gk_mats, _shared_ref_mats]:
+		_apply_stadium_toon_lighting(mset)
 
 func _attach_all_pitch_visuals() -> void:
 	for p in get_tree().get_nodes_in_group("player"):

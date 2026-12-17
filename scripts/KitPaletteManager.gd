@@ -34,6 +34,7 @@ const PITCH_ANIM_PATHS = {
 const SHADER_TOON = preload("res://shaders/toon_street.shader")
 const SHADER_OUTLINE = preload("res://shaders/toon_outline.shader")
 const SHADER_BLOB_SHADOW = preload("res://shaders/blob_shadow.shader")
+const SHADER_ENV_TOON = preload("res://shaders/toon_environment.shader")
 
 const MASK_BODY = preload("res://assets/textures/characters/kit_mask_body.png")
 const MASK_TOPS = preload("res://assets/textures/characters/kit_mask_tops.png")
@@ -249,30 +250,42 @@ static func _make_toon_mat(mask_tex: Texture, use_mask: bool, kit: Dictionary, o
 
 static func build_kit_material_set(kit: Dictionary, use_outline: bool = true, is_street_model: bool = false) -> Dictionary:
 	var outline_mat: ShaderMaterial = null
+	var body_outline_mat: ShaderMaterial = null
 	if use_outline:
 		outline_mat = ShaderMaterial.new()
 		outline_mat.shader = SHADER_OUTLINE
-		outline_mat.set_shader_param("outline_color", Color("0e111a"))
-		outline_mat.set_shader_param("outline_width", 0.0022)
+		outline_mat.set_shader_param("outline_color", Color("111520"))
+		outline_mat.set_shader_param("outline_width", 0.0014)
+
+		body_outline_mat = ShaderMaterial.new()
+		body_outline_mat.shader = SHADER_OUTLINE
+		body_outline_mat.set_shader_param("outline_color", Color("1b1922"))
+		body_outline_mat.set_shader_param("outline_width", 0.0006)
 
 	var m_body_tex = STREET_MASK_BODY if is_street_model else MASK_BODY
 	var m_tops_tex = REF_MASK_TOPS if kit.get("is_referee", false) else (STREET_MASK_TOPS if is_street_model else MASK_TOPS)
 	var m_bots_tex = STREET_MASK_BOTTOMS if is_street_model else MASK_BOTTOMS
 
 	var mat_eye_w = SpatialMaterial.new()
-	mat_eye_w.albedo_color = Color("f4f7fb")
-	mat_eye_w.flags_unshaded = true
+	mat_eye_w.albedo_color = Color("eef2f7")
+	mat_eye_w.roughness = 0.45
+	mat_eye_w.emission_enabled = true
+	mat_eye_w.emission = Color("cfd8e3")
+	mat_eye_w.emission_energy = 0.18
 
 	var mat_eye_ir = SpatialMaterial.new()
 	mat_eye_ir.albedo_color = kit.get("iris", Color("00a8e8"))
-	mat_eye_ir.flags_unshaded = true
+	mat_eye_ir.roughness = 0.35
+	mat_eye_ir.emission_enabled = true
+	mat_eye_ir.emission = kit.get("iris", Color("00a8e8"))
+	mat_eye_ir.emission_energy = 0.22
 
 	var mat_pupil = SpatialMaterial.new()
 	mat_pupil.albedo_color = Color("0c1018")
-	mat_pupil.flags_unshaded = true
+	mat_pupil.roughness = 0.50
 
 	return {
-		"body": _make_toon_mat(m_body_tex, true, kit, outline_mat, Color.white, true),
+		"body": _make_toon_mat(m_body_tex, true, kit, body_outline_mat, Color.white, true),
 		"tops": _make_toon_mat(m_tops_tex, true, kit, outline_mat, Color.white, false),
 		"bottoms": _make_toon_mat(m_bots_tex, true, kit, outline_mat, Color.white, false),
 		"shoes": _make_toon_mat(MASK_SHOES, true, kit, outline_mat, Color.white, false),
@@ -506,6 +519,56 @@ static func show_stun_ring(actor: Node, active: bool) -> void:
 		ring.material_override = rmat
 		actor.add_child(ring)
 	ring.visible = true
+
+static func apply_environment_toon_shader(root_node: Node, shadow_tint: Color = Color(0.32, 0.38, 0.52), highlight_tint: Color = Color(1.0, 0.96, 0.90), stage_exposure: float = 1.0, grain_strength: float = 0.045, rim_strength: float = 0.14) -> void:
+	if not root_node or not SHADER_ENV_TOON:
+		return
+	var mat_cache := {}
+	_apply_env_toon_recursive(root_node, mat_cache, shadow_tint, highlight_tint, stage_exposure, grain_strength, rim_strength)
+
+static func _apply_env_toon_recursive(node: Node, mat_cache: Dictionary, shadow_tint: Color, highlight_tint: Color, stage_exposure: float, grain_strength: float, rim_strength: float) -> void:
+	if node is MeshInstance:
+		node.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
+		if node.material_override is ShaderMaterial:
+			for c in node.get_children():
+				_apply_env_toon_recursive(c, mat_cache, shadow_tint, highlight_tint, stage_exposure, grain_strength, rim_strength)
+			return
+		var surf_cnt: int = node.get_surface_material_count()
+		if surf_cnt == 0 and node.mesh:
+			surf_cnt = node.mesh.get_surface_count()
+		for s in range(surf_cnt):
+			var orig = node.get_active_material(s)
+			if orig is SpatialMaterial:
+				if orig.flags_transparent:
+					continue
+				var cid: int = orig.get_instance_id()
+				var smat: ShaderMaterial = mat_cache.get(cid, null)
+				if smat == null:
+					smat = ShaderMaterial.new()
+					smat.shader = SHADER_ENV_TOON
+					smat.set_shader_param("albedo_color", orig.albedo_color)
+					if orig.albedo_texture:
+						smat.set_shader_param("albedo_tex", orig.albedo_texture)
+						smat.set_shader_param("use_albedo_tex", 1.0)
+					else:
+						smat.set_shader_param("use_albedo_tex", 0.0)
+					if orig.emission_enabled:
+						smat.set_shader_param("emission_color", orig.emission)
+						smat.set_shader_param("emission_energy", orig.emission_energy)
+					else:
+						smat.set_shader_param("emission_color", Color(0.0, 0.0, 0.0))
+						smat.set_shader_param("emission_energy", 0.0)
+					smat.set_shader_param("roughness_val", clamp(orig.roughness, 0.12, 1.0))
+					smat.set_shader_param("metallic_val", clamp(orig.metallic, 0.0, 1.0))
+					smat.set_shader_param("shadow_tint", shadow_tint)
+					smat.set_shader_param("highlight_tint", highlight_tint)
+					smat.set_shader_param("stage_exposure", stage_exposure)
+					smat.set_shader_param("grain_strength", grain_strength)
+					smat.set_shader_param("rim_strength", rim_strength)
+					mat_cache[cid] = smat
+				node.set_surface_material(s, smat)
+	for c in node.get_children():
+		_apply_env_toon_recursive(c, mat_cache, shadow_tint, highlight_tint, stage_exposure, grain_strength, rim_strength)
 
 static func trigger_pitch_action(actor: Node, anim_name: String, speed_scale: float = 1.0, start_time: float = -1.0) -> void:
 	if not actor or not actor.has_meta("_pitch_ap"):

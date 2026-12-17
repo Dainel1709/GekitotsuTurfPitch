@@ -367,7 +367,9 @@ func _handle_red_card(actor: Node) -> void:
 		actor.send_off()
 		_show_hud_card("red", "¡TARJETA ROJA! Jugador expulsado del campo")
 	elif actor.is_in_group("player"):
-		_show_hud_card("red", "¡TARJETA ROJA! Expulsión de Ryu")
+		var _gs_rc = get_node_or_null("/root/GameSettings")
+		var _pname_rc: String = _gs_rc.get_display_player_name() if (_gs_rc and _gs_rc.has_method("get_display_player_name")) else "Ryu"
+		_show_hud_card("red", "¡TARJETA ROJA! Expulsión de %s" % _pname_rc)
 
 func trigger_match_start_countdown(duration: float = 3.0) -> void:
 	_resolve_refs()

@@ -48,6 +48,12 @@ var red_cards_total: int = 0
 var suspended_next_match: bool = false
 var player_name: String = "Ryu"
 var academy_name: String = "Estudiantes de Mérida"
+
+func get_display_player_name() -> String:
+	var raw: String = str(player_name).strip_edges()
+	if raw == "":
+		raw = "Ryu"
+	return sanitize_font_text(raw)
 var goals_scored: int = 0
 var assists: int = 0
 var street_fight_count: int = 0
