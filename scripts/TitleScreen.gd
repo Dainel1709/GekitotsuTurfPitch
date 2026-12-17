@@ -264,6 +264,10 @@ func _refresh_continue_state() -> void:
 		continue_button.disabled = not save_exists
 
 func _setup_admin_overlay() -> void:
+	var host = get_node_or_null("/root/AdminConsole")
+	if host and host.get("panel") != null and is_instance_valid(host.panel):
+		admin_overlay = host.panel
+		return
 	var admin_script = load("res://scripts/AdminStoryTree.gd")
 	if admin_script:
 		admin_overlay = Control.new()

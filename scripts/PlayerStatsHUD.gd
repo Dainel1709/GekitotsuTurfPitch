@@ -143,6 +143,9 @@ func _process(delta: float) -> void:
 		refresh_stats()
 
 func _is_hud_visible_for_context(gs) -> bool:
+	var admin_host = get_node_or_null("/root/AdminConsole")
+	if admin_host and admin_host.get("panel") != null and is_instance_valid(admin_host.panel) and admin_host.panel.visible:
+		return false
 	var tree = get_tree()
 	if tree:
 		var cs = tree.current_scene

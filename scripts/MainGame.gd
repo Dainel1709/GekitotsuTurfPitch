@@ -326,6 +326,10 @@ func _input(event) -> void:
 			advance_story_beat()
 
 func _setup_admin_panel() -> void:
+	var host = get_node_or_null("/root/AdminConsole")
+	if host and host.get("panel") != null and is_instance_valid(host.panel):
+		admin_panel = host.panel
+		return
 	var admin_script = load("res://scripts/AdminStoryTree.gd")
 	if admin_script:
 		admin_panel = Control.new()

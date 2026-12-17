@@ -135,6 +135,36 @@ func _init():
 		assert(end_id in gs.VALID_ENDINGS, "%s debe estar en VALID_ENDINGS" % end_id)
 	print("  -> VALID_ENDINGS (8) y VALID_PHASES (9): OK")
 
+	# --------------------------------------------------------------------------
+	# 8. Verificar Modo Director (AdminConsole layer=100, 3 pestanas, presets y mantener stats)
+	# --------------------------------------------------------------------------
+	print("\n[8] Verificando Modo Director (CanvasLayer 100, 3 pestanas, presets y saltar)...")
+	var host_script = load("res://scripts/autoload/AdminConsole.gd")
+	assert(host_script != null, "AdminConsole.gd debe cargar")
+	var host = CanvasLayer.new()
+	host.set_script(host_script)
+	root.add_child(host)
+	assert(host.layer == 100, "AdminConsole debe estar en layer = 100")
+	assert(host.pause_mode == Node.PAUSE_MODE_PROCESS, "AdminConsole debe usar PAUSE_MODE_PROCESS")
+	assert(host.panel != null and host.panel.pause_mode == Node.PAUSE_MODE_PROCESS, "Panel hijo debe usar PAUSE_MODE_PROCESS")
+	assert(host.panel.tab_container != null and host.panel.tab_container.get_tab_count() == 3, "Debe tener 3 pestanas")
+
+	# Probar presets de 1 clic
+	host.panel.apply_preset("GOLDEN_BOY_CHAMPION")
+	assert(gs.goals_scored + gs.assists > 11, "Preset Golden Boy debe fijar G+A > 11")
+	host.panel.apply_preset("EXPELLED_EARLY")
+	assert(gs.red_cards_total >= 2, "Preset Expulsion debe fijar rojas >= 2")
+
+	# Probar SALTAR (mantener stats) vs SALTAR + CUMPLIR
+	host.panel._on_action_pressed("reset")
+	host.panel.adjust_stat_and_rebalance("combat", 30)
+	host.panel._jump_to_target("MID_J4_OFFER", false)
+	var keep_data = gs.load_progress()
+	assert(gs.story_phase == "MID_J4_OFFER", "SALTAR (mantener stats) debe cambiar story_phase")
+	assert(int(keep_data.get("combat", 0)) == 30, "SALTAR (mantener stats) debe conservar combat == 30")
+	host.queue_free()
+	print("  -> Modo Director (layer 100, 3 pestanas, presets y modos de salto): OK")
+
 	# Limpieza
 	admin.queue_free()
 	gs.reset_save()
