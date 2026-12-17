@@ -2428,4 +2428,66 @@ func _style_combat_hud() -> void:
 
 	_update_labels()
 
+# --- API de Consola Admin F12 ("Modo Director") ---
+
+func admin_heal_player() -> float:
+	if not player or not is_instance_valid(player):
+		return 0.0
+	var max_hp = float(player.max_health) if "max_health" in player else 100.0
+	if player.has_method("set_health"):
+		player.set_health(max_hp)
+	else:
+		player.current_health = max_hp
+	_on_player_health_changed(player.current_health, max_hp)
+	return float(player.current_health)
+
+func admin_set_player_fury(val: float = 100.0) -> float:
+	if not player or not is_instance_valid(player):
+		return 0.0
+	var max_f = float(player.max_fury) if "max_fury" in player else 100.0
+	var target = clamp(val, 0.0, max_f)
+	if player.has_method("set_fury"):
+		player.set_fury(target)
+	else:
+		player.fury = target
+	_on_player_fury_changed(player.fury, max_f)
+	return float(player.fury)
+
+func admin_set_rival_hp(val: float = 1.0) -> float:
+	if not rival or not is_instance_valid(rival):
+		return 0.0
+	var max_hp = float(rival.max_health) if "max_health" in rival else 100.0
+	var target = clamp(val, 0.0, max_hp)
+	if rival.has_method("set_health"):
+		rival.set_health(target)
+	else:
+		rival.current_health = target
+	_on_rival_health_changed(rival.current_health, max_hp)
+	return float(rival.current_health)
+
+func admin_finish_fight(player_won: bool) -> bool:
+	if player_won:
+		if rival and is_instance_valid(rival):
+			if rival.has_method("set_health"):
+				rival.set_health(0.0)
+			else:
+				rival.current_health = 0.0
+			_on_rival_health_changed(0.0, float(rival.max_health) if "max_health" in rival else 100.0)
+		if max_rounds > 1:
+			player_round_wins = max(player_round_wins, rounds_to_win - 1)
+		fight_over = false
+		_finish_fight(true)
+	else:
+		if player and is_instance_valid(player):
+			if player.has_method("set_health"):
+				player.set_health(0.0)
+			else:
+				player.current_health = 0.0
+			_on_player_health_changed(0.0, float(player.max_health) if "max_health" in player else 100.0)
+		if max_rounds > 1:
+			rival_round_wins = max(rival_round_wins, rounds_to_win - 1)
+		fight_over = false
+		_finish_fight(false)
+	return fight_over
+
 

@@ -29,6 +29,7 @@ var current_rival_formation: String = "4-4-2"
 var rival_formations: Array = ["4-4-2", "5-2-3", "4-3-3", "5-3-2"]
 var current_rival_formation_idx: int = 0
 var is_training_mode: bool = false
+var admin_ai_frozen: bool = false
 
 func _ready() -> void:
 	add_to_group("football_pitch")
@@ -492,3 +493,56 @@ func set_rival_formation(form_name: String) -> void:
 			opp.global_transform.origin = slots[i]["pos"]
 
 	print("[FootballPitch] Formación táctica rival actualizada a: ", form_name)
+
+# --- API de Consola Admin F12 ("Modo Director") ---
+
+func admin_set_ai_frozen(frozen: bool) -> int:
+	admin_ai_frozen = frozen
+	var count: int = 0
+	var visited: Dictionary = {}
+	var tree = get_tree()
+	if tree:
+		for grp in ["teammates", "opponents", "ai"]:
+			for node in tree.get_nodes_in_group(grp):
+				if is_instance_valid(node) and not visited.has(node) and node.has_method("set_test_freeze"):
+					visited[node] = true
+					node.set_test_freeze(frozen, 0.0)
+					count += 1
+	for child in get_children():
+		if is_instance_valid(child) and not visited.has(child) and child.has_method("set_test_freeze"):
+			visited[child] = true
+			child.set_test_freeze(frozen, 0.0)
+			count += 1
+	return count
+
+func admin_toggle_ai_frozen() -> bool:
+	admin_set_ai_frozen(not admin_ai_frozen)
+	return admin_ai_frozen
+
+func admin_trigger_duel(instant: bool = true) -> bool:
+	var player_node = get_node_or_null("Player")
+	if not player_node and get_tree():
+		var players = get_tree().get_nodes_in_group("player")
+		if players.size() > 0:
+			player_node = players[0]
+	if not player_node or not is_instance_valid(player_node):
+		return false
+	if get_tree():
+		get_tree().paused = false
+	if player_node.has_method("set_fury"):
+		player_node.set_fury(100.0)
+	var rival_node = null
+	if get_tree():
+		var opps = get_tree().get_nodes_in_group("opponents")
+		for o in opps:
+			if is_instance_valid(o) and o is Spatial:
+				if "role" in o and str(o.role) == "goalkeeper":
+					continue
+				rival_node = o
+				break
+	if rival_node and player_node is Spatial:
+		var p_pos = player_node.global_transform.origin
+		rival_node.global_transform.origin = Vector3(p_pos.x + 2.0, p_pos.y, p_pos.z)
+	if player_node.has_method("trigger_pitch_brawl"):
+		return player_node.trigger_pitch_brawl(instant)
+	return false

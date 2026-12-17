@@ -14,16 +14,18 @@ var branch_legend_label = null
 var scroll_container = null
 var tree_canvas = null
 
-# Controles de las 3 pestanas y del inspector
+# Controles de las 3 pestanas, inspector y barra de feedback
 var tab_container = null
 var inspector_title_lbl = null
 var inspector_req_lbl = null
 var inspector_status_lbl = null
 var inspector_jump_keep_btn = null
 var inspector_jump_fulfill_btn = null
+var action_feedback_label = null
 
 # Pestana 2 (Escenas / En vivo)
 var live_scene_status_lbl = null
+var ai_freeze_btn = null
 
 # Pestana 3 (Perfil / Liga / Sistema)
 var profile_name_edit = null
@@ -62,7 +64,7 @@ const ACADEMIES = [
 	"Real Madrid Castilla"
 ]
 
-class TreeCanvas extends Control:
+class TreeEdgesLayer extends Control:
 	var edges = [] # Array of Dictionaries: {from_rect, to_rect, side, active, highlight_color}
 
 	func _draw() -> void:
@@ -106,6 +108,8 @@ class TreeCanvas extends Control:
 			if is_active:
 				draw_circle(start_pt, 3.8, col)
 
+var _edges_layer = null
+
 func _ready() -> void:
 	visible = false
 	pause_mode = Node.PAUSE_MODE_PROCESS
@@ -116,7 +120,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_fonts()
 	_build_ui()
-	_apply_pause_process_recursive(self)
+	_enforce_input_ready(self)
 	refresh_tree()
 
 func _build_fonts() -> void:
@@ -124,7 +128,7 @@ func _build_fonts() -> void:
 	var games = load("res://assets/fonts/Games.ttf")
 
 	_title_font = DynamicFont.new()
-	_title_font.size = 16
+	_title_font.size = 15
 	_title_font.use_filter = true
 	if russo:
 		_title_font.font_data = russo
@@ -132,7 +136,7 @@ func _build_fonts() -> void:
 		_title_font.font_data = games
 
 	_ui_font = DynamicFont.new()
-	_ui_font.size = 13
+	_ui_font.size = 12
 	_ui_font.use_filter = true
 	if russo:
 		_ui_font.font_data = russo
@@ -169,7 +173,7 @@ func _style_button(btn: Button, accent: Color = Color(0.22, 0.56, 0.86, 0.95), c
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn.pause_mode = Node.PAUSE_MODE_PROCESS
-	var pad_h = 8.0 if compact else 11.0
+	var pad_h = 7.0 if compact else 10.0
 	var pad_v = 3.0 if compact else 5.0
 	btn.add_font_override("font", _small_font if compact else _ui_font)
 	btn.add_color_override("font_color", Color(0.95, 0.97, 1.0))
@@ -194,6 +198,29 @@ func _make_label(txt: String, col: Color = Color(0.92, 0.95, 1.0), font_res = nu
 		lbl.add_font_override("font", _ui_font)
 	return lbl
 
+func _enforce_input_ready(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	node.pause_mode = Node.PAUSE_MODE_PROCESS
+	if node is BaseButton or node is LineEdit or node is OptionButton or node is TabContainer or node is TextEdit:
+		node.mouse_filter = Control.MOUSE_FILTER_STOP
+	elif node is ScrollContainer:
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+	elif node == self or node.name == "AdminBG":
+		if node is Control:
+			node.mouse_filter = Control.MOUSE_FILTER_STOP
+	elif node is Control:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	for child in node.get_children():
+		_enforce_input_ready(child)
+
+func _set_feedback(msg: String, is_ok: bool = true) -> void:
+	if action_feedback_label:
+		var prefix = "[OK] " if is_ok else "[AVISO] "
+		action_feedback_label.text = prefix + msg
+		action_feedback_label.add_color_override("font_color", COLOR_ENDING_GOOD if is_ok else COLOR_ENDING_BAD)
+
 func _build_ui() -> void:
 	# 1. Fondo solido oscuro (direct child AdminBG para compatibilidad con tests)
 	var bg = ColorRect.new()
@@ -213,8 +240,8 @@ func _build_ui() -> void:
 	header_panel.anchor_right = 0.99
 	header_panel.anchor_top = 0.0
 	header_panel.anchor_bottom = 0.0
-	header_panel.margin_top = 8.0
-	header_panel.margin_bottom = 82.0
+	header_panel.margin_top = 6.0
+	header_panel.margin_bottom = 78.0
 	header_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_panel.add_stylebox_override("panel", _make_box_style(PANEL_BG, BORDER_ACCENT, 2, 6, 12.0, 6.0))
 	add_child(header_panel)
@@ -236,18 +263,21 @@ func _build_ui() -> void:
 	top_row.add_child(title_label)
 
 	var save_btn = Button.new()
+	save_btn.name = "BtnHeaderSave"
 	save_btn.text = "Guardar"
 	_style_button(save_btn, COLOR_ENDING_GOOD, true)
 	save_btn.connect("pressed", self, "_on_action_pressed", ["save"])
 	top_row.add_child(save_btn)
 
 	var reset_btn = Button.new()
+	reset_btn.name = "BtnHeaderReset"
 	reset_btn.text = "Reiniciar Temp."
 	_style_button(reset_btn, COLOR_ENDING_BAD, true)
 	reset_btn.connect("pressed", self, "_on_action_pressed", ["reset"])
 	top_row.add_child(reset_btn)
 
 	var close_btn = Button.new()
+	close_btn.name = "BtnHeaderClose"
 	close_btn.text = "Cerrar (F12)"
 	_style_button(close_btn, COLOR_LEAGUE, true)
 	close_btn.connect("pressed", self, "_on_action_pressed", ["close"])
@@ -277,8 +307,8 @@ func _build_ui() -> void:
 	tab_container.anchor_right = 0.99
 	tab_container.anchor_top = 0.0
 	tab_container.anchor_bottom = 1.0
-	tab_container.margin_top = 88.0
-	tab_container.margin_bottom = -8.0
+	tab_container.margin_top = 84.0
+	tab_container.margin_bottom = -38.0
 	tab_container.tab_align = TabContainer.ALIGN_LEFT
 	tab_container.add_font_override("font", _ui_font)
 	tab_container.add_color_override("font_color_fg", COLOR_EDGE_GOLD)
@@ -291,6 +321,24 @@ func _build_ui() -> void:
 	_build_tab1_story_tree()
 	_build_tab2_scenes_and_live()
 	_build_tab3_profile_and_system()
+
+	# 4. Barra inferior de confirmacion visible (ActionFeedbackLabel)
+	var fb_panel = PanelContainer.new()
+	fb_panel.name = "FeedbackPanel"
+	fb_panel.anchor_left = 0.01
+	fb_panel.anchor_right = 0.99
+	fb_panel.anchor_top = 1.0
+	fb_panel.anchor_bottom = 1.0
+	fb_panel.margin_top = -34.0
+	fb_panel.margin_bottom = -4.0
+	fb_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fb_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_ACCENT, 1, 4, 10.0, 4.0))
+	add_child(fb_panel)
+
+	action_feedback_label = _make_label("[OK] Consola Admin F12 lista. Pulsa cualquier boton para ejecutar y sincronizar.", COLOR_ENDING_GOOD, _small_font)
+	action_feedback_label.name = "ActionFeedbackLabel"
+	action_feedback_label.clip_text = true
+	fb_panel.add_child(action_feedback_label)
 
 # ==============================================================================
 # PESTANA 1 — ARBOL BINARIO DeSiGNAR, STATS Y PRESETS
@@ -312,14 +360,14 @@ func _build_tab1_story_tree() -> void:
 	controls_panel.anchor_top = 0.0
 	controls_panel.anchor_bottom = 0.0
 	controls_panel.margin_top = 2.0
-	controls_panel.margin_bottom = 124.0
+	controls_panel.margin_bottom = 120.0
 	controls_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 8.0, 6.0))
+	controls_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 8.0, 5.0))
 	tab1.add_child(controls_panel)
 
 	var bars_vbox = VBoxContainer.new()
 	bars_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bars_vbox.add_constant_override("separation", 5)
+	bars_vbox.add_constant_override("separation", 4)
 	controls_panel.add_child(bars_vbox)
 
 	# Fila A: Edicion rapida de stats (subir y bajar)
@@ -330,21 +378,22 @@ func _build_tab1_story_tree() -> void:
 
 	stat_row1.add_child(_make_label("STATS:", COLOR_LEAGUE, _small_font))
 	var quick_stats_a = [
-		["+15 Comb", "combat", 15, COLOR_ENDING_BAD],
-		["-15 Comb", "combat", -15, COLOR_ENDING_BAD],
-		["+15 Disc", "discipline", 15, COLOR_LEAGUE],
-		["-15 Disc", "discipline", -15, COLOR_LEAGUE],
-		["+15 Rep", "reputation", 15, COLOR_ENDING_ALT],
-		["-15 Rep", "reputation", -15, COLOR_ENDING_ALT],
-		["+$500", "money", 500, COLOR_EDGE_GOLD],
-		["-$500", "money", -500, COLOR_EDGE_GOLD],
-		["Reset Stats", "reset_stats", 0, Color(0.65, 0.70, 0.78)]
+		["BtnStatCombPlus", "+15 Comb", "combat", 15, COLOR_ENDING_BAD],
+		["BtnStatCombMinus", "-15 Comb", "combat", -15, COLOR_ENDING_BAD],
+		["BtnStatDiscPlus", "+15 Disc", "discipline", 15, COLOR_LEAGUE],
+		["BtnStatDiscMinus", "-15 Disc", "discipline", -15, COLOR_LEAGUE],
+		["BtnStatRepPlus", "+15 Rep", "reputation", 15, COLOR_ENDING_ALT],
+		["BtnStatRepMinus", "-15 Rep", "reputation", -15, COLOR_ENDING_ALT],
+		["BtnStatMoneyPlus", "+$500", "money", 500, COLOR_EDGE_GOLD],
+		["BtnStatMoneyMinus", "-$500", "money", -500, COLOR_EDGE_GOLD],
+		["BtnStatReset", "Reset Stats", "reset_stats", 0, Color(0.65, 0.70, 0.78)]
 	]
 	for item in quick_stats_a:
 		var b = Button.new()
-		b.text = item[0]
-		_style_button(b, item[3], true)
-		b.connect("pressed", self, "adjust_stat_and_rebalance", [item[1], item[2]])
+		b.name = item[0]
+		b.text = item[1]
+		_style_button(b, item[4], true)
+		b.connect("pressed", self, "adjust_stat_and_rebalance", [item[2], item[3]])
 		stat_row1.add_child(b)
 
 	# Fila B: Goles, Asistencias, Puntos de Liga y Tarjetas Rojas
@@ -355,20 +404,21 @@ func _build_tab1_story_tree() -> void:
 
 	stat_row2.add_child(_make_label("LIGA/G+A:", COLOR_ENDING_GOOD, _small_font))
 	var quick_stats_b = [
-		["+1 Gol", "goals", 1, COLOR_ENDING_GOOD],
-		["-1 Gol", "goals", -1, COLOR_ENDING_GOOD],
-		["+1 Asist.", "assists", 1, COLOR_ENDING_GOOD],
-		["-1 Asist.", "assists", -1, COLOR_ENDING_GOOD],
-		["+3 Pts (Vic)", "league_win", 1, COLOR_EDGE_GOLD],
-		["+1 Pt (Emp)", "league_draw", 1, COLOR_BRANCH],
-		["+1 Roja", "red_cards", 1, COLOR_ENDING_BAD],
-		["-1 Roja", "red_cards", -1, COLOR_ENDING_BAD]
+		["BtnStatGoalPlus", "+1 Gol", "goals", 1, COLOR_ENDING_GOOD],
+		["BtnStatGoalMinus", "-1 Gol", "goals", -1, COLOR_ENDING_GOOD],
+		["BtnStatAstPlus", "+1 Asist.", "assists", 1, COLOR_ENDING_GOOD],
+		["BtnStatAstMinus", "-1 Asist.", "assists", -1, COLOR_ENDING_GOOD],
+		["BtnStatWinPlus", "+3 Pts (Vic)", "league_win", 1, COLOR_EDGE_GOLD],
+		["BtnStatDrawPlus", "+1 Pt (Emp)", "league_draw", 1, COLOR_BRANCH],
+		["BtnStatRedPlus", "+1 Roja", "red_cards", 1, COLOR_ENDING_BAD],
+		["BtnStatRedMinus", "-1 Roja", "red_cards", -1, COLOR_ENDING_BAD]
 	]
 	for item in quick_stats_b:
 		var b = Button.new()
-		b.text = item[0]
-		_style_button(b, item[3], true)
-		b.connect("pressed", self, "adjust_stat_and_rebalance", [item[1], item[2]])
+		b.name = item[0]
+		b.text = item[1]
+		_style_button(b, item[4], true)
+		b.connect("pressed", self, "adjust_stat_and_rebalance", [item[2], item[3]])
 		stat_row2.add_child(b)
 
 	# Fila C: Presets de 1 clic (Demo instantanea)
@@ -379,40 +429,48 @@ func _build_tab1_story_tree() -> void:
 
 	preset_row.add_child(_make_label("PRESETS:", COLOR_EDGE_GOLD, _small_font))
 	var presets = [
-		["Golden Boy", "GOLDEN_BOY_CHAMPION", COLOR_ENDING_SUPREME],
-		["Campeon Liga", "LEAGUE_CHAMPION", COLOR_ENDING_GOOD],
-		["Subcampeon", "PRO_RUNNER_UP", COLOR_LEAGUE],
-		["Descartado", "RELEASED_BAD", COLOR_ENDING_BAD],
-		["Peleador J4", "PRO_FIGHTER_EARLY", COLOR_ENDING_ALT],
-		["Peleador J8", "PRO_FIGHTER_J8", COLOR_ENDING_ALT],
-		["Expulsion", "EXPELLED_EARLY", COLOR_ENDING_BAD],
-		["Hospital", "HOSPITAL_DREAM_BAD", COLOR_ENDING_BAD]
+		["BtnPresetGoldenBoy", "Golden Boy", "GOLDEN_BOY_CHAMPION", COLOR_ENDING_SUPREME],
+		["BtnPresetChampion", "Campeon Liga", "LEAGUE_CHAMPION", COLOR_ENDING_GOOD],
+		["BtnPresetRunnerUp", "Subcampeon", "PRO_RUNNER_UP", COLOR_LEAGUE],
+		["BtnPresetReleased", "Descartado", "RELEASED_BAD", COLOR_ENDING_BAD],
+		["BtnPresetFighterJ4", "Peleador J4", "PRO_FIGHTER_EARLY", COLOR_ENDING_ALT],
+		["BtnPresetFighterJ8", "Peleador J8", "PRO_FIGHTER_J8", COLOR_ENDING_ALT],
+		["BtnPresetExpelled", "Expulsion", "EXPELLED_EARLY", COLOR_ENDING_BAD],
+		["BtnPresetHospital", "Hospital", "HOSPITAL_DREAM_BAD", COLOR_ENDING_BAD]
 	]
 	for p in presets:
 		var pb = Button.new()
-		pb.text = p[0]
-		_style_button(pb, p[2], true)
-		pb.connect("pressed", self, "apply_preset", [p[1]])
+		pb.name = p[0]
+		pb.text = p[1]
+		_style_button(pb, p[3], true)
+		pb.connect("pressed", self, "apply_preset", [p[2]])
 		preset_row.add_child(pb)
 
-	# Lienzo visual del Arbol Binario (margin_top = 130 >= header_panel.margin_bottom = 82)
+	# Lienzo visual del Arbol Binario (margin_top = 126 >= header_panel.margin_bottom = 78)
 	scroll_container = ScrollContainer.new()
 	scroll_container.name = "TreeScrollContainer"
 	scroll_container.anchor_left = 0.0
 	scroll_container.anchor_right = 1.0
 	scroll_container.anchor_top = 0.0
 	scroll_container.anchor_bottom = 1.0
-	scroll_container.margin_top = 130.0
-	scroll_container.margin_bottom = -84.0
+	scroll_container.margin_top = 126.0
+	scroll_container.margin_bottom = -80.0
 	scroll_container.scroll_horizontal_enabled = true
 	scroll_container.scroll_vertical_enabled = true
 	scroll_container.mouse_filter = Control.MOUSE_FILTER_PASS
 	tab1.add_child(scroll_container)
 
-	tree_canvas = TreeCanvas.new()
+	tree_canvas = Control.new()
 	tree_canvas.name = "TreeCanvas"
 	tree_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scroll_container.add_child(tree_canvas)
+
+	_edges_layer = TreeEdgesLayer.new()
+	_edges_layer.name = "TreeEdgesLayer"
+	_edges_layer.anchor_right = 1.0
+	_edges_layer.anchor_bottom = 1.0
+	_edges_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tree_canvas.add_child(_edges_layer)
 
 	# Inspector inferior del nodo seleccionado
 	var insp_panel = PanelContainer.new()
@@ -421,7 +479,7 @@ func _build_tab1_story_tree() -> void:
 	insp_panel.anchor_right = 1.0
 	insp_panel.anchor_top = 1.0
 	insp_panel.anchor_bottom = 1.0
-	insp_panel.margin_top = -78.0
+	insp_panel.margin_top = -74.0
 	insp_panel.margin_bottom = -2.0
 	insp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	insp_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_ACCENT, 2, 5, 10.0, 6.0))
@@ -461,15 +519,17 @@ func _build_tab1_story_tree() -> void:
 	insp_hbox.add_child(insp_btns)
 
 	inspector_jump_keep_btn = Button.new()
+	inspector_jump_keep_btn.name = "BtnInspectorJumpKeep"
 	inspector_jump_keep_btn.text = "SALTAR (mantener stats)"
-	inspector_jump_keep_btn.rect_min_size = Vector2(180, 40)
+	inspector_jump_keep_btn.rect_min_size = Vector2(180, 38)
 	_style_button(inspector_jump_keep_btn, COLOR_LEAGUE, false)
 	inspector_jump_keep_btn.connect("pressed", self, "_on_inspector_jump_keep")
 	insp_btns.add_child(inspector_jump_keep_btn)
 
 	inspector_jump_fulfill_btn = Button.new()
+	inspector_jump_fulfill_btn.name = "BtnInspectorJumpFulfill"
 	inspector_jump_fulfill_btn.text = "SALTAR + CUMPLIR"
-	inspector_jump_fulfill_btn.rect_min_size = Vector2(165, 40)
+	inspector_jump_fulfill_btn.rect_min_size = Vector2(165, 38)
 	_style_button(inspector_jump_fulfill_btn, COLOR_ENDING_GOOD, false)
 	inspector_jump_fulfill_btn.connect("pressed", self, "_on_inspector_jump_fulfill")
 	insp_btns.add_child(inspector_jump_fulfill_btn)
@@ -482,13 +542,13 @@ func _build_tab2_scenes_and_live() -> void:
 	var tab2 = VBoxContainer.new()
 	tab2.name = "2. Escenas, Partido & Pelea"
 	tab2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab2.add_constant_override("separation", 10)
+	tab2.add_constant_override("separation", 8)
 	tab_container.add_child(tab2)
 
 	# Estado actual de la escena
 	var status_panel = PanelContainer.new()
 	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_ACCENT, 1, 5, 10.0, 8.0))
+	status_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_ACCENT, 1, 5, 10.0, 6.0))
 	tab2.add_child(status_panel)
 
 	live_scene_status_lbl = _make_label("Escena activa: - | Pausa: NO", COLOR_EDGE_GOLD, _ui_font)
@@ -514,20 +574,21 @@ func _build_tab2_scenes_and_live() -> void:
 	l_vbox.add_child(l_grid)
 
 	var scene_btns = [
-		["Pantalla de Titulo", "title", COLOR_LEAGUE],
-		["Hub Narrativo (MainGame)", "main", COLOR_ENDING_GOOD],
-		["Partido Oficial 11v11", "match", COLOR_EDGE_GOLD],
-		["Entrenamiento Futbol", "training", COLOR_LEAGUE],
-		["Pelea Callejera (Callejon)", "fight_alley", COLOR_ENDING_BAD],
-		["Pelea Final (Ring)", "fight_ring", COLOR_ENDING_ALT]
+		["BtnLaunchTitle", "Pantalla de Titulo", "title", COLOR_LEAGUE],
+		["BtnLaunchMain", "Hub Narrativo (MainGame)", "main", COLOR_ENDING_GOOD],
+		["BtnLaunchMatch", "Partido Oficial 11v11", "match", COLOR_EDGE_GOLD],
+		["BtnLaunchTraining", "Entrenamiento Futbol", "training", COLOR_LEAGUE],
+		["BtnLaunchFightAlley", "Pelea Callejera (Callejon)", "fight_alley", COLOR_ENDING_BAD],
+		["BtnLaunchFightRing", "Pelea Final (Ring)", "fight_ring", COLOR_ENDING_ALT]
 	]
 	for sb in scene_btns:
 		var btn = Button.new()
-		btn.text = sb[0]
+		btn.name = sb[0]
+		btn.text = sb[1]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.rect_min_size = Vector2(0, 38)
-		_style_button(btn, sb[2], false)
-		btn.connect("pressed", self, "_on_launch_scene_pressed", [sb[1]])
+		btn.rect_min_size = Vector2(0, 36)
+		_style_button(btn, sb[3], false)
+		btn.connect("pressed", self, "_on_launch_scene_pressed", [sb[2]])
 		l_grid.add_child(btn)
 
 	# Seccion B: Controles en vivo de Partido 11v11
@@ -542,28 +603,36 @@ func _build_tab2_scenes_and_live() -> void:
 	match_panel.add_child(m_vbox)
 	m_vbox.add_child(_make_label("CONTROLES EN VIVO — PARTIDO 11v11 (FootballPitch)", COLOR_ENDING_GOOD, _ui_font))
 
-	var m_row = HBoxContainer.new()
-	m_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m_row.add_constant_override("separation", 6)
-	m_vbox.add_child(m_row)
+	var m_grid = GridContainer.new()
+	m_grid.columns = 5
+	m_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m_grid.add_constant_override("hseparation", 6)
+	m_grid.add_constant_override("vseparation", 6)
+	m_vbox.add_child(m_grid)
 
 	var match_actions = [
-		["+1 Gol Cantera", "pitch_goal_player", COLOR_ENDING_GOOD],
-		["+1 Gol Rival", "pitch_goal_rival", COLOR_ENDING_BAD],
-		["Furia 100%", "pitch_max_fury", COLOR_EDGE_GOLD],
-		["Energia 100%", "pitch_max_stamina", COLOR_LEAGUE],
-		["Saltar Min 88", "pitch_min_88", COLOR_BRANCH],
-		["Finalizar 90'", "pitch_finish", COLOR_ENDING_ALT],
-		["Pausa / Reanudar", "toggle_pause", Color(0.70, 0.78, 0.90)]
+		["BtnMatchGoalPlayer", "+1 Gol Cantera", "pitch_goal_player", COLOR_ENDING_GOOD],
+		["BtnMatchGoalRival", "+1 Gol Rival", "pitch_goal_rival", COLOR_ENDING_BAD],
+		["BtnMatchMaxFury", "Furia 100%", "pitch_max_fury", COLOR_EDGE_GOLD],
+		["BtnMatchMaxStamina", "Energia 100%", "pitch_max_stamina", COLOR_LEAGUE],
+		["BtnMatchMin85", "Saltar Min 85", "pitch_min_85", COLOR_BRANCH],
+		["BtnMatchFreezeAI", "Frenar / Activar IA", "pitch_toggle_ai", COLOR_LEAGUE],
+		["BtnMatchTriggerDuel", "Lanzar Duelo 1v1", "pitch_trigger_duel", COLOR_ENDING_BAD],
+		["BtnMatchWin", "Ganar Partido", "pitch_win", COLOR_ENDING_GOOD],
+		["BtnMatchLose", "Perder Partido", "pitch_lose", COLOR_ENDING_BAD],
+		["BtnMatchTogglePause", "Pausa / Reanudar", "toggle_pause", Color(0.70, 0.78, 0.90)]
 	]
 	for ma in match_actions:
 		var btn = Button.new()
-		btn.text = ma[0]
+		btn.name = ma[0]
+		btn.text = ma[1]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.rect_min_size = Vector2(0, 34)
-		_style_button(btn, ma[2], true)
-		btn.connect("pressed", self, "_on_live_action_pressed", [ma[1]])
-		m_row.add_child(btn)
+		_style_button(btn, ma[3], true)
+		btn.connect("pressed", self, "_on_live_action_pressed", [ma[2]])
+		m_grid.add_child(btn)
+		if ma[0] == "BtnMatchFreezeAI":
+			ai_freeze_btn = btn
 
 	# Seccion C: Controles en vivo de Pelea (FightArena)
 	var fight_panel = PanelContainer.new()
@@ -577,26 +646,30 @@ func _build_tab2_scenes_and_live() -> void:
 	fight_panel.add_child(f_vbox)
 	f_vbox.add_child(_make_label("CONTROLES EN VIVO — PELEA CALLEJERA (FightArena)", COLOR_ENDING_BAD, _ui_font))
 
-	var f_row = HBoxContainer.new()
-	f_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	f_row.add_constant_override("separation", 6)
-	f_vbox.add_child(f_row)
+	var f_grid = GridContainer.new()
+	f_grid.columns = 3
+	f_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	f_grid.add_constant_override("hseparation", 6)
+	f_grid.add_constant_override("vseparation", 6)
+	f_vbox.add_child(f_grid)
 
 	var fight_actions = [
-		["Curar Jugador (100% HP)", "fight_heal_player", COLOR_ENDING_GOOD],
-		["Furia 100%", "fight_max_fury", COLOR_EDGE_GOLD],
-		["KO Instantaneo Rival", "fight_ko_rival", COLOR_ENDING_ALT],
-		["KO Jugador (Derrota)", "fight_ko_player", COLOR_ENDING_BAD],
-		["Toggle Hitboxes", "fight_hitboxes", COLOR_LEAGUE]
+		["BtnFightHealPlayer", "Curar Ryu (100% HP)", "fight_heal_player", COLOR_ENDING_GOOD],
+		["BtnFightMaxFury", "Furia 100%", "fight_max_fury", COLOR_EDGE_GOLD],
+		["BtnFightRival1HP", "Rival a 1 HP", "fight_rival_1hp", COLOR_BRANCH],
+		["BtnFightWinKO", "Ganar Pelea (KO)", "fight_ko_rival", COLOR_ENDING_ALT],
+		["BtnFightLoseKO", "Perder Pelea (KO)", "fight_ko_player", COLOR_ENDING_BAD],
+		["BtnFightHitboxes", "Toggle Hitboxes", "fight_hitboxes", COLOR_LEAGUE]
 	]
 	for fa in fight_actions:
 		var btn = Button.new()
-		btn.text = fa[0]
+		btn.name = fa[0]
+		btn.text = fa[1]
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.rect_min_size = Vector2(0, 34)
-		_style_button(btn, fa[2], true)
-		btn.connect("pressed", self, "_on_live_action_pressed", [fa[1]])
-		f_row.add_child(btn)
+		_style_button(btn, fa[3], true)
+		btn.connect("pressed", self, "_on_live_action_pressed", [fa[2]])
+		f_grid.add_child(btn)
 
 # ==============================================================================
 # PESTANA 3 — PERFIL, LIGA & SISTEMA
@@ -606,13 +679,13 @@ func _build_tab3_profile_and_system() -> void:
 	var tab3 = VBoxContainer.new()
 	tab3.name = "3. Perfil, Liga & Sistema"
 	tab3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab3.add_constant_override("separation", 10)
+	tab3.add_constant_override("separation", 8)
 	tab_container.add_child(tab3)
 
 	# Perfil del Canterano
 	var prof_panel = PanelContainer.new()
 	prof_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prof_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 8.0))
+	prof_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 6.0))
 	tab3.add_child(prof_panel)
 
 	var p_vbox = VBoxContainer.new()
@@ -628,13 +701,15 @@ func _build_tab3_profile_and_system() -> void:
 
 	name_row.add_child(_make_label("Nombre:", Color(0.86, 0.92, 1.0), _small_font))
 	profile_name_edit = LineEdit.new()
-	profile_name_edit.rect_min_size = Vector2(220, 32)
+	profile_name_edit.name = "ProfileNameEdit"
+	profile_name_edit.rect_min_size = Vector2(220, 30)
 	profile_name_edit.text = "Ryu"
 	profile_name_edit.add_font_override("font", _ui_font)
 	profile_name_edit.add_stylebox_override("normal", _make_box_style(Color(0.04, 0.06, 0.10, 1.0), BORDER_ACCENT, 1, 4, 8.0, 4.0))
 	name_row.add_child(profile_name_edit)
 
 	var apply_name_btn = Button.new()
+	apply_name_btn.name = "BtnProfileApplyName"
 	apply_name_btn.text = "Aplicar Nombre"
 	_style_button(apply_name_btn, COLOR_ENDING_GOOD, true)
 	apply_name_btn.connect("pressed", self, "_on_apply_player_name")
@@ -649,8 +724,10 @@ func _build_tab3_profile_and_system() -> void:
 	acad_row.add_constant_override("separation", 6)
 	p_vbox.add_child(acad_row)
 	acad_row.add_child(_make_label("Cambiar Club:", Color(0.86, 0.92, 1.0), _small_font))
-	for acad in ACADEMIES:
+	for i in range(ACADEMIES.size()):
+		var acad = ACADEMIES[i]
 		var ab = Button.new()
+		ab.name = "BtnAcademy_%d" % i
 		ab.text = acad
 		_style_button(ab, COLOR_LEAGUE, true)
 		ab.connect("pressed", self, "_on_set_academy", [acad])
@@ -659,7 +736,7 @@ func _build_tab3_profile_and_system() -> void:
 	# Control de Temporada y Sanciones
 	var league_panel = PanelContainer.new()
 	league_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	league_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 8.0))
+	league_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 6.0))
 	tab3.add_child(league_panel)
 
 	var lg_vbox = VBoxContainer.new()
@@ -675,6 +752,7 @@ func _build_tab3_profile_and_system() -> void:
 	md_row.add_child(_make_label("Ir a Jornada:", Color(0.86, 0.92, 1.0), _small_font))
 	for md in range(1, 9):
 		var mb = Button.new()
+		mb.name = "BtnJumpJ%d" % md
 		mb.text = "J%d" % md
 		_style_button(mb, COLOR_LEAGUE, true)
 		mb.connect("pressed", self, "_jump_to_target", ["LEAGUE_J%d" % md, false])
@@ -686,40 +764,45 @@ func _build_tab3_profile_and_system() -> void:
 	lg_vbox.add_child(sanc_row)
 
 	suspension_toggle_btn = Button.new()
+	suspension_toggle_btn.name = "BtnToggleSuspension"
 	suspension_toggle_btn.text = "Suspension: NO"
 	_style_button(suspension_toggle_btn, COLOR_BRANCH, true)
 	suspension_toggle_btn.connect("pressed", self, "_on_toggle_suspension")
 	sanc_row.add_child(suspension_toggle_btn)
 
 	var clear_reds_btn = Button.new()
+	clear_reds_btn.name = "BtnClearReds"
 	clear_reds_btn.text = "Limpiar Rojas"
 	_style_button(clear_reds_btn, COLOR_ENDING_GOOD, true)
 	clear_reds_btn.connect("pressed", self, "_on_clear_red_cards")
 	sanc_row.add_child(clear_reds_btn)
 
 	var sim_win_btn = Button.new()
+	sim_win_btn.name = "BtnSimWin"
 	sim_win_btn.text = "Simular Victoria (+3 Pts)"
 	_style_button(sim_win_btn, COLOR_ENDING_GOOD, true)
 	sim_win_btn.connect("pressed", self, "_on_simulate_matchday", ["win"])
 	sanc_row.add_child(sim_win_btn)
 
 	var sim_draw_btn = Button.new()
+	sim_draw_btn.name = "BtnSimDraw"
 	sim_draw_btn.text = "Simular Empate (+1 Pt)"
 	_style_button(sim_draw_btn, COLOR_BRANCH, true)
 	sim_draw_btn.connect("pressed", self, "_on_simulate_matchday", ["draw"])
 	sanc_row.add_child(sim_draw_btn)
 
 	var sim_loss_btn = Button.new()
+	sim_loss_btn.name = "BtnSimLoss"
 	sim_loss_btn.text = "Simular Derrota (0 Pts)"
 	_style_button(sim_loss_btn, COLOR_ENDING_BAD, true)
 	sim_loss_btn.connect("pressed", self, "_on_simulate_matchday", ["loss"])
 	sanc_row.add_child(sim_loss_btn)
 
-	# Controles y Diagnostico
+	# Controles, Guardado y Diagnostico JSON
 	var sys_panel = PanelContainer.new()
 	sys_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sys_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sys_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 8.0))
+	sys_panel.add_stylebox_override("panel", _make_box_style(SUBPANEL_BG, BORDER_SUBTLE, 1, 5, 10.0, 6.0))
 	tab3.add_child(sys_panel)
 
 	var sys_vbox = VBoxContainer.new()
@@ -729,29 +812,52 @@ func _build_tab3_profile_and_system() -> void:
 
 	var sys_row = HBoxContainer.new()
 	sys_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sys_row.add_constant_override("separation", 8)
+	sys_row.add_constant_override("separation", 6)
 	sys_vbox.add_child(sys_row)
 
 	var scheme_btn = Button.new()
+	scheme_btn.name = "BtnToggleControlScheme"
 	scheme_btn.text = "Alternar Controles (FIFA / PES)"
 	_style_button(scheme_btn, COLOR_LEAGUE, true)
 	scheme_btn.connect("pressed", self, "_on_toggle_control_scheme")
 	sys_row.add_child(scheme_btn)
 
 	var fs_btn = Button.new()
+	fs_btn.name = "BtnToggleFullscreen"
 	fs_btn.text = "Pantalla Completa"
 	_style_button(fs_btn, COLOR_ENDING_ALT, true)
 	fs_btn.connect("pressed", self, "_on_toggle_fullscreen")
 	sys_row.add_child(fs_btn)
 
+	var reload_btn = Button.new()
+	reload_btn.name = "BtnReloadSave"
+	reload_btn.text = "Recargar Guardado"
+	_style_button(reload_btn, COLOR_ENDING_GOOD, true)
+	reload_btn.connect("pressed", self, "_on_reload_save")
+	sys_row.add_child(reload_btn)
+
+	var del_btn = Button.new()
+	del_btn.name = "BtnDeleteSave"
+	del_btn.text = "Borrar Guardado"
+	_style_button(del_btn, COLOR_ENDING_BAD, true)
+	del_btn.connect("pressed", self, "_on_delete_save")
+	sys_row.add_child(del_btn)
+
+	var json_btn = Button.new()
+	json_btn.name = "BtnRefreshJSON"
+	json_btn.text = "Refrescar JSON"
+	_style_button(json_btn, COLOR_EDGE_GOLD, true)
+	json_btn.connect("pressed", self, "_on_refresh_json")
+	sys_row.add_child(json_btn)
+
 	scheme_status_lbl = _make_label("Esquema: Clasico (FIFA) | Flechas + Mando PS4/PS5 (Sin WASD)", Color(0.82, 0.90, 1.0), _small_font)
-	scheme_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sys_row.add_child(scheme_status_lbl)
+	sys_vbox.add_child(scheme_status_lbl)
 
 	json_debug_box = TextEdit.new()
+	json_debug_box.name = "JsonDebugBox"
 	json_debug_box.readonly = true
 	json_debug_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	json_debug_box.rect_min_size = Vector2(0, 110)
+	json_debug_box.rect_min_size = Vector2(0, 96)
 	json_debug_box.add_font_override("font", _small_font)
 	json_debug_box.add_color_override("font_color", Color(0.76, 0.94, 0.84))
 	json_debug_box.add_stylebox_override("normal", _make_box_style(Color(0.03, 0.05, 0.08, 1.0), BORDER_SUBTLE, 1, 4, 8.0, 6.0))
@@ -765,7 +871,14 @@ func _input(event) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_F12:
 		visible = not visible
 		if visible:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			var p = get_parent()
+			if p and p is CanvasLayer:
+				p.layer = 100
+				p.pause_mode = Node.PAUSE_MODE_PROCESS
 			refresh_tree()
+			_enforce_input_ready(self)
+			_set_feedback("Consola Admin F12 abierta.", true)
 		_notify_hud_visibility()
 		if get_tree():
 			get_tree().set_input_as_handled()
@@ -784,10 +897,43 @@ func _notify_hud_visibility() -> void:
 	if hud and hud.has_method("refresh_stats"):
 		hud.refresh_stats()
 
-func _apply_pause_process_recursive(node: Node) -> void:
-	node.pause_mode = Node.PAUSE_MODE_PROCESS
-	for child in node.get_children():
-		_apply_pause_process_recursive(child)
+# ==============================================================================
+# LOCALIZADORES DE ESCENA ACTIVA (JUEGO Y TESTS HEADLESS)
+# ==============================================================================
+
+func _find_active_pitch():
+	var tree = get_tree()
+	if not tree:
+		return null
+	if tree.current_scene and is_instance_valid(tree.current_scene):
+		if tree.current_scene.is_in_group("football_pitch") or tree.current_scene.get_node_or_null("PitchHUD") != null:
+			return tree.current_scene
+	var pitches = tree.get_nodes_in_group("football_pitch")
+	for p in pitches:
+		if is_instance_valid(p) and not p.is_queued_for_deletion():
+			return p
+	if tree.root:
+		for ch in tree.root.get_children():
+			if is_instance_valid(ch) and not ch.is_queued_for_deletion() and ch.get_node_or_null("PitchHUD") != null:
+				return ch
+	return null
+
+func _find_active_fight_arena():
+	var tree = get_tree()
+	if not tree:
+		return null
+	if tree.current_scene and is_instance_valid(tree.current_scene):
+		if tree.current_scene.has_method("admin_heal_player"):
+			return tree.current_scene
+	if tree.root:
+		for ch in tree.root.get_children():
+			if is_instance_valid(ch) and not ch.is_queued_for_deletion() and ch.has_method("admin_heal_player"):
+				return ch
+			if is_instance_valid(ch) and ch is CanvasLayer:
+				for sub in ch.get_children():
+					if is_instance_valid(sub) and sub.has_method("admin_heal_player"):
+						return sub
+	return null
 
 # ==============================================================================
 # LECTURA, NORMALIZACION Y SINCRONIZACION TOTAL DE ESTADO
@@ -795,7 +941,12 @@ func _apply_pause_process_recursive(node: Node) -> void:
 
 func _get_current_stats() -> Dictionary:
 	var gs = get_node_or_null("/root/GameSettings")
-	var saved = gs.load_progress() if (gs and gs.has_method("load_progress")) else {}
+	var saved = {}
+	if gs:
+		if gs.has_method("_read_save_dict"):
+			saved = gs._read_save_dict()
+		elif gs.has_method("load_progress"):
+			saved = gs.load_progress()
 	var tree = get_tree()
 	var meta_stats = {}
 	if tree and tree.root and tree.root.has_meta("gtp_stats"):
@@ -803,7 +954,7 @@ func _get_current_stats() -> Dictionary:
 		if typeof(raw_meta) == TYPE_DICTIONARY:
 			meta_stats = raw_meta.duplicate()
 
-	var result = {
+	return {
 		"discipline": int(meta_stats.get("discipline", saved.get("discipline", 0))),
 		"combat": int(meta_stats.get("combat", saved.get("combat", 0))),
 		"money": int(meta_stats.get("money", saved.get("money", 0))),
@@ -814,7 +965,6 @@ func _get_current_stats() -> Dictionary:
 		"day": int(meta_stats.get("day", saved.get("matchday", 1))),
 		"day_action_used_md": int(meta_stats.get("day_action_used_md", saved.get("day_action_used_md", 0)))
 	}
-	return result
 
 func _compute_league_points(stats: Dictionary) -> int:
 	var wins = int(stats.get("league_wins", 0))
@@ -846,7 +996,6 @@ func _sync_all_state(stats_override: Dictionary = {}) -> void:
 				int(cur_stats.get("matchday", 1))
 			)
 
-	# Sincronizar backend C++ (GekitotsuStoryManager) si existe en la escena actual o padre
 	var sm = _find_story_manager()
 	if sm and gs and sm.has_method("rebalance_story_tree"):
 		sm.rebalance_story_tree(
@@ -859,21 +1008,22 @@ func _sync_all_state(stats_override: Dictionary = {}) -> void:
 			int(cur_stats.get("matchday", 1))
 		)
 
-	# Sincronizar HUD global
 	var stats_hud = get_node_or_null("/root/PlayerStatsHUD")
 	if stats_hud and stats_hud.has_method("refresh_stats"):
 		stats_hud.refresh_stats()
 
-	# Sincronizar escena activa (MainGame, PitchHUD o FightArena)
 	var cs = tree.current_scene if tree else null
 	if cs and is_instance_valid(cs):
 		if cs.has_method("update_ui"):
 			cs.update_ui()
-		var pitch_hud = cs.get_node_or_null("PitchHUD")
-		if pitch_hud and pitch_hud.has_method("_update_clock_and_hud"):
-			pitch_hud._update_clock_and_hud()
-		if cs.has_method("_update_labels"):
-			cs._update_labels()
+	var pitch = _find_active_pitch()
+	if pitch and is_instance_valid(pitch):
+		var phud = pitch.get_node_or_null("PitchHUD")
+		if phud and phud.has_method("_update_clock_and_hud"):
+			phud._update_clock_and_hud()
+	var arena = _find_active_fight_arena()
+	if arena and is_instance_valid(arena) and arena.has_method("_update_labels"):
+		arena._update_labels()
 	var parent = get_parent()
 	if parent and parent != cs and parent.has_method("update_ui"):
 		parent.update_ui()
@@ -896,7 +1046,7 @@ func _find_story_manager():
 # ==============================================================================
 
 func refresh_tree() -> void:
-	if tree_canvas == null:
+	if tree_canvas == null or _edges_layer == null:
 		return
 
 	var gs = get_node_or_null("/root/GameSettings")
@@ -926,20 +1076,20 @@ func refresh_tree() -> void:
 	var branch_name = str(gs.active_branch_name) if gs else "Rama Doble Vida"
 	var projected = gs.get_projected_ending(stats) if (gs and gs.has_method("get_projected_ending")) else "RELEASED_BAD"
 
-	# Actualizar resumen fijo superior
 	if info_label:
 		var phase_txt = ("%s (%s)" % [phase, end_id]) if end_id != "" else phase
 		info_label.text = "Fase: %s | J%d/8 | Pts: %d (%dV-%dD) | G+A: %d | Disc:%d Comb:%d Rep:%d $%d | F:%d vs C:%d (%+d) | Proyectado: %s" % [
 			phase_txt, min(8, md), pts, wins, losses, total_ga, disc, comb, rep, money, f_score, s_score, delta_val, projected
 		]
 
-	# Limpiar lienzo del arbol
+	# Limpiar solo tarjetas previas (mantener _edges_layer en indice 0 DETRAS de las tarjetas)
 	for child in tree_canvas.get_children():
-		child.queue_free()
-	tree_canvas.edges.clear()
+		if child != _edges_layer:
+			tree_canvas.remove_child(child)
+			child.queue_free()
+	_edges_layer.edges.clear()
 	_node_catalog.clear()
 
-	# Determinar ruta activa / ganadora segun balanceo actual
 	var is_expelled_path = (projected == "EXPELLED_EARLY") or (md > 1 and (disc <= 0 or reds >= 2))
 	var is_j4_offer_path = (not is_expelled_path) and ((branch_id == "STREET_BRAWLER" and comb >= 22) or projected == "PRO_FIGHTER_EARLY")
 	var is_j6_ambush_path = (not is_expelled_path) and (not is_j4_offer_path) and ((disc < 10 and branch_id == "STREET_BRAWLER") or projected == "HOSPITAL_DREAM_BAD")
@@ -948,7 +1098,6 @@ func refresh_tree() -> void:
 	var is_post_j8_right = reaches_j8 and (not is_golden_path)
 	var is_final_brawl_path = is_post_j8_right and (branch_id == "STREET_BRAWLER" or projected == "PRO_FIGHTER_J8")
 
-	# Geometria amplia sin solapamientos
 	var card_w = 274.0
 	var card_h = 68.0
 	var col_x0 = 28.0
@@ -986,19 +1135,16 @@ func refresh_tree() -> void:
 		j_rects[j] = jr
 		prev_r = jr
 
-	# Hijo Izquierdo final de J8: GOLDEN BOY
 	y_cur += row_step + 8.0
 	var gb_ok = (pts >= 19 and total_ga > 11)
 	var r_golden = _add_tree_node("GOLDEN_BOY_CHAMPION", "FINAL SUPREMO: Golden Boy", "Pts >= 19 y G+A > 11 (Actual: %d pts, %d G+A)" % [pts, total_ga], "GOLDEN_BOY_CHAMPION", Vector2(col_x0, y_cur), Vector2(card_w, card_h), COLOR_ENDING_SUPREME, is_golden_path, "Requiere: Pts >= 19 Y (Goles + Asistencias) > 11", gb_ok)
 	_add_edge(j_rects[8], r_golden, "left", is_golden_path, COLOR_EDGE_GREEN)
 
 	# --- HIJOS DERECHOS (DESVIOS J2..J7) ---
-	# J2 -> EXPELLED_EARLY
 	var exp_ok = (disc <= 0 or reds >= 2)
 	var r_exp = _add_tree_node("EXPELLED_EARLY", "FINAL MALO: Expulsion", "Disc <= 0 o Rojas >= 2 (J2..J7)", "EXPELLED_EARLY", Vector2(col_x1, j_rects[2].position.y), Vector2(card_w, card_h), COLOR_ENDING_BAD, is_expelled_path, "Requiere: Disciplina <= 0 O Tarjetas Rojas >= 2", exp_ok)
 	_add_edge(j_rects[2], r_exp, "right", is_expelled_path, COLOR_ENDING_BAD)
 
-	# J4 -> MID_J4_OFFER -> PRO_FIGHTER_EARLY
 	var j4_ok = (comb >= 22)
 	var r_j4_offer = _add_tree_node("MID_J4_OFFER", "Bifurcacion J4: Oferta Ring", "Promotor clandestino (Comb >= 22)", "MID_J4_OFFER", Vector2(col_x1, j_rects[4].position.y), Vector2(card_w, card_h), COLOR_BRANCH, is_j4_offer_path, "Requiere: Tras J4 (Jornada 5) y Combate >= 22", j4_ok)
 	_add_edge(j_rects[4], r_j4_offer, "right", is_j4_offer_path, COLOR_EDGE_GOLD)
@@ -1006,7 +1152,6 @@ func refresh_tree() -> void:
 	var r_pro_early = _add_tree_node("PRO_FIGHTER_EARLY", "FINAL ALT: Peleador Pro (J4)", "Acepta contrato del ring en J4", "PRO_FIGHTER_EARLY", Vector2(col_x2, j_rects[4].position.y), Vector2(card_w, card_h), COLOR_ENDING_ALT, is_j4_offer_path, "Requiere: Aceptar oferta en MID_J4_OFFER (Comb >= 22)", j4_ok)
 	_add_edge(r_j4_offer, r_pro_early, "right", is_j4_offer_path, COLOR_EDGE_GOLD)
 
-	# J6 -> AMBUSH_J6_BRAWL -> HOSPITAL_DREAM_BAD
 	var j6_ok = (disc < 10)
 	var r_j6_ambush = _add_tree_node("AMBUSH_J6_BRAWL", "Bifurcacion J6: Emboscada", "Pelea nocturna forzada (Disc < 10)", "AMBUSH_J6_BRAWL", Vector2(col_x1, j_rects[6].position.y), Vector2(card_w, card_h), COLOR_BRANCH, is_j6_ambush_path, "Requiere: Tras J6 (Jornada 7) y Disciplina < 10", j6_ok)
 	_add_edge(j_rects[6], r_j6_ambush, "right", is_j6_ambush_path, COLOR_ENDING_BAD)
@@ -1031,7 +1176,6 @@ func refresh_tree() -> void:
 	var r_rel = _add_tree_node("RELEASED_BAD", "FINAL MALO: Descartado", "3ro o inferior (< 15 Pts)", "RELEASED_BAD", Vector2(col_x2, j8_base_y - 30.0), Vector2(card_w, card_h), COLOR_ENDING_BAD, projected == "RELEASED_BAD", "Requiere: Menos de 15 Puntos al cierre de J8", rel_ok)
 	_add_edge(r_post_j8, r_rel, "right", projected == "RELEASED_BAD", COLOR_ENDING_BAD)
 
-	# FINAL_BRAWL debajo de POST_J8_CHOICE -> PRO_FIGHTER_J8 & HOSPITAL_DREAM_BAD
 	var fb_ok = (comb >= 25 or s_score > f_score)
 	var r_fb = _add_tree_node("FINAL_BRAWL", "Pelea Final Clandestina (J8)", "Elegir callejon tras J8 (Comb>=25)", "FINAL_BRAWL", Vector2(col_x1, j8_base_y + 30.0), Vector2(card_w, card_h), COLOR_BRANCH, is_final_brawl_path, "Requiere: Elegir Pelea Final tras J8 (Comb >= 25 o C > F)", fb_ok)
 	_add_edge(r_post_j8, r_fb, "left", is_final_brawl_path, COLOR_EDGE_GOLD)
@@ -1042,14 +1186,18 @@ func refresh_tree() -> void:
 	var r_hosp_j8 = _add_tree_node("HOSPITAL_DREAM_BAD", "FINAL TRAGICO: Hospital (J8)", "Pierde la pelea final (sueno)", "HOSPITAL_DREAM_BAD", Vector2(col_x2, j8_base_y + 150.0), Vector2(card_w, card_h), COLOR_ENDING_BAD, projected == "HOSPITAL_DREAM_BAD" and not is_j6_ambush_path, "Requiere: Perder FINAL_BRAWL", not fb_ok)
 	_add_edge(r_fb, r_hosp_j8, "right", projected == "HOSPITAL_DREAM_BAD" and not is_j6_ambush_path, COLOR_ENDING_BAD)
 
-	# Dimensionar lienzo del ScrollContainer sin recortes
-	tree_canvas.rect_min_size = Vector2(col_x2 + card_w + 48.0, max(y_cur + card_h + 100.0, j8_base_y + 240.0))
-	tree_canvas.update()
+	var canvas_sz = Vector2(col_x2 + card_w + 48.0, max(y_cur + card_h + 100.0, j8_base_y + 240.0))
+	tree_canvas.rect_min_size = canvas_sz
+	_edges_layer.rect_min_size = canvas_sz
+	_edges_layer.rect_size = canvas_sz
+	tree_canvas.move_child(_edges_layer, 0)
+	_edges_layer.update()
 
 	if not _node_catalog.has(_selected_node_id):
 		_selected_node_id = "LEAGUE_J%d" % clamp(md, 1, 8)
 	_refresh_inspector()
 	_refresh_tab2_and_tab3(stats, branch_name, projected)
+	_enforce_input_ready(tree_canvas)
 
 func _add_tree_node(node_id: String, title_txt: String, desc_txt: String, jump_target: String, pos: Vector2, size: Vector2, accent: Color, is_favored: bool, req_txt: String, req_met: bool) -> Rect2:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -1108,8 +1256,8 @@ func _add_tree_node(node_id: String, title_txt: String, desc_txt: String, jump_t
 	hbox.add_constant_override("separation", 6)
 	card.add_child(hbox)
 
-	# Boton invisible/transparente sobre el area de texto para seleccionar el nodo en 1 clic
 	var select_btn = Button.new()
+	select_btn.name = "Select_" + node_id
 	select_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	select_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	select_btn.flat = true
@@ -1137,6 +1285,7 @@ func _add_tree_node(node_id: String, title_txt: String, desc_txt: String, jump_t
 	text_vbox.add_child(lbl_d)
 
 	var jump_btn = Button.new()
+	jump_btn.name = "Jump_" + node_id
 	jump_btn.text = "SALTAR"
 	jump_btn.rect_min_size = Vector2(72, 34)
 	jump_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1148,7 +1297,7 @@ func _add_tree_node(node_id: String, title_txt: String, desc_txt: String, jump_t
 	return Rect2(pos, size)
 
 func _add_edge(from_rect: Rect2, to_rect: Rect2, side: String, is_active: bool, highlight_color: Color) -> void:
-	tree_canvas.edges.append({
+	_edges_layer.edges.append({
 		"from_rect": from_rect,
 		"to_rect": to_rect,
 		"side": side,
@@ -1159,6 +1308,8 @@ func _add_edge(from_rect: Rect2, to_rect: Rect2, side: String, is_active: bool, 
 func _select_node(node_id: String) -> void:
 	_selected_node_id = node_id
 	refresh_tree()
+	if _node_catalog.has(node_id):
+		_set_feedback("Nodo seleccionado: %s" % str(_node_catalog[node_id]["title"]), true)
 
 func _refresh_inspector() -> void:
 	if not _node_catalog.has(_selected_node_id):
@@ -1177,23 +1328,27 @@ func _refresh_tab2_and_tab3(stats: Dictionary, branch_name: String, projected: S
 	var gs = get_node_or_null("/root/GameSettings")
 	var tree = get_tree()
 	var cs = tree.current_scene if tree else null
+	var pitch = _find_active_pitch()
+	var arena = _find_active_fight_arena()
 
-	# Pestana 2: estado escena activa
 	if live_scene_status_lbl:
 		var cname = str(cs.name) if (cs and is_instance_valid(cs)) else "Sin escena"
 		var paused_txt = "SI" if (tree and tree.paused) else "NO"
 		var extra = ""
-		if cs and is_instance_valid(cs):
-			var phud = cs.get_node_or_null("PitchHUD")
+		if pitch and is_instance_valid(pitch):
+			var phud = pitch.get_node_or_null("PitchHUD")
 			if phud and phud.has_method("get_player_score"):
-				extra = " | Marcador: %d - %d | Min: %d'" % [phud.get_player_score(), phud.get_opponent_score(), phud.get_match_minute()]
-			elif "player" in cs and "rival" in cs and cs.player != null and cs.rival != null:
-				var p_hp = int(cs.player.health) if "health" in cs.player else 0
-				var r_hp = int(cs.rival.health) if "health" in cs.rival else 0
-				extra = " | HP Jugador: %d vs Rival: %d" % [p_hp, r_hp]
+				var ai_txt = "CONGELADA" if ("admin_ai_frozen" in pitch and pitch.admin_ai_frozen) else "ACTIVA"
+				extra = " | Partido %d-%d | Min %d' | IA: %s" % [phud.get_player_score(), phud.get_opponent_score(), phud.get_match_minute(), ai_txt]
+		elif arena and is_instance_valid(arena):
+			var p_hp = int(arena.player.current_health) if ("player" in arena and arena.player != null and "current_health" in arena.player) else 0
+			var r_hp = int(arena.rival.current_health) if ("rival" in arena and arena.rival != null and "current_health" in arena.rival) else 0
+			extra = " | Pelea HP Ryu: %d vs Rival: %d" % [p_hp, r_hp]
 		live_scene_status_lbl.text = "Escena activa: %s | Pausa: %s%s" % [cname, paused_txt, extra]
 
-	# Pestana 3: perfil, sanciones y JSON
+	if ai_freeze_btn and pitch and is_instance_valid(pitch) and "admin_ai_frozen" in pitch:
+		ai_freeze_btn.text = "Activar IA" if pitch.admin_ai_frozen else "Frenar IA"
+
 	if gs:
 		if profile_name_edit and not profile_name_edit.has_focus():
 			profile_name_edit.text = str(gs.player_name)
@@ -1230,33 +1385,44 @@ func _refresh_tab2_and_tab3(stats: Dictionary, branch_name: String, projected: S
 func adjust_stat_and_rebalance(stat_key: String, delta_amount: int) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if not gs:
+		_set_feedback("GameSettings no disponible.", false)
 		return
 	var cur_stats = _get_current_stats()
+	var msg = ""
 
 	match stat_key:
 		"combat":
 			cur_stats["combat"] = max(0, int(cur_stats.get("combat", 0)) + delta_amount)
+			msg = "Combate -> %d" % int(cur_stats["combat"])
 		"discipline":
 			cur_stats["discipline"] = max(0, int(cur_stats.get("discipline", 0)) + delta_amount)
+			msg = "Disciplina -> %d" % int(cur_stats["discipline"])
 		"reputation":
 			cur_stats["reputation"] = max(0, int(cur_stats.get("reputation", 0)) + delta_amount)
+			msg = "Reputacion -> %d" % int(cur_stats["reputation"])
 		"money":
 			cur_stats["money"] = max(0, int(cur_stats.get("money", 0)) + delta_amount)
+			msg = "Dinero -> $%d" % int(cur_stats["money"])
 		"goals":
 			gs.goals_scored = max(0, int(gs.goals_scored) + delta_amount)
+			msg = "Goles -> %d (G+A: %d)" % [gs.goals_scored, gs.goals_scored + gs.assists]
 		"assists":
 			gs.assists = max(0, int(gs.assists) + delta_amount)
+			msg = "Asistencias -> %d (G+A: %d)" % [gs.assists, gs.goals_scored + gs.assists]
 		"red_cards":
 			gs.red_cards_total = max(0, int(gs.red_cards_total) + delta_amount)
+			msg = "Tarjetas Rojas -> %d" % gs.red_cards_total
 		"league_win":
 			cur_stats["league_wins"] = min(8, int(cur_stats.get("league_wins", 0)) + max(1, delta_amount))
 			cur_stats["matchday"] = min(9, max(int(cur_stats.get("matchday", 1)), int(cur_stats["league_wins"]) + int(cur_stats.get("league_losses", 0)) + 1))
+			msg = "Victoria sumada -> %dV (%d Pts)" % [int(cur_stats["league_wins"]), _compute_league_points(cur_stats)]
 		"league_draw":
 			var w = int(cur_stats.get("league_wins", 0))
 			var l = int(cur_stats.get("league_losses", 0))
 			var md = int(cur_stats.get("matchday", 1))
 			if w + l < 8:
 				cur_stats["matchday"] = min(9, max(md + 1, w + l + 2))
+			msg = "Empate sumado -> J%d (%d Pts)" % [min(8, int(cur_stats["matchday"])), _compute_league_points(cur_stats)]
 		"reset_stats":
 			cur_stats["discipline"] = 0
 			cur_stats["combat"] = 0
@@ -1269,12 +1435,15 @@ func adjust_stat_and_rebalance(stat_key: String, delta_amount: int) -> void:
 			gs.assists = 0
 			gs.red_cards_total = 0
 			gs.suspended_next_match = false
+			msg = "Stats reiniciadas a 0."
 
 	_sync_all_state(cur_stats)
+	_set_feedback(msg, true)
 
 func apply_preset(preset_id: String) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if not gs:
+		_set_feedback("GameSettings no disponible.", false)
 		return
 	var cur_stats = _get_current_stats()
 	gs.red_cards_total = 0
@@ -1365,6 +1534,7 @@ func apply_preset(preset_id: String) -> void:
 
 	_selected_node_id = preset_id if _node_catalog.has(preset_id) else _selected_node_id
 	_sync_all_state(cur_stats)
+	_set_feedback("Preset aplicado: %s (Pts: %d, G+A: %d)" % [preset_id, _compute_league_points(cur_stats), gs.goals_scored + gs.assists], true)
 
 func _on_inspector_jump_keep() -> void:
 	if _node_catalog.has(_selected_node_id):
@@ -1380,6 +1550,7 @@ func _on_jump_pressed(target: String) -> void:
 func _jump_to_target(target: String, fulfill_requirements: bool = true) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if not gs:
+		_set_feedback("GameSettings no disponible.", false)
 		return
 
 	var cur_stats = _get_current_stats()
@@ -1466,12 +1637,11 @@ func _jump_to_target(target: String, fulfill_requirements: bool = true) -> void:
 						cur_stats["discipline"] = 30
 						cur_stats["combat"] = max(int(cur_stats.get("combat", 0)), 25)
 						cur_stats["league_wins"] = 5
-					_:
-						pass
 
 	_sync_all_state(cur_stats)
+	var mode_txt = "SALTAR+CUMPLIR" if fulfill_requirements else "SALTAR (stats intactas)"
+	_set_feedback("%s -> %s (Fase: %s, Ending: %s)" % [mode_txt, target, gs.story_phase, gs.ending_id], true)
 
-	# Si saltamos desde fuera de MainGame.tscn, limpiar pausa y abrir MainGame.tscn
 	var tree = get_tree()
 	if tree and tree.current_scene and is_instance_valid(tree.current_scene):
 		var cfile = str(tree.current_scene.filename)
@@ -1487,8 +1657,10 @@ func _on_action_pressed(action: String) -> void:
 		"close":
 			visible = false
 			_notify_hud_visibility()
+			_set_feedback("Consola cerrada.", true)
 		"save":
 			_sync_all_state()
+			_set_feedback("Progreso guardado en savegame.json.", true)
 		"reset":
 			var gs = get_node_or_null("/root/GameSettings")
 			if gs and gs.has_method("reset_save"):
@@ -1499,6 +1671,7 @@ func _on_action_pressed(action: String) -> void:
 				"day_action_used_md": 0
 			}
 			_sync_all_state(fresh)
+			_set_feedback("Temporada reiniciada a Jornada 1.", true)
 
 # ==============================================================================
 # ACCIONES PESTANA 2 — LANZADOR DE ESCENAS Y CONTROLES EN VIVO
@@ -1508,109 +1681,144 @@ func _on_launch_scene_pressed(target_key: String) -> void:
 	var tree = get_tree()
 	var gs = get_node_or_null("/root/GameSettings")
 	if not tree:
+		_set_feedback("SceneTree no disponible.", false)
 		return
 	tree.paused = false
 	visible = false
 	_notify_hud_visibility()
 
+	var scene_path = ""
 	match target_key:
 		"title":
-			tree.change_scene("res://scenes/TitleScreen.tscn")
+			scene_path = "res://scenes/TitleScreen.tscn"
 		"main":
-			tree.change_scene("res://scenes/MainGame.tscn")
+			scene_path = "res://scenes/MainGame.tscn"
 		"match":
 			if gs:
 				gs.pitch_mode = "MATCH"
-			tree.change_scene("res://scenes/FootballPitch.tscn")
+			scene_path = "res://scenes/FootballPitch.tscn"
 		"training":
 			if gs:
 				gs.pitch_mode = "TRAINING"
-			tree.change_scene("res://scenes/FootballPitch.tscn")
+			scene_path = "res://scenes/FootballPitch.tscn"
 		"fight_alley":
 			if tree.root:
 				tree.root.set_meta("gtp_fight_stage", "callejon")
 				tree.root.set_meta("gtp_fight_is_ring", false)
-			tree.change_scene("res://scenes/FightArena.tscn")
+			scene_path = "res://scenes/FightArena.tscn"
 		"fight_ring":
 			if tree.root:
 				tree.root.set_meta("gtp_fight_stage", "ring")
 				tree.root.set_meta("gtp_fight_is_ring", true)
-			tree.change_scene("res://scenes/FightArena.tscn")
+			scene_path = "res://scenes/FightArena.tscn"
+
+	if scene_path != "":
+		_set_feedback("Cargando escena: %s" % scene_path, true)
+		tree.change_scene(scene_path)
 
 func _on_live_action_pressed(action_key: String) -> void:
 	var tree = get_tree()
 	if not tree:
+		_set_feedback("SceneTree no disponible.", false)
 		return
-	var cs = tree.current_scene
 
 	if action_key == "toggle_pause":
 		tree.paused = not tree.paused
 		_sync_all_state()
+		_set_feedback("Pausa -> %s" % ("ACTIVADA" if tree.paused else "DESACTIVADA"), true)
 		return
 
-	if not cs or not is_instance_valid(cs):
-		return
-
-	var phud = cs.get_node_or_null("PitchHUD")
-	match action_key:
-		"pitch_goal_player":
-			if phud and phud.has_method("_on_goal_scored"):
-				phud._on_goal_scored(true, phud.get_player_score() + 1, phud.get_opponent_score())
-		"pitch_goal_rival":
-			if phud and phud.has_method("_on_goal_scored"):
-				phud._on_goal_scored(false, phud.get_player_score(), phud.get_opponent_score() + 1)
-		"pitch_max_fury":
-			var pl = cs.get_node_or_null("Player")
-			if pl and "fury" in pl:
-				pl.fury = 100.0
-				if pl.has_signal("fury_changed"):
-					pl.emit_signal("fury_changed", 100.0, 100.0)
-		"pitch_max_stamina":
-			var pl2 = cs.get_node_or_null("Player")
-			if pl2 and "stamina" in pl2:
-				pl2.stamina = 100.0
-		"pitch_min_88":
-			if phud and "real_elapsed_time" in phud:
-				phud.real_elapsed_time = 176.0
-				phud._update_clock_and_hud()
-		"pitch_finish":
-			if phud and phud.has_method("_finish_match_90_minutes"):
+	# Controles de Partido 11v11 (FootballPitch)
+	if action_key.begins_with("pitch_"):
+		var pitch = _find_active_pitch()
+		if not pitch:
+			_set_feedback("Abre FootballPitch.tscn para usar controles de partido.", false)
+			return
+		var phud = pitch.get_node_or_null("PitchHUD")
+		var pl = pitch.get_node_or_null("Player")
+		match action_key:
+			"pitch_goal_player":
+				var sc = phud.admin_add_goal(true)
+				_sync_all_state()
+				_set_feedback("Gol Cantera! Marcador: %d - %d" % [sc["player"], sc["opponent"]], true)
+			"pitch_goal_rival":
+				var sc2 = phud.admin_add_goal(false)
+				_sync_all_state()
+				_set_feedback("Gol Rival! Marcador: %d - %d" % [sc2["player"], sc2["opponent"]], true)
+			"pitch_max_fury":
+				pl.set_fury(100.0)
+				_sync_all_state()
+				_set_feedback("Furia de Ryu al 100%% (%.0f)" % pl.fury, true)
+			"pitch_max_stamina":
+				pl.set_stamina(100.0)
+				_sync_all_state()
+				_set_feedback("Energia de Ryu al 100%% (%.0f)" % pl.stamina, true)
+			"pitch_min_85":
+				var m = phud.admin_set_match_minute(85)
+				_sync_all_state()
+				_set_feedback("Reloj adelantado al minuto %d'" % m, true)
+			"pitch_toggle_ai":
+				var frozen = pitch.admin_toggle_ai_frozen()
+				_sync_all_state()
+				_set_feedback("IA de cancha -> %s" % ("FRENADA" if frozen else "ACTIVA"), true)
+			"pitch_trigger_duel":
+				var started = pitch.admin_trigger_duel(true)
+				_sync_all_state()
+				_set_feedback("Duelo 1v1 en cancha -> %s" % ("INICIADO" if started else "NO DISPONIBLE"), started)
+			"pitch_win":
 				tree.paused = false
 				visible = false
-				phud._finish_match_90_minutes()
-				return
-		"fight_heal_player":
-			if "player" in cs and cs.player != null and "health" in cs.player:
-				var max_hp = cs.player.max_health if "max_health" in cs.player else 100.0
-				cs.player.health = max_hp
-				if cs.has_method("_on_player_health_changed"):
-					cs._on_player_health_changed(max_hp, max_hp)
-		"fight_max_fury":
-			if "player" in cs and cs.player != null and "fury" in cs.player:
-				cs.player.fury = 100.0
-				if cs.has_method("_on_player_fury_changed"):
-					cs._on_player_fury_changed(100.0, 100.0)
-		"fight_ko_rival":
-			if "rival" in cs and cs.rival != null and "health" in cs.rival:
-				cs.rival.health = 0.0
-				if cs.has_method("_on_rival_died"):
-					tree.paused = false
-					visible = false
-					cs._on_rival_died()
-					return
-		"fight_ko_player":
-			if "player" in cs and cs.player != null and "health" in cs.player:
-				cs.player.health = 0.0
-				if cs.has_method("_on_player_died"):
-					tree.paused = false
-					visible = false
-					cs._on_player_died()
-					return
-		"fight_hitboxes":
-			if cs.has_method("set_hitbox_debug") and "show_hitbox_debug" in cs:
-				cs.set_hitbox_debug(not cs.show_hitbox_debug)
+				_notify_hud_visibility()
+				var res_w = phud.admin_finish_match("win")
+				_sync_all_state()
+				_set_feedback("Partido finalizado (VICTORIA %d - %d)" % [res_w["player"], res_w["opponent"]], true)
+			"pitch_lose":
+				tree.paused = false
+				visible = false
+				_notify_hud_visibility()
+				var res_l = phud.admin_finish_match("loss")
+				_sync_all_state()
+				_set_feedback("Partido finalizado (DERROTA %d - %d)" % [res_l["player"], res_l["opponent"]], true)
+		return
 
-	_sync_all_state()
+	# Controles de Pelea (FightArena)
+	if action_key.begins_with("fight_"):
+		var arena = _find_active_fight_arena()
+		if not arena:
+			_set_feedback("Abre FightArena.tscn para usar controles de pelea.", false)
+			return
+		match action_key:
+			"fight_heal_player":
+				var hp = arena.admin_heal_player()
+				_sync_all_state()
+				_set_feedback("Ryu curado a %.0f HP." % hp, true)
+			"fight_max_fury":
+				var f = arena.admin_set_player_fury(100.0)
+				_sync_all_state()
+				_set_feedback("Furia en pelea al %.0f%%." % f, true)
+			"fight_rival_1hp":
+				var rhp = arena.admin_set_rival_hp(1.0)
+				_sync_all_state()
+				_set_feedback("HP del Rival fijado a %.0f." % rhp, true)
+			"fight_ko_rival":
+				tree.paused = false
+				visible = false
+				_notify_hud_visibility()
+				arena.admin_finish_fight(true)
+				_sync_all_state()
+				_set_feedback("Victoria por KO ejecutada.", true)
+			"fight_ko_player":
+				tree.paused = false
+				visible = false
+				_notify_hud_visibility()
+				arena.admin_finish_fight(false)
+				_sync_all_state()
+				_set_feedback("Derrota por KO ejecutada.", true)
+			"fight_hitboxes":
+				var new_hb = not bool(arena.show_hitbox_debug)
+				arena.set_hitbox_debug(new_hb)
+				_sync_all_state()
+				_set_feedback("Hitboxes Debug -> %s" % ("ON" if new_hb else "OFF"), true)
 
 # ==============================================================================
 # ACCIONES PESTANA 3 — PERFIL, LIGA Y SISTEMA
@@ -1620,21 +1828,25 @@ func _on_apply_player_name() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs and profile_name_edit:
 		var clean_name = profile_name_edit.text.strip_edges()
-		if clean_name != "":
-			gs.player_name = clean_name
-			_sync_all_state()
+		if clean_name == "":
+			clean_name = "Ryu"
+		gs.player_name = clean_name
+		_sync_all_state()
+		_set_feedback("Nombre actualizado a '%s'." % clean_name, true)
 
 func _on_set_academy(acad_name: String) -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		gs.academy_name = acad_name
 		_sync_all_state()
+		_set_feedback("Academia actualizada a '%s'." % acad_name, true)
 
 func _on_toggle_suspension() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs:
 		gs.suspended_next_match = not gs.suspended_next_match
 		_sync_all_state()
+		_set_feedback("Suspension proximo partido -> %s" % ("SI" if gs.suspended_next_match else "NO"), true)
 
 func _on_clear_red_cards() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -1642,6 +1854,7 @@ func _on_clear_red_cards() -> void:
 		gs.red_cards_total = 0
 		gs.suspended_next_match = false
 		_sync_all_state()
+		_set_feedback("Tarjetas rojas y suspension limpiadas.", true)
 
 func _on_simulate_matchday(result_type: String) -> void:
 	var cur_stats = _get_current_stats()
@@ -1657,12 +1870,14 @@ func _on_simulate_matchday(result_type: String) -> void:
 	cur_stats["matchday"] = min(9, md + 1)
 	cur_stats["day"] = cur_stats["matchday"]
 	_sync_all_state(cur_stats)
+	_set_feedback("Jornada simulada (%s) -> J%d (%d Pts)" % [result_type.to_upper(), min(8, int(cur_stats["matchday"])), _compute_league_points(cur_stats)], true)
 
 func _on_toggle_control_scheme() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
 	if gs and gs.has_method("toggle_control_scheme"):
 		gs.toggle_control_scheme()
 		_sync_all_state()
+		_set_feedback("Esquema de controles -> %s" % gs.get_scheme_name(), true)
 
 func _on_toggle_fullscreen() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -1671,3 +1886,31 @@ func _on_toggle_fullscreen() -> void:
 		if gs.has_method("apply_audio_and_display_settings"):
 			gs.apply_audio_and_display_settings()
 		_sync_all_state()
+		_set_feedback("Pantalla completa -> %s" % ("ON" if gs.fullscreen_enabled else "OFF"), true)
+
+func _on_reload_save() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("load_progress"):
+		var data = gs.load_progress()
+		if get_tree() and get_tree().root:
+			get_tree().root.set_meta("gtp_stats", data)
+		_sync_all_state(data)
+		_set_feedback("Guardado recargado (Fase: %s, J%d)." % [gs.story_phase, int(data.get("matchday", 1))], true)
+
+func _on_delete_save() -> void:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and gs.has_method("reset_save"):
+		gs.reset_save()
+	var fresh = {
+		"discipline": 0, "combat": 0, "money": 0, "reputation": 0,
+		"matchday": 1, "league_wins": 0, "league_losses": 0, "day": 1,
+		"day_action_used_md": 0
+	}
+	if get_tree() and get_tree().root:
+		get_tree().root.set_meta("gtp_stats", fresh)
+	refresh_tree()
+	_set_feedback("Archivo savegame.json borrado y estado reseteado.", true)
+
+func _on_refresh_json() -> void:
+	_sync_all_state()
+	_set_feedback("Diagnostico JSON actualizado (%d caracteres)." % (json_debug_box.text.length() if json_debug_box else 0), true)

@@ -1873,3 +1873,51 @@ func finish_training_session(completed_physical: bool = false) -> void:
 	yield(get_tree().create_timer(2.2, true), "timeout")
 	get_tree().paused = false
 	get_tree().change_scene("res://scenes/MainGame.tscn")
+
+# --- API de Consola Admin F12 ("Modo Director") ---
+
+func admin_add_goal(is_player_team: bool) -> Dictionary:
+	_resolve_mechanics()
+	var rival_goal = get_node_or_null("../RivalGoalArea")
+	var player_goal = get_node_or_null("../PlayerGoalArea")
+	if is_player_team:
+		if mechanics and mechanics.has_method("score_goal_player"):
+			mechanics.score_goal_player()
+		elif rival_goal and "fallback_player_score" in rival_goal:
+			rival_goal.fallback_player_score += 1
+			if player_goal and "fallback_player_score" in player_goal:
+				player_goal.fallback_player_score = rival_goal.fallback_player_score
+	else:
+		if mechanics and mechanics.has_method("score_goal_opponent"):
+			mechanics.score_goal_opponent()
+		elif player_goal and "fallback_opponent_score" in player_goal:
+			player_goal.fallback_opponent_score += 1
+			if rival_goal and "fallback_opponent_score" in rival_goal:
+				rival_goal.fallback_opponent_score = player_goal.fallback_opponent_score
+	var p_score = get_player_score()
+	var opp_score = get_opponent_score()
+	if not match_finished:
+		_on_goal_scored(is_player_team, p_score, opp_score)
+	_update_clock_and_hud()
+	return {"player": p_score, "opponent": opp_score}
+
+func admin_set_match_minute(minute: int) -> int:
+	real_elapsed_time = clamp(float(minute) * 2.0, 0.0, MATCH_DURATION_REAL)
+	_update_clock_and_hud()
+	return get_match_minute()
+
+func admin_finish_match(outcome: String = "current") -> Dictionary:
+	if outcome == "win":
+		var guard_w = 0
+		while get_player_score() <= get_opponent_score() and guard_w < 10:
+			admin_add_goal(true)
+			guard_w += 1
+	elif outcome == "loss":
+		var guard_l = 0
+		while get_opponent_score() <= get_player_score() and guard_l < 10:
+			admin_add_goal(false)
+			guard_l += 1
+	real_elapsed_time = MATCH_DURATION_REAL
+	match_finished = false
+	_finish_match_90_minutes()
+	return {"player": get_player_score(), "opponent": get_opponent_score(), "finished": match_finished}

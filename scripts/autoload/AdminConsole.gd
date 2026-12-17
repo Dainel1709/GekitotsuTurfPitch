@@ -14,3 +14,20 @@ func _ready() -> void:
 		panel.name = "AdminStoryTree"
 		panel.pause_mode = Node.PAUSE_MODE_PROCESS
 		add_child(panel)
+		if panel.has_method("_enforce_input_ready"):
+			panel._enforce_input_ready(self)
+
+func open_console() -> void:
+	layer = 100
+	pause_mode = Node.PAUSE_MODE_PROCESS
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if panel and is_instance_valid(panel):
+		panel.visible = true
+		if panel.has_method("refresh_tree"):
+			panel.refresh_tree()
+		if panel.has_method("_enforce_input_ready"):
+			panel._enforce_input_ready(self)
+
+func close_console() -> void:
+	if panel and is_instance_valid(panel):
+		panel.visible = false
