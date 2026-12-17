@@ -62,6 +62,8 @@ var _fury_pulse_t: float = 0.0
 var _hp_bar_player_fill: StyleBoxFlat = null
 var _hp_bar_rival_fill: StyleBoxFlat = null
 var _fury_bar_fill: StyleBoxFlat = null
+var show_hitbox_debug: bool = false
+var _hitbox_debug_ctrl: Control = null
 
 func _ready() -> void:
 	# Paso 1: Asegurar que ambos nodos tienen Fighter.gd antes de acceder a sus propiedades
@@ -259,6 +261,9 @@ func _process(delta: float) -> void:
 		if _combo_hide_timer <= 0.0 and combo_label and not fight_over:
 			combo_label.visible = false
 
+	if _hitbox_debug_ctrl and is_instance_valid(_hitbox_debug_ctrl) and _hitbox_debug_ctrl.visible:
+		_hitbox_debug_ctrl.update()
+
 func trigger_camera_shake(intensity: float = 5.0) -> void:
 	shake_intensity = max(shake_intensity, intensity)
 
@@ -267,6 +272,11 @@ func _input(event) -> void:
 		return
 	var so = get_node_or_null("/root/SettingsOverlay")
 	if so and so.has_method("is_open") and so.is_open():
+		return
+
+	if event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_F3:
+		set_hitbox_debug(not show_hitbox_debug)
+		get_tree().set_input_as_handled()
 		return
 
 	var is_start = event.is_action_pressed("psp_start") or (event is InputEventKey and event.pressed and not event.echo and (event.scancode == KEY_ENTER or event.scancode == KEY_ESCAPE)) or (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_11 or event.button_index == JOY_BUTTON_9))
@@ -278,6 +288,62 @@ func _input(event) -> void:
 		toggle_arena_pause()
 
 var _unified_pause = null
+
+class HitboxDebugDraw extends Control:
+	var arena_ref = null
+	func _draw() -> void:
+		if not arena_ref or not arena_ref._arena_3d_cam or not is_instance_valid(arena_ref._arena_3d_cam):
+			return
+		var cam: Camera = arena_ref._arena_3d_cam
+		var sx: float = arena_ref.STAGE_25D_SCALE_X
+		var sy: float = arena_ref.STAGE_25D_SCALE_Y * 1.18
+		for f in [arena_ref.player, arena_ref.rival]:
+			if not f or not is_instance_valid(f):
+				continue
+			if f.has_method("get_hurtbox_rect"):
+				var hr: Rect2 = f.get_hurtbox_rect()
+				var sr := _proj_rect(cam, hr, f.ground_y, sx, sy)
+				var hcol := Color(0.18, 0.92, 0.45, 0.22) if f == arena_ref.player else Color(0.25, 0.80, 1.0, 0.22)
+				var bcol := Color(0.18, 0.98, 0.48, 0.95) if f == arena_ref.player else Color(0.30, 0.86, 1.0, 0.95)
+				draw_rect(sr, hcol, true)
+				draw_rect(sr, bcol, false, 2.0)
+			if f.has_method("get_active_hitbox_rect"):
+				var ab: Rect2 = f.get_active_hitbox_rect()
+				if ab.size.x > 0.0 and ab.size.y > 0.0:
+					var srb := _proj_rect(cam, ab, f.ground_y, sx, sy)
+					draw_rect(srb, Color(1.0, 0.16, 0.18, 0.40), true)
+					draw_rect(srb, Color(1.0, 0.92, 0.24, 1.0), false, 3.0)
+	func _proj_rect(cam: Camera, r: Rect2, ground_y: float, sx: float, sy: float) -> Rect2:
+		var x0: float = (r.position.x - 512.0) * sx
+		var x1: float = (r.end.x - 512.0) * sx
+		var y_bot: float = (ground_y - r.end.y) * sy
+		var y_top: float = (ground_y - r.position.y) * sy
+		var p_tl: Vector2 = cam.unproject_position(Vector3(x0, y_top, 0.0))
+		var p_br: Vector2 = cam.unproject_position(Vector3(x1, y_bot, 0.0))
+		var mn := Vector2(min(p_tl.x, p_br.x), min(p_tl.y, p_br.y))
+		var mx := Vector2(max(p_tl.x, p_br.x), max(p_tl.y, p_br.y))
+		return Rect2(mn, mx - mn)
+
+func set_hitbox_debug(enabled: bool) -> void:
+	show_hitbox_debug = enabled
+	if enabled and (not _hitbox_debug_ctrl or not is_instance_valid(_hitbox_debug_ctrl)):
+		var cl := CanvasLayer.new()
+		cl.name = "HitboxDebugLayer"
+		cl.layer = 35
+		cl.pause_mode = Node.PAUSE_MODE_PROCESS
+		add_child(cl)
+		var dc := HitboxDebugDraw.new()
+		dc.arena_ref = self
+		dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dc.anchor_right = 1.0
+		dc.anchor_bottom = 1.0
+		dc.pause_mode = Node.PAUSE_MODE_PROCESS
+		cl.add_child(dc)
+		_hitbox_debug_ctrl = dc
+	if _hitbox_debug_ctrl and is_instance_valid(_hitbox_debug_ctrl):
+		_hitbox_debug_ctrl.visible = enabled
+		if enabled:
+			_hitbox_debug_ctrl.update()
 
 func _setup_pause_menu() -> void:
 	if _unified_pause:
@@ -326,6 +392,8 @@ func toggle_arena_pause() -> void:
 
 func _on_input_device_changed(_dev: String) -> void:
 	_update_arena_controls_label()
+	if player and "fury" in player:
+		_update_fury_ui(player.fury)
 
 func _on_arena_controls_pressed() -> void:
 	var gs = get_node_or_null("/root/GameSettings")
@@ -387,7 +455,11 @@ func _on_player_fury_changed(new_fury: float, _max_fury: float) -> void:
 func _update_fury_ui(fury_val: float) -> void:
 	if player_fury_label:
 		if fury_val >= 100.0:
-			player_fury_label.text = "FURIA MAXIMA  //  A+X"
+			var gs = get_node_or_null("/root/GameSettings")
+			var key_hint: String = "Q+W"
+			if gs and gs.has_method("is_using_gamepad") and gs.is_using_gamepad():
+				key_hint = "L1+R1" if (gs.has_method("is_playstation_controller") and gs.is_playstation_controller(0)) else "LB+RB"
+			player_fury_label.text = "FURIA MAXIMA  //  " + key_hint
 			player_fury_label.modulate = Color(1.0, 0.48, 0.14)
 		else:
 			player_fury_label.text = "FURIA  %d%%" % int(fury_val)
@@ -407,38 +479,47 @@ func _configure_rival_variety() -> void:
 	_rival_kit = KitPalette.get_random_street_kit(phase, is_pitch_brawl)
 	_rival_outfit_color = _rival_kit.get("primary", Color(0.75, 0.12, 0.12, 1.0))
 
+	var t_day: float = clamp(float(matchday - 1) / 7.0, 0.0, 1.0)
+
 	if is_pitch_brawl:
-		# Duelos en cancha: rápidos y explosivos (100 vs 160 HP, daño 100%)
-		player.max_health = 100.0
+		# Duelos en cancha: progresión clara desde J1 (accesible y rápido) hasta J8 (exigente)
+		player.max_health = 110.0
 		rival.fighter_name = "Rival de Cancha"
-		rival.max_health = 160.0
+		rival.max_health = round(lerp(110.0, 175.0, t_day))
 		if "combat_damage_scale" in player:
 			player.combat_damage_scale = 1.0
 		if "combat_damage_scale" in rival:
-			rival.combat_damage_scale = 1.0
+			rival.combat_damage_scale = lerp(0.70, 1.05, t_day)
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.20
+			rival.ai_aggression = lerp(0.88, 1.38, t_day)
+		if "ai_difficulty" in rival:
+			rival.ai_difficulty = lerp(0.25, 0.92, t_day)
 	elif phase == "AMBUSH_J6_BRAWL":
-		# Peleas callejeras (Al mejor de 3 rounds): tácticas e intensas
+		# Emboscada de historia (J6): reto intermedio-alto al mejor de 3 rounds
 		player.max_health = 140.0
 		rival.fighter_name = "Líder de Pandilla (J6)"
-		rival.max_health = 240.0
+		rival.max_health = 210.0
 		if "combat_damage_scale" in player:
-			player.combat_damage_scale = 0.65
+			player.combat_damage_scale = 0.70
 		if "combat_damage_scale" in rival:
-			rival.combat_damage_scale = 0.65
+			rival.combat_damage_scale = 0.72
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.45
+			rival.ai_aggression = 1.32
+		if "ai_difficulty" in rival:
+			rival.ai_difficulty = 0.78
 	elif phase == "FINAL_BRAWL":
+		# Jefazo final (J8)
 		player.max_health = 140.0
 		rival.fighter_name = "Campeón Clandestino (J8)"
 		rival.max_health = 220.0
 		if "combat_damage_scale" in player:
-			player.combat_damage_scale = 0.58
+			player.combat_damage_scale = 0.62
 		if "combat_damage_scale" in rival:
-			rival.combat_damage_scale = 0.58
+			rival.combat_damage_scale = 0.85
 		if "ai_aggression" in rival:
 			rival.ai_aggression = 1.60
+		if "ai_difficulty" in rival:
+			rival.ai_difficulty = 1.0
 	else:
 		var street_names = [
 			"Pandillero Novato", "Matón del Barrio", "Boxeador Callejero",
@@ -448,13 +529,15 @@ func _configure_rival_variety() -> void:
 		var idx = int(clamp(matchday - 1, 0, street_names.size() - 1))
 		player.max_health = 140.0
 		rival.fighter_name = street_names[idx]
-		rival.max_health = clamp(190.0 + float(matchday - 1) * 8.0, 190.0, 246.0)
+		rival.max_health = round(lerp(130.0, 225.0, t_day))
 		if "combat_damage_scale" in player:
-			player.combat_damage_scale = 0.68
+			player.combat_damage_scale = lerp(0.78, 0.65, t_day)
 		if "combat_damage_scale" in rival:
-			rival.combat_damage_scale = 0.68
+			rival.combat_damage_scale = lerp(0.58, 0.85, t_day)
 		if "ai_aggression" in rival:
-			rival.ai_aggression = 1.25 + float(matchday - 1) * 0.06
+			rival.ai_aggression = lerp(0.85, 1.48, t_day)
+		if "ai_difficulty" in rival:
+			rival.ai_difficulty = lerp(0.22, 1.0, t_day)
 
 	player.current_health = player.max_health
 	player.health = player.max_health
@@ -1032,22 +1115,10 @@ func _mount_pitch_brawl_stage_3d() -> void:
 	print("[FightArena] Estadio 3D real montado en StreetArena3D (pitch_brawl mode unificado).")
 
 # ---------------------------------------------------------------------------
-# Escenarios de Pelea Callejera (alterna callejon.jpg -> rinbox.jpg por carrera)
+# Escenarios 3D de Pelea Callejera (3 callejeros + 2 rings en rotación)
 # ---------------------------------------------------------------------------
-func _load_bg_texture(res_path: String) -> Texture:
-	if ResourceLoader.exists(res_path):
-		var tex = load(res_path)
-		if tex is Texture:
-			return tex
-	var img := Image.new()
-	if img.load(res_path) == OK:
-		var itex := ImageTexture.new()
-		itex.create_from_image(img)
-		return itex
-	return null
-
 func _setup_street_fight_stage() -> void:
-	# 1. Determinar escenario (1.ª pelea: callejon, 2.ª: rinbox, luego alterna)
+	# 1. Determinar escenario (alterna callejero / ring por carrera)
 	var gs = get_node_or_null("/root/GameSettings")
 	var tree = get_tree()
 	var replay_same: bool = false
@@ -1085,27 +1156,10 @@ func _setup_street_fight_stage() -> void:
 	player_round_wins = 0
 	rival_round_wins = 0
 	_setup_round_hud()
-	var use_3d_stage: bool = has_node("Arena3DViewportContainer")
-	if use_3d_stage:
-		var arena_3d = get_node("Arena3DViewportContainer")
+	var arena_3d = get_node_or_null("Arena3DViewportContainer")
+	if arena_3d:
 		arena_3d.visible = true
 		_mount_sifu_stage_model(chosen_stage)
-	else:
-		var bg_path: String = "res://assets/textures/backgrounds/rinbox.jpg" if use_ring else "res://assets/textures/backgrounds/callejon.jpg"
-		var bg_tex: Texture = _load_bg_texture(bg_path)
-		if bg_tex:
-			var bg_canvas = CanvasLayer.new()
-			bg_canvas.name = "StreetBgCanvas"
-			bg_canvas.layer = -5
-			add_child(bg_canvas)
-			var bg_rect = TextureRect.new()
-			bg_rect.name = "StreetBackground"
-			bg_rect.texture = bg_tex
-			bg_rect.anchor_right = 1.0
-			bg_rect.anchor_bottom = 1.0
-			bg_rect.expand = true
-			bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			bg_canvas.add_child(bg_rect)
 
 	# 2. Ocultar los rectángulos placeholder del callejón (manteniendo colisiones)
 	var env = get_node_or_null("Environment")

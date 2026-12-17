@@ -55,6 +55,9 @@ var tackle_cooldown: float = 0.0
 var _pitch_action_timer: float = 0.0
 var _wall_jump_timer: float = 0.0
 var _gk_reaction_timer: float = 0.0
+var _gk_shot_seen: bool = false
+var _gk_shot_delay: float = 0.0
+var _gk_pred_error: float = 0.0
 const WALL_JUMP_DURATION: float = 0.44
 const GK_MAX_X: float = 3.22
 const GK_LINE_Z: float = 50.2
@@ -530,6 +533,11 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 
 	if _gk_reaction_timer > 0.0:
 		_gk_reaction_timer = max(0.0, _gk_reaction_timer - delta)
+	if _gk_shot_delay > 0.0:
+		_gk_shot_delay = max(0.0, _gk_shot_delay - delta)
+
+	# Curva de dificultad del portero por jornada (J1=0.0 accesible -> J8=1.0 exigente; aliado equilibrado)
+	var gk_t: float = clamp(0.35 + matchday_press_intensity * 0.45, 0.35, 0.80) if is_player_team else clamp(matchday_press_intensity, 0.0, 1.0)
 
 	var ball_pos: Vector3 = ball_ref.global_transform.origin
 	var ball_vel: Vector3 = ball_ref.linear_velocity
@@ -552,23 +560,39 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 	var is_incoming_shot: bool = moving_towards_goal and h_ball_spd >= 8.5 and abs(ball_pos.x) <= 22.0
 	var is_high_cross: bool = (ball_pos.y > 1.35) and ball_dist_z <= 12.5 and abs(ball_pos.x) <= 11.5
 
-	var target_x: float = 0.0
-	var move_cap_x: float = move_speed
-	if is_incoming_shot and abs(ball_vel.z) > 0.5:
-		var t_cross: float = clamp((my_pos.z - ball_pos.z) / ball_vel.z, 0.0, 1.1)
-		var pred_x: float = ball_pos.x + ball_vel.x * t_cross
-		target_x = clamp(pred_x, -GK_MAX_X, GK_MAX_X)
-		move_cap_x = sprint_speed
-	elif is_high_cross:
-		target_x = clamp(ball_pos.x * 0.85, -GK_MAX_X, GK_MAX_X)
-		move_cap_x = sprint_speed * 0.92
+	# Detectar inicio de nuevo disparo para aplicar tiempo de reacción y error de lectura humano
+	if is_incoming_shot:
+		if not _gk_shot_seen:
+			_gk_shot_seen = true
+			_gk_shot_delay = lerp(0.28, 0.05, gk_t)
+			var err_span: float = lerp(1.15, 0.12, gk_t)
+			_gk_pred_error = rand_range(-err_span, err_span)
 	else:
-		var track_factor: float = 0.72 if ball_dist_z <= 18.0 else 0.42
+		_gk_shot_seen = false
+		_gk_pred_error = 0.0
+
+	var target_x: float = 0.0
+	var move_cap_x: float = move_speed * lerp(0.68, 1.0, gk_t)
+	if is_incoming_shot and abs(ball_vel.z) > 0.5:
+		if _gk_shot_delay > 0.0:
+			target_x = clamp(ball_pos.x * 0.45, -GK_MAX_X, GK_MAX_X)
+			move_cap_x = move_speed * 0.45
+		else:
+			var t_cross: float = clamp((my_pos.z - ball_pos.z) / ball_vel.z, 0.0, 1.1)
+			var pred_x: float = ball_pos.x + ball_vel.x * t_cross + _gk_pred_error
+			target_x = clamp(pred_x, -GK_MAX_X, GK_MAX_X)
+			move_cap_x = sprint_speed * lerp(0.56, 0.96, gk_t)
+	elif is_high_cross:
+		target_x = clamp(ball_pos.x * lerp(0.62, 0.88, gk_t), -GK_MAX_X, GK_MAX_X)
+		move_cap_x = sprint_speed * lerp(0.58, 0.92, gk_t)
+	else:
+		var track_factor: float = lerp(0.52, 0.78, gk_t) if ball_dist_z <= 18.0 else lerp(0.32, 0.46, gk_t)
 		target_x = clamp(ball_pos.x * track_factor, -GK_MAX_X, GK_MAX_X)
 
 	var diff_x: float = target_x - my_pos.x
+	var track_gain: float = lerp(4.2, 7.2, gk_t)
 	if abs(diff_x) > 0.08:
-		target_velocity.x = sign(diff_x) * min(abs(diff_x) * 7.5, move_cap_x)
+		target_velocity.x = sign(diff_x) * min(abs(diff_x) * track_gain, move_cap_x)
 	else:
 		target_velocity.x = 0.0
 
@@ -596,14 +620,15 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 	if to_ball_look.length_squared() > 0.05:
 		target_facing = to_ball_look.normalized()
 
-	# Parada / despeje limpio con alcance realista y respeto de altura del larguero (2.55m)
-	if kick_cooldown <= 0.0 and _gk_reaction_timer <= 0.0 and ball_pos.y <= 2.55:
+	# Parada / despeje escalado por jornada y respeto de altura del larguero (2.55m)
+	if kick_cooldown <= 0.0 and _gk_reaction_timer <= 0.0 and _gk_shot_delay <= 0.05 and ball_pos.y <= 2.55:
 		var dist_xz: float = Vector2(ball_pos.x - my_pos.x, ball_pos.z - my_pos.z).length()
 		var ball_speed: float = ball_vel.length()
-		var save_reach: float = 2.15 if (is_incoming_shot or is_high_cross) else 1.75
+		var save_reach: float = lerp(1.22, 1.85, gk_t) if (is_incoming_shot or is_high_cross) else lerp(1.15, 1.55, gk_t)
+		var max_save_speed: float = lerp(20.5, 29.5, gk_t)
 		var in_box_reach: bool = (ball_dist_z <= 7.5 and abs(ball_pos.x) <= 4.6 and dist_xz <= save_reach)
 		if dist_xz <= save_reach or in_box_reach:
-			if ball_speed < 31.5:
+			if ball_speed < max_save_speed:
 				var clear_dir: Vector3
 				var clear_speed: float
 				var clear_vy: float
@@ -644,8 +669,8 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 				if ball_ref.has_method("clear_spin"):
 					ball_ref.clear_spin()
 				_record_ball_touch()
-				kick_cooldown = 0.65
-				_gk_reaction_timer = 0.16
+				kick_cooldown = lerp(0.85, 0.58, gk_t)
+				_gk_reaction_timer = lerp(0.38, 0.16, gk_t)
 				_pitch_action_timer = gk_save_dur
 				KitPalette.trigger_pitch_action(self, gk_save_anim, gk_save_spd, gk_save_start)
 				print("[AI Goalkeeper] Parada y despeje limpio en %s! Vel. balón: %.1f" % [("Sur" if is_player_team else "Norte"), ball_speed])

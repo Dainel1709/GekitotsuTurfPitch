@@ -100,13 +100,15 @@ func _init():
 	victim.apply_rpg_stats(0, 0)
 
 	attacker.fury = 0.0
-	# Golpe 1 (Jab)
+	# Golpe 1 (Jab) — avanzar física pasando startup (active_start = 0.06s)
 	victim.global_position.x = attacker.global_position.x + 40.0
 	attacker._execute_combo_step(0)
+	for _i in range(8):
+		attacker._physics_process(0.016)
 	assert(victim.current_health == 342.0, "Victima debe tener 342 HP tras Golpe 1")
 	assert(attacker.combo_step == 1,       "combo_step debe ser 1 tras Golpe 1")
 	assert(attacker.fury > 0.0,            "Conectar golpe debe cargar Furia")
-	print("  -> Golpe 1 conectado y Furia acumulada            OK")
+	print("  -> Golpe 1 conectado en hit-frame y Furia acumulada OK")
 
 	# Completar pasos 2 a 6
 	for s in range(1, 6):
@@ -114,6 +116,10 @@ func _init():
 		victim.hitstop_timer   = 0.0
 		victim.global_position.x = attacker.global_position.x + 40.0
 		attacker._execute_combo_step(s)
+		for _i in range(12):
+			attacker._physics_process(0.016)
+			if attacker.attack_hit_resolved:
+				break
 
 	assert(attacker.combo_step == 0, "Combo de 6 golpes debe completarse")
 	print("  -> Cadena completa de 6 golpes completada         OK")
@@ -129,6 +135,10 @@ func _init():
 	var special_executed = [false]
 	attacker.connect("special_attack_executed", self, "_on_special_attack", [special_executed])
 	attacker._execute_special_attack()
+	for _i in range(18):
+		attacker._physics_process(0.016)
+		if attacker.attack_hit_resolved:
+			break
 
 	assert(special_executed[0] == true,  "Señal special_attack_executed debe emitirse")
 	assert(attacker.fury == 0.0,         "Furia debe consumirse por completo (0.0)")
@@ -189,14 +199,19 @@ func _init():
 	p1.connect("cancel_executed", self, "_on_cancel_executed", [cancel_log])
 	p1._execute_combo_step(0)
 	assert(p1.current_state == p1.FighterState.ATTACK, "Debe entrar en estado ATTACK tras combo_0")
+	for _i in range(6):
+		p1._physics_process(0.016)
+		if p1.attack_hit_resolved:
+			break
 	assert(p1.attack_connected == true, "combo_0 debe conectar contra p2")
 	assert(p1.combo_step == 1, "combo_step debe ser 1 tras combo_0")
 	assert(p2.current_state == p2.FighterState.HITSTUN, "Rival debe entrar en HITSTUN al recibir golpe")
 
 	# Pulsar 'basic' durante hitstop: el buffer debe conservarlo y cancelar al llegar a cancel_start
 	p1.buffer_input("basic", 0.14)
-	# Avanzar física pasando hitstop (~0.032s) hasta superar cancel_start (0.11s)
-	for _i in range(12):
+	p2.global_position.x = p1.global_position.x + 42.0
+	# Avanzar física pasando hitstop (~0.032s) hasta superar cancel_start (0.14s) y el hit-frame de combo_1
+	for _i in range(18):
 		p1._physics_process(0.016)
 	assert(cancel_log.size() >= 1, "Debe ejecutarse cancel_executed desde combo_0 hacia basic")
 	assert(p1.combo_step == 2, "Chain cancel debe encadenar al golpe 2 (combo_step == 2)")
@@ -208,7 +223,7 @@ func _init():
 	p2.hitstop_timer = 0.0
 	p2.global_position.x = p1.global_position.x + 42.0
 	p1.buffer_input("special", 0.14)
-	for _i in range(12):
+	for _i in range(18):
 		p1._physics_process(0.016)
 	assert(p1.fury == 0.0, "Special cancel debe consumir Furia al 100%")
 	assert(p1.attack_id == "special" or cancel_log.size() >= 2, "Debe ejecutar cancel hacia Gekitotsu Breaker")
