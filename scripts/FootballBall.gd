@@ -174,6 +174,9 @@ func clear_spin() -> void:
 
 func apply_kick(impulse: Vector3) -> void:
 	apply_central_impulse(impulse)
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_football_kick"):
+		am.play_football_kick("power" if impulse.length() >= 18.0 else "soft", true)
 
 func get_speed() -> float:
 	return linear_velocity.length()

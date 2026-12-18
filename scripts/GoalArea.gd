@@ -121,6 +121,9 @@ func _process_goal(ball: Node) -> void:
 	# Emitir señal para notificar a la UI u otros controladores
 	emit_signal("goal_scored", is_rival_goal, player_score, opponent_score)
 	_trigger_goal_celebration_juice(is_rival_goal)
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_sfx_var"):
+		am.play_sfx_var(["net_hit_1", "net_hit_2"], true, 0.90, 1.10, 2.0)
 
 	# En modo entrenamiento, evitar reinicio de partido 11v11 y pausa de saque de centro
 	var gs_tr = get_node_or_null("/root/GameSettings")

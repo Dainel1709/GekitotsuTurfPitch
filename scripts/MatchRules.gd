@@ -368,6 +368,10 @@ func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float 
 			in_penalty_box = true
 
 	if in_penalty_box:
+		var am_fp = get_node_or_null("/root/AudioManager")
+		if am_fp and am_fp.has_method("play_sfx"):
+			am_fp.play_sfx("whistle_foul", true, 0.96, 1.04, 0.5)
+			am_fp.play_sfx("player_collide_1", true, 0.90, 1.10, 0.5)
 		var spot = SOUTH_PENALTY_SPOT if fouler_ally else NORTH_PENALTY_SPOT
 		_trigger_set_piece("penalty", victim_team, spot, "¡PENAL! FALTA EN EL ÁREA")
 		return {"called": true, "reason": "penalty", "card": card_result, "restart": "penalty"}
@@ -382,6 +386,10 @@ func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float 
 		_show_hud_notice("¡LEY DE LA VENTAJA!")
 		return {"called": true, "reason": "advantage", "card": card_result, "restart": "advantage"}
 
+	var am_ff = get_node_or_null("/root/AudioManager")
+	if am_ff and am_ff.has_method("play_sfx"):
+		am_ff.play_sfx("whistle_foul", true, 0.96, 1.04, 0.0)
+		am_ff.play_sfx("player_collide_1", true, 0.90, 1.10, 0.0)
 	_trigger_set_piece("free_kick", victim_team, Vector3(clamp(foul_pos.x, -32.5, 32.5), 0.25, clamp(foul_pos.z, -51.0, 51.0)), "TIRO LIBRE - FALTA SANCIONADA")
 	return {"called": true, "reason": "free_kick", "card": card_result, "restart": "free_kick"}
 
@@ -421,6 +429,10 @@ func trigger_match_start_countdown(duration: float = 3.0) -> void:
 
 func trigger_kickoff_pause(scored_by_player: bool) -> void:
 	_resolve_refs()
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_sfx"):
+		am.play_sfx("crowd_goal", false, 1.0, 1.0, 1.0)
+		am.play_sfx("whistle_start", true, 0.96, 1.04, -1.0)
 	state = MatchState.STOPPAGE
 	pending_restart_type = "kickoff"
 	pending_restart_team = -1 if scored_by_player else 1
@@ -1041,6 +1053,9 @@ func execute_player_free_kick(action_type: String, aim_dir: Vector3, charge: flo
 	var impulse := Vector3(dir.x * speed, vy, dir.z * speed)
 	ball_ref.linear_velocity = impulse
 	ball_ref.angular_velocity = Vector3(impulse.z * 1.4, lat_spin * 3.0, -impulse.x * 1.4)
+	var am_sp1 = get_node_or_null("/root/AudioManager")
+	if am_sp1 and am_sp1.has_method("play_football_kick"):
+		am_sp1.play_football_kick("lofted" if action_type == "lob_pass" else "power", true)
 	if ball_ref.has_method("set_spin"):
 		ball_ref.set_spin(lat_spin, dip)
 	elif "magnus_spin" in ball_ref:
@@ -1156,6 +1171,9 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 		last_touch_actor = null
 		if referee_ref and referee_ref.has_method("trigger_whistle_flash"):
 			referee_ref.trigger_whistle_flash(0.9)
+		var am_ko = get_node_or_null("/root/AudioManager")
+		if am_ko and am_ko.has_method("play_sfx"):
+			am_ko.play_sfx("whistle_start", false, 1.0, 1.0, 0.0)
 		_show_hud_notice("¡COMIENZA EL PARTIDO!")
 		return
 
@@ -1271,6 +1289,9 @@ func _execute_restart(override_dir: Vector3 = Vector3.ZERO) -> void:
 	var impulse = Vector3(target_dir.x * impulse_speed, vy, target_dir.z * impulse_speed)
 	ball_ref.linear_velocity = impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	var am_sp2 = get_node_or_null("/root/AudioManager")
+	if am_sp2 and am_sp2.has_method("play_football_kick"):
+		am_sp2.play_football_kick("hard", false)
 	if ball_ref.has_method("clear_spin"):
 		ball_ref.clear_spin()
 	last_touch_team = pending_restart_team

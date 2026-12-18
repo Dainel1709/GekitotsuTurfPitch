@@ -1228,6 +1228,12 @@ func _execute_tackle() -> void:
 		add_fury(8.0 * fury_gain_mult)
 		_trigger_camera_juice(0.22, 1.8)
 		_spawn_impact_ring(my_pos, Color(0.25, 0.95, 0.65, 0.90), 0.35, 1.65, 0.26)
+		var am_tk = get_node_or_null("/root/AudioManager")
+		if am_tk:
+			if am_tk.has_method("play_sfx_var"):
+				am_tk.play_sfx_var(["slide_tackle_1", "slide_tackle_2"], true, 0.90, 1.12, 3.0)
+			if am_tk.has_method("play_sfx"):
+				am_tk.play_sfx("player_collide_1", true, 0.90, 1.12, 1.0)
 		print("[Player] ¡ENTRADA / ROBO exitoso! Balón recuperado (Tackle). +8 Furia.")
 	elif dist_to_ball <= 1.8 and ball_ref.linear_velocity.length() < 18.0:
 		# Balón suelto cerca: tomar control directo
@@ -1547,6 +1553,9 @@ func _execute_short_pass(charge_override: float = -1.0) -> void:
 	var is_aerial_pass: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = pass_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	var am_p = get_node_or_null("/root/AudioManager")
+	if am_p and am_p.has_method("play_football_kick"):
+		am_p.play_football_kick("header" if is_aerial_pass else "soft", true)
 	_trigger_pitch_action("futbol_cabezazo" if is_aerial_pass else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_pass else 0.38, 1.25 if is_aerial_pass else 1.15)
 	_trigger_camera_juice(0.10 + ch * 0.12, 0.7 + ch * 0.9)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.85), 0.32, 1.25 + ch * 0.45, 0.24)
@@ -1603,6 +1612,9 @@ func _execute_lob_pass(charge_override: float = -1.0) -> void:
 	var is_aerial_lob: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = lob_impulse
 	ball_ref.angular_velocity = Vector3(lob_impulse.z * 0.9, move_input_dir.x * 2.2, -lob_impulse.x * 0.9)
+	var am_l = get_node_or_null("/root/AudioManager")
+	if am_l and am_l.has_method("play_football_kick"):
+		am_l.play_football_kick("header" if is_aerial_lob else "lofted", true)
 	if ball_ref.has_method("set_spin"):
 		var cross_spin: float = clamp(move_input_dir.x * (1.2 + ch * 2.4), -3.6, 3.6)
 		ball_ref.set_spin(cross_spin, 0.0)
@@ -1658,6 +1670,9 @@ func _execute_through_pass(charge_override: float = -1.0) -> void:
 	var is_aerial_through: bool = (ball_ref.global_transform.origin.y >= 1.15)
 	ball_ref.linear_velocity = through_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
+	var am_t = get_node_or_null("/root/AudioManager")
+	if am_t and am_t.has_method("play_football_kick"):
+		am_t.play_football_kick("header" if is_aerial_through else "hard", true)
 	_trigger_pitch_action("futbol_cabezazo" if is_aerial_through else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_through else 0.38, 1.25 if is_aerial_through else 1.15)
 	_trigger_camera_juice(0.14 + ch * 0.14, 1.0 + ch * 1.2)
 	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.35, 0.95, 0.70, 0.88), 0.32, 1.35 + ch * 0.50, 0.24)
@@ -1684,6 +1699,9 @@ func _execute_kick() -> void:
 		_align_ball_to_dominant_foot(kick_dir, 0.82)
 	ball_ref.linear_velocity = kick_impulse
 	ball_ref.angular_velocity = Vector3(kick_impulse.z * 1.4, 2.5, -kick_impulse.x * 1.4)
+	var am_k = get_node_or_null("/root/AudioManager")
+	if am_k and am_k.has_method("play_football_kick"):
+		am_k.play_football_kick("header" if is_aerial_shot else ("power" if shot_charge >= 0.35 else "hard"), true)
 	if ball_ref.has_method("set_spin"):
 		var subtle_spin: float = clamp(move_input_dir.x * 1.4, -1.8, 1.8)
 		ball_ref.set_spin(subtle_spin, 1.2 if shot_charge >= 0.55 else 0.0)
@@ -1728,6 +1746,9 @@ func _execute_special_shot() -> void:
 	ball_ref.linear_velocity = special_impulse
 	ball_ref.apply_central_impulse(special_impulse)
 	ball_ref.angular_velocity = Vector3(special_impulse.z * 1.8, 4.0, -special_impulse.x * 1.8)
+	var am_sp = get_node_or_null("/root/AudioManager")
+	if am_sp and am_sp.has_method("play_football_kick"):
+		am_sp.play_football_kick("special", true)
 	_trigger_pitch_action("futbol_tiro_especial", 0.65, 1.2)
 	_record_player_touch()
 
@@ -1937,6 +1958,9 @@ func _on_button_l_pressed() -> void:
 				var impulse = Vector3(pass_dir.x * pass_speed, 0.08, pass_dir.z * pass_speed)
 				ball_ref.linear_velocity = impulse
 				ball_ref.apply_central_impulse(impulse)
+				var am_ap = get_node_or_null("/root/AudioManager")
+				if am_ap and am_ap.has_method("play_football_kick"):
+					am_ap.play_football_kick("soft", false)
 				print("[Futbol] Botón L (Q / L1): Compañero aliado realiza pase hacia Ryu.")
 				return
 
@@ -2427,7 +2451,13 @@ func _start_pitch_brawl_overlay(rival):
 func _on_brawl_finished(player_won: bool, brawl_layer, rival) -> void:
 	pitch_brawls_count += 1
 
-	# 0. Restaurar visibilidad del estadio 3D principal
+	# 0. Restaurar visibilidad del estadio 3D principal y ambiente de estadio (sin música)
+	var am = get_node_or_null("/root/AudioManager")
+	if am:
+		if am.has_method("stop_music"):
+			am.stop_music()
+		if am.has_method("play_ambience"):
+			am.play_ambience("stadium", 2.0)
 	var pitch_node = get_parent()
 	if pitch_node and is_instance_valid(pitch_node) and pitch_node is Spatial:
 		pitch_node.visible = true

@@ -722,6 +722,9 @@ func _process_goalkeeper(delta: float, _decision_ready: bool = true) -> void:
 				var clear_impulse = Vector3(clear_dir.x * clear_speed, clear_vy, clear_dir.z * clear_speed)
 				ball_ref.linear_velocity = clear_impulse
 				ball_ref.angular_velocity = Vector3(clear_impulse.z * 0.8, 0.0, -clear_impulse.x * 0.8)
+				var am_gk = get_node_or_null("/root/AudioManager")
+				if am_gk and am_gk.has_method("play_football_kick"):
+					am_gk.play_football_kick("power", false)
 				if ball_ref.has_method("clear_spin"):
 					ball_ref.clear_spin()
 				if dist_receiver and is_instance_valid(dist_receiver) and dist_receiver.has_method("on_incoming_pass"):
@@ -1183,6 +1186,9 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			var shot_impulse = Vector3(shot_dir.x * shot_spd, shot_vy, shot_dir.z * shot_spd)
 			ball_ref.linear_velocity = shot_impulse
 			ball_ref.angular_velocity = Vector3(shot_impulse.z * 1.4, 1.8, -shot_impulse.x * 1.4)
+			var am_sh = get_node_or_null("/root/AudioManager")
+			if am_sh and am_sh.has_method("play_football_kick"):
+				am_sh.play_football_kick("header" if ball_pos.y >= 1.15 else "power", false)
 			if ball_ref.has_method("clear_spin"):
 				ball_ref.clear_spin()
 			has_ball = false
@@ -1205,6 +1211,9 @@ func _process_field_player(_delta: float, decision_ready: bool = true) -> void:
 			clear_dir = clear_dir.normalized() if clear_dir.length_squared() > 0.01 else Vector3(0, 0, ctx["attack_dir_z"])
 			var clear_imp = Vector3(clear_dir.x * 24.5, 4.4, clear_dir.z * 24.5)
 			ball_ref.linear_velocity = clear_imp
+			var am_cl = get_node_or_null("/root/AudioManager")
+			if am_cl and am_cl.has_method("play_football_kick"):
+				am_cl.play_football_kick("header" if ball_pos.y >= 1.15 else "power", false)
 			if ball_ref.has_method("clear_spin"):
 				ball_ref.clear_spin()
 			has_ball = false
@@ -1403,6 +1412,9 @@ func receive_pass_call(target_player: Node) -> void:
 
 		ball_ref.linear_velocity = pass_impulse
 		ball_ref.angular_velocity = Vector3.ZERO
+		var am_ps = get_node_or_null("/root/AudioManager")
+		if am_ps and am_ps.has_method("play_football_kick"):
+			am_ps.play_football_kick("soft", false)
 		if target_player and target_player.has_method("on_incoming_pass"):
 			target_player.on_incoming_pass()
 		_record_ball_touch()
@@ -2189,6 +2201,9 @@ func _execute_ai_pass(target_node: Node, is_lob: bool = false, is_through: bool 
 	var imp = Vector3(dir.x * spd, vy, dir.z * spd)
 	ball_ref.linear_velocity = imp
 	ball_ref.angular_velocity = Vector3.ZERO
+	var am_ep = get_node_or_null("/root/AudioManager")
+	if am_ep and am_ep.has_method("play_football_kick"):
+		am_ep.play_football_kick("lofted" if is_lob else "hard", false)
 	if target_node.has_method("on_incoming_pass"):
 		if "last_passer_id" in target_node:
 			target_node.on_incoming_pass(get_instance_id())

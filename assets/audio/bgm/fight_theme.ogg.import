@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/fight_theme.ogg-be7624cabe3ce6d62fd64a692a3db6a9.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/bgm/fight_theme.ogg"
+dest_files=[ "res://.import/fight_theme.ogg-be7624cabe3ce6d62fd64a692a3db6a9.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

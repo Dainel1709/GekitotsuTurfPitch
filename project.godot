@@ -85,6 +85,7 @@ GameSettings="*res://scripts/autoload/GameSettings.gd"
 SettingsOverlay="*res://scenes/SettingsMenu.tscn"
 PlayerStatsHUD="*res://scripts/PlayerStatsHUD.gd"
 AdminConsole="*res://scripts/autoload/AdminConsole.gd"
+AudioManager="*res://scripts/autoload/AudioManager.gd"
 
 [gui]
 

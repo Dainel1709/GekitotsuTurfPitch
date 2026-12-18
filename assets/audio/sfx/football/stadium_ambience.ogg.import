@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/stadium_ambience.ogg-316ce99b9f1d67c8203cfb2d50095f57.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/sfx/football/stadium_ambience.ogg"
+dest_files=[ "res://.import/stadium_ambience.ogg-316ce99b9f1d67c8203cfb2d50095f57.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0
