@@ -478,6 +478,8 @@ func apply_audio_and_display_settings() -> void:
 	if vp:
 		vp.msaa = Viewport.MSAA_DISABLED if is_performance_mode() else Viewport.MSAA_4X
 
+const BUS_INTERNAL_GAIN: float = 0.55 # ~40% menos volumen interno sin alterar el % mostrado en las barras
+
 func _apply_bus_volume(bus_name: String, vol: float) -> void:
 	var idx = AudioServer.get_bus_index(bus_name)
 	if idx == -1:
@@ -485,7 +487,7 @@ func _apply_bus_volume(bus_name: String, vol: float) -> void:
 	if idx != -1:
 		var clamped = clamp(vol, 0.0, 1.0)
 		AudioServer.set_bus_mute(idx, clamped <= 0.01)
-		AudioServer.set_bus_volume_db(idx, linear2db(max(clamped, 0.0001)))
+		AudioServer.set_bus_volume_db(idx, linear2db(max(clamped * BUS_INTERNAL_GAIN, 0.0001)))
 
 # --- Soporte y Detección de Mandos PlayStation (PS4 / PS5) en Windows ---
 

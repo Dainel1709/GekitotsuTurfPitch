@@ -21,6 +21,9 @@ var quit_confirm_no_btn = null
 var quit_confirm_yes_btn = null
 
 func _ready() -> void:
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_music"):
+		am.play_music("menu")
 	if start_button:
 		start_button.connect("pressed", self, "_on_StartButton_pressed")
 	if continue_button:

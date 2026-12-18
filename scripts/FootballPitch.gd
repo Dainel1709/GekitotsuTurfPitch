@@ -32,6 +32,12 @@ var is_training_mode: bool = false
 var admin_ai_frozen: bool = false
 
 func _ready() -> void:
+	var am = get_node_or_null("/root/AudioManager")
+	if am:
+		if am.has_method("stop_music"):
+			am.stop_music()
+		if am.has_method("play_ambience"):
+			am.play_ambience("stadium", 2.0)
 	add_to_group("football_pitch")
 	var gs = get_node_or_null("/root/GameSettings")
 	is_training_mode = (gs != null and "pitch_mode" in gs and gs.pitch_mode == "TRAINING")

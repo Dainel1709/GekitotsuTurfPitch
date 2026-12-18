@@ -1917,6 +1917,13 @@ func _begin_attack(p_id: String, data: Dictionary, step_index: int, visual_dur: 
 	punch_visual_timer   = visual_dur
 	if fist_visual:
 		fist_visual.visible = true
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_sfx"):
+		var is_heavy_swing: bool = (p_id == "heavy" or p_id == "special" or p_id == "kick")
+		if is_heavy_swing:
+			am.play_sfx("whoosh_heavy", true, 0.86, 1.10, -2.5)
+		else:
+			am.play_sfx("whoosh_light", true, 0.90, 1.16, -4.0)
 	emit_signal("punched")
 
 func _try_resolve_active_attack_hit() -> bool:

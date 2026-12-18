@@ -106,6 +106,9 @@ const ACADEMY_LOGOS = {
 }
 
 func _ready() -> void:
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_music"):
+		am.play_music("menu")
 	if left_button:
 		left_button.connect("pressed", self, "_on_left_choice_pressed")
 	if right_button:

@@ -231,6 +231,9 @@ func _ready() -> void:
 		_sync_fighters_stage_lighting(current_stage_id)
 	_bake_arena_lighting()
 	_style_combat_hud()
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_music"):
+		am.play_music("fight")
 	if is_pitch_brawl:
 		_ensure_pause_process(self)
 
@@ -666,6 +669,7 @@ func _finish_fight(player_won: bool) -> void:
 	if fight_over:
 		return
 	fight_over = true
+	var am = get_node_or_null("/root/AudioManager")
 
 	var winner = player if player_won else rival
 	if winner and is_instance_valid(winner):
@@ -690,9 +694,13 @@ func _finish_fight(player_won: bool) -> void:
 			if player_won:
 				message_label.text = "¡GANASTE EL ROUND %d!" % current_round
 				message_label.modulate = Color(0.2, 1.0, 0.3)
+				if am and am.has_method("play_sfx"):
+					am.play_sfx("round_win", false, 1.0, 1.0, -1.5)
 			else:
 				message_label.text = "ROUND %d PERDIDO" % current_round
 				message_label.modulate = Color(1.0, 0.25, 0.25)
+				if am and am.has_method("play_sfx"):
+					am.play_sfx("round_lose", false, 1.0, 1.0, -1.5)
 			message_label.visible = true
 			var round_winner = player if player_won else rival
 			if round_winner and is_instance_valid(round_winner) and round_winner.has_method("play_victory_anim"):
@@ -743,10 +751,14 @@ func _finish_fight(player_won: bool) -> void:
 	if player_won:
 		message_label.text = "¡GANASTE!"
 		message_label.modulate = Color(0.2, 1.0, 0.3)
+		if am and am.has_method("play_sfx"):
+			am.play_sfx("match_win", false, 1.0, 1.0, -1.0)
 		print("[FightArena] ¡El jugador ha ganado el duelo!")
 	else:
 		message_label.text = "PERDISTE"
 		message_label.modulate = Color(1.0, 0.25, 0.25)
+		if am and am.has_method("play_sfx"):
+			am.play_sfx("match_lose", false, 1.0, 1.0, -1.0)
 		print("[FightArena] ¡El jugador ha sido derrotado en el duelo!")
 
 	message_label.visible = true
@@ -2272,6 +2284,9 @@ func start_fury_cinematic(attacker, victim, dmg: float, kb: float, stun: float, 
 		message_label.text = "¡AGARRADO!"
 		message_label.modulate = Color(1.0, 0.85, 0.2, 1.0)
 		message_label.visible = true
+	var am_grab = get_node_or_null("/root/AudioManager")
+	if am_grab and am_grab.has_method("play_sfx"):
+		am_grab.play_sfx("hit_block", true, 0.82, 0.94, 0.0)
 	if _cine_flash:
 		_cine_flash.color.a = 0.35
 	trigger_camera_shake(4.5)
@@ -2323,6 +2338,10 @@ func _update_fury_cinematic(delta: float) -> void:
 			4.2,
 			0.10
 		)
+		var am_hit = get_node_or_null("/root/AudioManager")
+		if am_hit and am_hit.has_method("play_sfx"):
+			var beat_pitch: float = clamp(1.12 - float(_fury_cine_beat_stage) * 0.07, 0.88, 1.12)
+			am_hit.play_sfx("hit_heavy", true, beat_pitch - 0.03, beat_pitch + 0.03, 0.5)
 	if not _fury_cine_slam_applied and _fury_cine_t >= 4.87:
 		_fury_cine_slam_applied = true
 		trigger_camera_shake(20.0)
@@ -2335,6 +2354,9 @@ func _update_fury_cinematic(delta: float) -> void:
 			6.5,
 			0.14
 		)
+		var am_slam = get_node_or_null("/root/AudioManager")
+		if am_slam and am_slam.has_method("play_sfx"):
+			am_slam.play_sfx("hit_slam", true, 0.92, 1.02, 1.5)
 		var rem_dmg: float = max(1.0, total_dmg - _fury_cine_dmg_dealt)
 		if _fury_cine_vic.current_health - rem_dmg < 1.0:
 			rem_dmg = _fury_cine_vic.current_health
@@ -2406,6 +2428,10 @@ func _on_fighter_impact_effect(victim, is_blocked: bool, is_heavy: bool) -> void
 
 	# Chispas 3D arcade (azul bloqueo, dorado golpe, naranja fuego en golpe fuerte)
 	_spawn_3d_hit_sparks(impact_pos, is_blocked, is_heavy)
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_sfx"):
+		var sfx_id: String = "hit_block" if is_blocked else ("hit_heavy" if is_heavy else "hit_light")
+		am.play_sfx(sfx_id, true, 0.88, 1.15, -2.0 if is_blocked else 0.0)
 
 func _spawn_3d_hit_sparks(pos: Vector3, is_blocked: bool, is_heavy: bool) -> void:
 	if not _arena_3d_root or not is_inside_tree():

@@ -1400,6 +1400,9 @@ func _trigger_goal_celebrations(is_rival_goal: bool) -> void:
 
 func _finish_match_90_minutes() -> void:
 	match_finished = true
+	var am = get_node_or_null("/root/AudioManager")
+	if am and am.has_method("play_sfx"):
+		am.play_sfx("whistle_end", false, 1.0, 1.0, 0.5)
 
 	# 1. Detener el jugador y el balón
 	var players = get_tree().get_nodes_in_group("player")
