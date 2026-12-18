@@ -204,8 +204,29 @@ func _get_set_piece_banner(rule_type: String, team: int) -> String:
 		return "FUERA DE JUEGO - %s" % team_str
 	return "TIRO LIBRE - %s" % team_str
 
+func _is_training_mode() -> bool:
+	var gs = get_node_or_null("/root/GameSettings")
+	if gs and "pitch_mode" in gs and gs.pitch_mode == "TRAINING":
+		return true
+	var tree = get_tree()
+	if tree:
+		for fp in tree.get_nodes_in_group("football_pitch"):
+			if "is_training_mode" in fp and fp.is_training_mode:
+				return true
+	return false
+
 func check_out_of_bounds(ball_pos: Vector3) -> String:
 	if state == MatchState.STOPPAGE or restart_cooldown > 0.0:
+		return ""
+	if _is_training_mode():
+		if abs(ball_pos.x) > SIDELINE_X or abs(ball_pos.z) > ENDLINE_Z:
+			restart_cooldown = 0.6
+			var tree_tr = get_tree()
+			if tree_tr:
+				for fp in tree_tr.get_nodes_in_group("football_pitch"):
+					if fp.has_method("reset_training_rep"):
+						fp.reset_training_rep()
+						break
 		return ""
 
 	var team_in_fault = last_touch_team if last_touch_team != 0 else 1
@@ -241,6 +262,8 @@ func check_out_of_bounds(ball_pos: Vector3) -> String:
 	return ""
 
 func check_offside(passer: Node, receiver: Node, ball_pos: Vector3) -> bool:
+	if _is_training_mode():
+		return false
 	if throw_in_no_offside_timer > 0.0:
 		return false
 	if not passer or not receiver or passer == receiver:
@@ -311,6 +334,8 @@ func check_offside(passer: Node, receiver: Node, ball_pos: Vector3) -> bool:
 	return is_offside
 
 func report_foul(fouler: Node, victim: Node, foul_pos: Vector3, severity: float = 1.0, allow_advantage: bool = true) -> Dictionary:
+	if _is_training_mode():
+		return {"called": false, "advantage": false, "card": "none", "penalty": false}
 	_resolve_refs()
 	var seen: bool = true
 	if referee_ref and referee_ref.has_method("can_see_position"):

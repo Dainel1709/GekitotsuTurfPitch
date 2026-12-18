@@ -51,15 +51,17 @@ var card_fury_bar: ProgressBar = null
 var card_fury_lbl: Label = null
 var shot_bar: ProgressBar = null
 var shot_val_lbl: Label = null
+var shot_title_lbl: Label = null
 
 # --- Modo Entrenamiento (pitch_mode == "TRAINING") ---
 var is_training_mode: bool = false
 var training_stage: int = 1
-var training_stage_timer: float = 30.0
+var training_stage_timer: float = 45.0
 var training_passes: int = 0
 var training_goals: int = 0
 var training_dribbles: int = 0
 var _training_beaten_opponents: Dictionary = {}
+var _training_notice_timer: float = 0.0
 
 func _ready() -> void:
 	add_to_group("pitch_hud")
@@ -97,10 +99,6 @@ func _ready() -> void:
 	_update_clock_and_hud()
 	_update_controls_hint()
 
-func _on_input_device_changed(_dev: String) -> void:
-	_update_controls_hint()
-	_update_pause_controls_text()
-
 	var players = get_tree().get_nodes_in_group("player")
 	for p in players:
 		if p.has_signal("fury_changed") and not p.is_connected("fury_changed", self, "_on_player_fury_changed"):
@@ -111,7 +109,11 @@ func _on_input_device_changed(_dev: String) -> void:
 			_on_player_fury_changed(p.fury, p.max_fury if "max_fury" in p else 100.0)
 
 	if is_training_mode:
-		_start_training_stage(1)
+		call_deferred("_start_training_stage", 1)
+
+func _on_input_device_changed(_dev: String) -> void:
+	_update_controls_hint()
+	_update_pause_controls_text()
 
 func _build_laliga_scoreboard() -> void:
 	if not score_panel:
@@ -428,6 +430,7 @@ func _build_player_card_hud() -> void:
 	var row_sh = _make_hud_bar_row("TIRO", Color(0.0, 0.83, 1.0, 1.0), body_font)
 	shot_bar = row_sh["bar"]
 	shot_val_lbl = row_sh["val"]
+	shot_title_lbl = row_sh["label"]
 	vbox.add_child(row_sh["row"])
 
 func _make_hud_bar_row(title_txt: String, fill_col: Color, font_res: Font) -> Dictionary:
@@ -472,7 +475,7 @@ func _make_hud_bar_row(title_txt: String, fill_col: Color, font_res: Font) -> Di
 	val_lbl.add_color_override("font_color", Color(0.95, 0.97, 1.0, 1.0))
 	hbox.add_child(val_lbl)
 
-	return {"row": hbox, "bar": pb, "val": val_lbl}
+	return {"row": hbox, "bar": pb, "val": val_lbl, "label": lbl}
 
 func _sync_scoreboard_offset() -> void:
 	if not score_panel:
@@ -1167,16 +1170,41 @@ func _update_player_card_stats(p: Node) -> void:
 		if stamina_val_lbl:
 			stamina_val_lbl.text = "AGOT" if ("is_exhausted" in p and p.is_exhausted) else ("%d%%" % int(round((st / max(mst, 1.0)) * 100.0)))
 	if shot_bar and p.has_method("get_shot_charge"):
-		var ch = float(p.get_shot_charge())
-		var lch = float(p.get_lob_charge()) if p.has_method("get_lob_charge") else 0.0
-		var is_lob_active: bool = (lch > 0.01 and ch <= 0.01)
-		var display_ch: float = lch if is_lob_active else ch
+		var charge_type: String = "none"
+		var display_ch: float = 0.0
+		if p.has_method("get_active_charge_info"):
+			var cinfo: Dictionary = p.get_active_charge_info()
+			charge_type = str(cinfo.get("type", "none"))
+			display_ch = float(cinfo.get("charge", 0.0))
+		else:
+			var ch = float(p.get_shot_charge())
+			var lch = float(p.get_lob_charge()) if p.has_method("get_lob_charge") else 0.0
+			if ch > 0.01:
+				charge_type = "shot"
+				display_ch = ch
+			elif lch > 0.01:
+				charge_type = "lob"
+				display_ch = lch
 		shot_bar.max_value = 100.0
 		shot_bar.value = clamp(display_ch * 100.0, 0.0, 100.0)
+		if shot_title_lbl:
+			match charge_type:
+				"pass":
+					shot_title_lbl.text = "PASE"
+				"through":
+					shot_title_lbl.text = "HUECO"
+				"lob":
+					shot_title_lbl.text = "CENTRO"
+				_:
+					shot_title_lbl.text = "TIRO"
 		var sfg = shot_bar.get_stylebox("fg")
 		if sfg is StyleBoxFlat:
-			if is_lob_active:
-				sfg.bg_color = Color(0.25, 0.92, 0.78, 1.0)
+			if charge_type == "pass":
+				sfg.bg_color = Color(0.15, 0.88, 1.0, 1.0).linear_interpolate(Color(0.20, 0.98, 0.72, 1.0), display_ch)
+			elif charge_type == "through":
+				sfg.bg_color = Color(0.25, 0.95, 0.60, 1.0).linear_interpolate(Color(0.75, 1.0, 0.28, 1.0), display_ch)
+			elif charge_type == "lob":
+				sfg.bg_color = Color(0.25, 0.92, 0.78, 1.0).linear_interpolate(Color(1.0, 0.84, 0.24, 1.0), display_ch)
 			elif display_ch >= 0.78:
 				sfg.bg_color = Color(1.0, 0.22, 0.28, 1.0)
 			elif display_ch >= 0.40:
@@ -1735,38 +1763,67 @@ func _evaluate_early_branches_after_match(cur_stats: Dictionary) -> void:
 		print("[PitchHUD] *** BIFURCACIÓN J8: POST_J8_CHOICE ***")
 		return
 
-# --- Modo Entrenamientos de Fútbol (3 Ejercicios Rápidos) ---
+# --- Modo Entrenamientos de Fútbol (3 Ejercicios Estructurados) ---
+func _find_football_pitch() -> Node:
+	var tree = get_tree()
+	if not tree:
+		return null
+	var pitches = tree.get_nodes_in_group("football_pitch")
+	if pitches.size() > 0:
+		return pitches[0]
+	return get_parent()
+
+func _show_training_banner(msg: String, col: Color, dur: float = 2.4) -> void:
+	if goal_notice_label:
+		goal_notice_label.text = msg
+		goal_notice_label.modulate = col
+		goal_notice_label.visible = true
+		_training_notice_timer = dur
+
 func _start_training_stage(stage: int) -> void:
 	training_stage = stage
-	training_stage_timer = 30.0
+	training_stage_timer = 45.0
 	_training_beaten_opponents.clear()
+	var pitch = _find_football_pitch()
+	if pitch and pitch.has_method("setup_training_stage"):
+		pitch.setup_training_stage(stage)
 	_update_training_hud()
-	if goal_notice_label:
-		if stage == 1:
-			goal_notice_label.text = "EJERCICIO 1: PRECISIÓN DE PASES (Meta: 5 pases)"
-		elif stage == 2:
-			goal_notice_label.text = "EJERCICIO 2: DEFINICIÓN A PUERTA (Meta: 3 goles)"
-		elif stage == 3:
-			goal_notice_label.text = "EJERCICIO 3: REGATE Y DUELO FÍSICO (Meta: 2 defensores)"
-		goal_notice_label.modulate = Color(0.35, 0.9, 1.0)
-		goal_notice_label.visible = true
+	if stage == 1:
+		_show_training_banner("EJERCICIO 1: PRECISIÓN DE PASES (Meta: 5 pases)\nApunta a un compañero y pulsa Z / S (mantén para pases largos)", Color(0.35, 0.9, 1.0), 3.2)
+	elif stage == 2:
+		_show_training_banner("EJERCICIO 2: DEFINICIÓN A PUERTA (Meta: 3 goles)\nCarga tu disparo con X / A frente al portero", Color(1.0, 0.85, 0.25), 3.0)
+	elif stage == 3:
+		_show_training_banner("EJERCICIO 3: REGATE Y DUELO FÍSICO (Meta: 2 defensores)\nEsprinta (W / R1) o haz autopase (doble W) para superar rivales", Color(0.35, 1.0, 0.65), 3.0)
 
 func _process_training(delta: float) -> void:
 	training_stage_timer -= delta
+	if _training_notice_timer > 0.0:
+		_training_notice_timer = max(0.0, _training_notice_timer - delta)
+		if _training_notice_timer <= 0.0 and goal_notice_label and not match_finished:
+			goal_notice_label.visible = false
 
-	# En Ejercicio 3: detectar regate en sprint cerca de defensores sin perder el balón
-	if training_stage == 3:
-		var players = get_tree().get_nodes_in_group("player")
-		if players.size() > 0:
-			var p = players[0]
-			var is_sp = ("is_sprinting" in p and p.is_sprinting)
-			var has_ctrl = ("is_dribbling" in p and p.is_dribbling) or ("is_ball_controlled" in p and p.is_ball_controlled)
+	# Asegurar conexión con Player si se instanció después de PitchHUD
+	var players = get_tree().get_nodes_in_group("player")
+	if players.size() > 0:
+		var p = players[0]
+		if p.has_signal("training_pass_executed") and not p.is_connected("training_pass_executed", self, "_on_training_pass_executed"):
+			p.connect("training_pass_executed", self, "_on_training_pass_executed")
+
+		# En Ejercicio 3: detectar regate en sprint o autopase superando defensores activos sin perder el balón
+		if training_stage == 3:
+			var is_sp: bool = ("is_sprinting" in p and p.is_sprinting) or ("knock_on_boost_timer" in p and p.knock_on_boost_timer > 0.0)
+			var has_ctrl: bool = ("is_dribbling" in p and p.is_dribbling) or ("is_ball_controlled" in p and p.is_ball_controlled) or ("knock_on_boost_timer" in p and p.knock_on_boost_timer > 0.0)
 			if is_sp and has_ctrl:
+				var p_pos: Vector3 = p.global_transform.origin
 				for opp in get_tree().get_nodes_in_group("opponents"):
-					if opp is Spatial:
+					if opp is Spatial and is_instance_valid(opp) and opp.visible:
+						if "is_frozen_for_test" in opp and opp.is_frozen_for_test:
+							continue
 						var oid = opp.get_instance_id()
 						if not _training_beaten_opponents.has(oid):
-							if p.global_transform.origin.distance_to(opp.global_transform.origin) <= 3.5:
+							var o_pos: Vector3 = opp.global_transform.origin
+							var dist_xz: float = Vector2(p_pos.x - o_pos.x, p_pos.z - o_pos.z).length()
+							if dist_xz <= 3.8 and p_pos.z <= o_pos.z + 0.35:
 								_training_beaten_opponents[oid] = true
 								advance_training_progress("dribble", 1)
 								break
@@ -1780,7 +1837,14 @@ func _process_training(delta: float) -> void:
 
 	_update_training_hud()
 
-func _on_training_pass_executed(_assisted: bool) -> void:
+func _on_training_pass_executed(assisted: bool) -> void:
+	if is_training_mode and training_stage == 1 and not match_finished:
+		if assisted:
+			advance_training_progress("pass", 1)
+		else:
+			_show_training_banner("¡Apunta hacia un compañero para que cuente el pase!", Color(1.0, 0.72, 0.25), 1.4)
+
+func on_training_manual_pass_received() -> void:
 	if is_training_mode and training_stage == 1 and not match_finished:
 		advance_training_progress("pass", 1)
 
@@ -1792,16 +1856,25 @@ func advance_training_progress(kind: String, amount: int = 1) -> void:
 		_update_training_hud()
 		if training_passes >= 5:
 			_start_training_stage(2)
+		else:
+			_show_training_banner("¡BUEN PASE! [ %d / 5 ]" % min(5, training_passes), Color(0.25, 0.95, 1.0), 1.2)
 	elif kind == "goal" and training_stage == 2:
 		training_goals += amount
 		_update_training_hud()
 		if training_goals >= 3:
 			_start_training_stage(3)
+		else:
+			_show_training_banner("¡GOLAZO! [ %d / 3 ]" % min(3, training_goals), Color(0.3, 1.0, 0.45), 1.4)
+			var pitch = _find_football_pitch()
+			if pitch and pitch.has_method("reset_training_rep"):
+				pitch.reset_training_rep(2, training_goals)
 	elif kind == "dribble" and training_stage == 3:
 		training_dribbles += amount
 		_update_training_hud()
 		if training_dribbles >= 2:
 			finish_training_session(true)
+		else:
+			_show_training_banner("¡DEFENSOR SUPERADO! [ %d / 2 ]" % min(2, training_dribbles), Color(0.35, 1.0, 0.65), 1.4)
 
 func _update_training_hud() -> void:
 	if clock_label:
@@ -1813,13 +1886,17 @@ func _update_training_hud() -> void:
 			score_label.text = "EJERCICIO 2: DEFINICIÓN [ %d / 3 ]" % min(3, training_goals)
 		else:
 			score_label.text = "EJERCICIO 3: REGATE FÍSICO [ %d / 2 ]" % min(2, training_dribbles)
+	var drill_hint: String = ""
+	if training_stage == 1:
+		drill_hint = "Pasa a compañeros con Z / S (mantén para pase largo) | Q: Pedir"
+	elif training_stage == 2:
+		drill_hint = "Carga y remata a portería rival con X / A"
+	else:
+		drill_hint = "Conduce en Sprint (W / R1) o autopase y supera 2 defensores"
 	if tactic_label:
-		if training_stage == 1:
-			tactic_label.text = "Pasa a compañeros con Z / S / Q"
-		elif training_stage == 2:
-			tactic_label.text = "Remata a portería con X / A"
-		else:
-			tactic_label.text = "Conduce en Sprint (W / R1) y supera 2 defensores"
+		tactic_label.text = drill_hint
+	if tactic_ui_lbl:
+		tactic_ui_lbl.text = drill_hint
 
 func finish_training_session(completed_physical: bool = false) -> void:
 	if match_finished:

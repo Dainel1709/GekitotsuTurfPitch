@@ -112,13 +112,22 @@ static func _dribble_target(ctx: Dictionary, fallback: Vector3) -> Vector3:
 static func _can_attempt_non_urgent_pass(ctx: Dictionary, min_hold: float = 0.22) -> bool:
 	return ctx.get("decision_ready", true) and ctx.get("ball_hold_time", 0.5) >= min_hold
 
-static func _pick_pass_action(target_node, is_lob: bool = false) -> Dictionary:
+static func _pick_pass_action(target_node, is_lob: bool = false, is_through: bool = false) -> Dictionary:
+	var act: String = "lob_pass" if is_lob else ("through_pass" if is_through else "pass")
 	return {
-		"action": "lob_pass" if is_lob else "pass",
+		"action": act,
 		"target": target_node.global_transform.origin,
 		"pass_target": target_node,
 		"speed_mode": "dribble"
 	}
+
+static func _should_extra_pass_in_box(ctx: Dictionary) -> bool:
+	var box_t = ctx.get("best_box_target", null)
+	if box_t == null:
+		return false
+	var my_q: float = float(ctx.get("shot_quality", 0.0))
+	var mate_q: float = float(ctx.get("box_target_shot_quality", 0.0))
+	return mate_q > my_q + 0.22 and mate_q >= 0.58
 
 static func _evaluate_common_own_box_with_ball(my_pos: Vector3, atk_dir: float, ctx: Dictionary) -> Dictionary:
 	# En área propia (zona de máximo riesgo): seguridad primero, nunca rifar por el centro
@@ -454,11 +463,14 @@ static func _tree_cdm(ai, ctx: Dictionary) -> Dictionary:
 		var fwd_pass = ctx.get("best_forward_pass", null)
 		var switch_pass = ctx.get("best_switch_pass", null)
 		var box_target = ctx.get("best_box_target", null)
+		var through_pass = ctx.get("best_through_pass", null)
 
 		# Llegada a área o frontal: disparar si hay hueco claro o filtrar al área
 		if my_zone in ["opp_box", "attacking_third"]:
-			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 19.5 and ctx["decision_ready"]:
+			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 19.5 and ctx["decision_ready"] and not _should_extra_pass_in_box(ctx):
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
+			if through_pass and ctx["decision_ready"]:
+				return _pick_pass_action(through_pass, false, true)
 			if box_target and ctx["decision_ready"]:
 				return _pick_pass_action(box_target, false)
 			if switch_pass and ctx["decision_ready"]:
@@ -467,7 +479,9 @@ static func _tree_cdm(ai, ctx: Dictionary) -> Dictionary:
 				return _pick_pass_action(fwd_pass, false)
 
 		# Bajo presión: circular rápido o cambiar de banda
-		if ctx.get("is_heavy_pressure", false) or nearest_opp < 3.8:
+		if ctx.get("is_heavy_pressure", false) or nearest_opp < 3.8 or ctx.get("opp_in_front_dist", 99.0) < 4.5:
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
 			if fwd_pass:
 				return _pick_pass_action(fwd_pass, false)
 			if safe_pass:
@@ -479,14 +493,17 @@ static func _tree_cdm(ai, ctx: Dictionary) -> Dictionary:
 			if my_zone == "defensive_third":
 				return {"action": "clear", "target": _make_safe_clear_target(my_pos, atk_dir), "pass_target": null, "speed_mode": "dribble"}
 
-		# Organizador: tras breve pausa buscar pase progresivo o cambio de orientación
+		# Organizador: si tiene pasillo libre conduce, o lanza pase filtrado/progresivo/cambio
 		if _can_attempt_non_urgent_pass(ctx, 0.25):
-			if fwd_pass:
-				return _pick_pass_action(fwd_pass, false)
-			if switch_pass:
-				return _pick_pass_action(switch_pass, true)
-			if my_zone == "defensive_third" and mid_pass:
-				return _pick_pass_action(mid_pass, false)
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
+			if not ctx.get("front_space_clear", false):
+				if fwd_pass:
+					return _pick_pass_action(fwd_pass, false)
+				if switch_pass:
+					return _pick_pass_action(switch_pass, true)
+				if my_zone == "defensive_third" and mid_pass:
+					return _pick_pass_action(mid_pass, false)
 
 		var advance_target = Vector3(my_pos.x * 0.7, 0.8, my_pos.z + atk_dir * 7.5)
 		return {"action": "dribble", "target": _dribble_target(ctx, advance_target), "pass_target": null, "speed_mode": "dribble"}
@@ -529,27 +546,33 @@ static func _tree_cm(ai, ctx: Dictionary) -> Dictionary:
 		var fwd_pass = ctx.get("best_forward_pass", null)
 		var switch_pass = ctx.get("best_switch_pass", null)
 		var box_target = ctx.get("best_box_target", null)
+		var through_pass = ctx.get("best_through_pass", null)
 
 		# Área rival: definir si hay ángulo o asistir a compañero mejor perfilado
 		if my_zone == "opp_box":
+			if _should_extra_pass_in_box(ctx) and ctx["decision_ready"]:
+				return _pick_pass_action(box_target, false)
 			if ctx.get("has_clear_shot", false) and ctx["decision_ready"]:
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 			if box_target and ctx["decision_ready"]:
 				return _pick_pass_action(box_target, abs(my_pos.x) > 13.5)
 
-		# Tercio ofensivo: remate desde frontal, pase filtrado al área o cambio a banda libre
+		# Tercio ofensivo: remate desde frontal, pase filtrado al hueco o cambio a banda libre
 		if my_zone == "attacking_third":
-			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 19.5 and ctx["decision_ready"]:
+			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 19.5 and ctx["decision_ready"] and not _should_extra_pass_in_box(ctx):
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 			if abs(my_pos.x) > 15.0 and box_target and ctx["decision_ready"]:
 				return _pick_pass_action(box_target, true)
-			if nearest_opp < 4.2 or _can_attempt_non_urgent_pass(ctx, 0.28):
+			if nearest_opp < 4.2 or ctx.get("opp_in_front_dist", 99.0) < 4.8 or _can_attempt_non_urgent_pass(ctx, 0.28):
+				if through_pass:
+					return _pick_pass_action(through_pass, false, true)
 				if box_target:
 					return _pick_pass_action(box_target, false)
-				if fwd_pass:
-					return _pick_pass_action(fwd_pass, false)
-				if switch_pass:
-					return _pick_pass_action(switch_pass, true)
+				if not ctx.get("front_space_clear", false):
+					if fwd_pass:
+						return _pick_pass_action(fwd_pass, false)
+					if switch_pass:
+						return _pick_pass_action(switch_pass, true)
 			return {"action": "dribble", "target": _dribble_target(ctx, Vector3(my_pos.x * 0.55, 0.8, opp_goal_z)), "pass_target": null, "speed_mode": "dribble"}
 
 		# Tercio defensivo: escapar de presión con pase limpio o progresar
@@ -561,16 +584,20 @@ static func _tree_cm(ai, ctx: Dictionary) -> Dictionary:
 					return _pick_pass_action(mid_pass, false)
 				return {"action": "clear", "target": _make_safe_clear_target(my_pos, atk_dir), "pass_target": null, "speed_mode": "dribble"}
 			if nearest_opp < 4.2 or _can_attempt_non_urgent_pass(ctx, 0.28):
-				if fwd_pass:
+				if through_pass:
+					return _pick_pass_action(through_pass, false, true)
+				if fwd_pass and not ctx.get("front_space_clear", false):
 					return _pick_pass_action(fwd_pass, false)
-				if switch_pass:
+				if switch_pass and not ctx.get("front_space_clear", false):
 					return _pick_pass_action(switch_pass, true)
 				if mid_pass and nearest_opp < 4.2:
 					return _pick_pass_action(mid_pass, false)
 			return {"action": "dribble", "target": _dribble_target(ctx, Vector3(my_pos.x * 0.85, 0.8, my_pos.z + atk_dir * 8.5)), "pass_target": null, "speed_mode": "dribble"}
 
-		# Mediocampo: conducir si hay pasillo abierto, asociarse o cambiar orientación si presionan
-		if nearest_opp < 4.0:
+		# Mediocampo: conducir si hay pasillo abierto, filtrar al hueco o cambiar orientación si cierran paso
+		if nearest_opp < 4.0 or ctx.get("opp_in_front_dist", 99.0) < 4.8:
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
 			if fwd_pass:
 				return _pick_pass_action(fwd_pass, false)
 			if switch_pass:
@@ -580,10 +607,13 @@ static func _tree_cm(ai, ctx: Dictionary) -> Dictionary:
 			if safe_pass:
 				return _pick_pass_action(safe_pass, false)
 		elif _can_attempt_non_urgent_pass(ctx, 0.34):
-			if fwd_pass:
-				return _pick_pass_action(fwd_pass, false)
-			if switch_pass and ctx.get("opp_in_front_dist", 99.0) < 6.0:
-				return _pick_pass_action(switch_pass, true)
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
+			if not ctx.get("front_space_clear", false):
+				if fwd_pass:
+					return _pick_pass_action(fwd_pass, false)
+				if switch_pass and ctx.get("opp_in_front_dist", 99.0) < 6.0:
+					return _pick_pass_action(switch_pass, true)
 
 		return {"action": "dribble", "target": _dribble_target(ctx, Vector3(my_pos.x * 0.65, 0.8, opp_goal_z)), "pass_target": null, "speed_mode": "dribble"}
 
@@ -629,9 +659,12 @@ static func _tree_cam(ai, ctx: Dictionary) -> Dictionary:
 		var fwd_pass = ctx.get("best_forward_pass", null)
 		var switch_pass = ctx.get("best_switch_pass", null)
 		var box_target = ctx.get("best_box_target", null)
+		var through_pass = ctx.get("best_through_pass", null)
 
-		# Área rival: disparar con claridad o pase de la muerte
+		# Área rival: pase de la muerte si un compañero tiene mejor ángulo claro, si no disparar
 		if my_zone == "opp_box":
+			if _should_extra_pass_in_box(ctx) and ctx["decision_ready"]:
+				return _pick_pass_action(box_target, false)
 			if ctx.get("has_clear_shot", false) and ctx["decision_ready"]:
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 			if box_target and ctx["decision_ready"]:
@@ -639,21 +672,26 @@ static func _tree_cam(ai, ctx: Dictionary) -> Dictionary:
 			if ctx["decision_ready"] and abs(my_pos.x) <= 13.0:
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 
-		# Tercio ofensivo: rematar desde Zona 14 o último pase al 9 / extremos
+		# Tercio ofensivo: rematar desde Zona 14 o último pase filtrado al 9 / extremos
 		if my_zone == "attacking_third":
-			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 20.5 and ctx["decision_ready"]:
+			if ctx.get("has_clear_shot", false) and ctx.get("opp_goal_dist", 99.0) <= 20.5 and ctx["decision_ready"] and not _should_extra_pass_in_box(ctx):
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
-			if nearest_opp < 4.0 or _can_attempt_non_urgent_pass(ctx, 0.25):
+			if nearest_opp < 4.0 or ctx.get("opp_in_front_dist", 99.0) < 4.8 or _can_attempt_non_urgent_pass(ctx, 0.25):
+				if through_pass:
+					return _pick_pass_action(through_pass, false, true)
 				if box_target:
 					return _pick_pass_action(box_target, false)
-				if fwd_pass:
-					return _pick_pass_action(fwd_pass, false)
-				if switch_pass:
-					return _pick_pass_action(switch_pass, true)
+				if not ctx.get("front_space_clear", false):
+					if fwd_pass:
+						return _pick_pass_action(fwd_pass, false)
+					if switch_pass:
+						return _pick_pass_action(switch_pass, true)
 			return {"action": "dribble", "target": _dribble_target(ctx, Vector3(0.0, 0.8, opp_goal_z)), "pass_target": null, "speed_mode": "dribble"}
 
-		# Tercio defensivo o mediocampo: lanzar transición rápida o superar líneas conduciendo
-		if nearest_opp < 3.8:
+		# Tercio defensivo o mediocampo: lanzar transición rápida al hueco o superar líneas conduciendo
+		if nearest_opp < 3.8 or ctx.get("opp_in_front_dist", 99.0) < 4.6:
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
 			if fwd_pass:
 				return _pick_pass_action(fwd_pass, false)
 			if switch_pass:
@@ -663,6 +701,8 @@ static func _tree_cam(ai, ctx: Dictionary) -> Dictionary:
 			if safe_pass:
 				return _pick_pass_action(safe_pass, false)
 		elif _can_attempt_non_urgent_pass(ctx, 0.30):
+			if through_pass:
+				return _pick_pass_action(through_pass, false, true)
 			if fwd_pass and my_zone == "defensive_third":
 				return _pick_pass_action(fwd_pass, false)
 			if box_target:
@@ -715,8 +755,10 @@ static func _tree_wing(ai, ctx: Dictionary) -> Dictionary:
 		var switch_pass = ctx.get("best_switch_pass", null)
 		var box_target = ctx.get("best_box_target", null)
 
-		# Área rival: disparar al palo lejano si hay ángulo, o centro/pase atrás si está pegado a línea de fondo
+		# Área rival: pase de la muerte si un compañero está en mejor posición, o disparar al palo lejano
 		if my_zone == "opp_box":
+			if _should_extra_pass_in_box(ctx) and ctx["decision_ready"]:
+				return _pick_pass_action(box_target, false)
 			if ctx.get("has_clear_shot", false) and abs(my_pos.x) <= 13.5 and ctx["decision_ready"]:
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 			if box_target and ctx["decision_ready"]:
@@ -797,8 +839,10 @@ static func _tree_st(ai, ctx: Dictionary) -> Dictionary:
 		var switch_pass = ctx.get("best_switch_pass", null)
 		var box_target = ctx.get("best_box_target", null)
 
-		# En área rival: remate letal o pase de la muerte si está encerrado o sin ángulo
+		# En área rival: pase de la muerte si otro compañero tiene remate claramente mejor, o remate letal
 		if my_zone == "opp_box":
+			if _should_extra_pass_in_box(ctx) and ctx["decision_ready"]:
+				return _pick_pass_action(box_target, false)
 			if ctx.get("has_clear_shot", false) and ctx["decision_ready"]:
 				return {"action": "shoot", "target": Vector3(0.0, 0.5, opp_goal_z), "pass_target": null, "speed_mode": "dribble"}
 			if (ctx.get("opp_in_front_dist", 99.0) < 2.8 or abs(my_pos.x) > 13.5) and box_target and ctx["decision_ready"]:

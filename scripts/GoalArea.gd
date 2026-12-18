@@ -122,6 +122,20 @@ func _process_goal(ball: Node) -> void:
 	emit_signal("goal_scored", is_rival_goal, player_score, opponent_score)
 	_trigger_goal_celebration_juice(is_rival_goal)
 
+	# En modo entrenamiento, evitar reinicio de partido 11v11 y pausa de saque de centro
+	var gs_tr = get_node_or_null("/root/GameSettings")
+	if gs_tr and "pitch_mode" in gs_tr and gs_tr.pitch_mode == "TRAINING":
+		var tree_tr = get_tree()
+		if tree_tr:
+			var huds_tr = tree_tr.get_nodes_in_group("pitch_hud")
+			var is_stage2_goal: bool = is_rival_goal and huds_tr.size() > 0 and ("training_stage" in huds_tr[0]) and huds_tr[0].training_stage == 2
+			if not is_stage2_goal:
+				for fp in tree_tr.get_nodes_in_group("football_pitch"):
+					if fp.has_method("reset_training_rep"):
+						fp.reset_training_rep()
+						break
+		return
+
 	# Reiniciar posición del balón al centro del campo (reseteando velocidad lineal y angular)
 	if ball.has_method("reset_ball"):
 		ball.reset_ball(reset_point)

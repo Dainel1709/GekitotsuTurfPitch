@@ -29,6 +29,8 @@ var current_rival_formation: String = "4-4-2"
 var rival_formations: Array = ["4-4-2", "5-2-3", "4-3-3", "5-3-2"]
 var current_rival_formation_idx: int = 0
 var is_training_mode: bool = false
+var current_training_stage: int = 1
+var current_training_rep: int = 0
 var admin_ai_frozen: bool = false
 
 func _ready() -> void:
@@ -546,3 +548,169 @@ func admin_trigger_duel(instant: bool = true) -> bool:
 	if player_node.has_method("trigger_pitch_brawl"):
 		return player_node.trigger_pitch_brawl(instant)
 	return false
+
+# -------------------------------------------------------------------------
+# Configuración de Ejercicios Estructurados de Entrenamiento (3 Etapas)
+# -------------------------------------------------------------------------
+func _set_training_actor_state(actor: Node, active: bool, pos: Vector3, facing: Vector3, drill_stage: int) -> void:
+	if not actor or not is_instance_valid(actor) or not (actor is Spatial):
+		return
+	if "training_drill_mode" in actor:
+		actor.training_drill_mode = drill_stage if active else 0
+	if actor.has_method("reset_position"):
+		actor.reset_position()
+	if active:
+		actor.visible = true
+		if actor is CollisionObject:
+			actor.collision_layer = 1
+			actor.collision_mask = 1
+		actor.global_transform.origin = pos
+		if "home_position" in actor:
+			actor.home_position = pos
+		if "initial_position" in actor:
+			actor.initial_position = pos
+		if "facing_direction" in actor:
+			actor.facing_direction = facing.normalized()
+		if "target_facing" in actor:
+			actor.target_facing = facing.normalized()
+		if "is_frozen_for_test" in actor:
+			actor.is_frozen_for_test = false
+		if "test_freeze_timer" in actor:
+			actor.test_freeze_timer = 0.0
+	else:
+		actor.visible = false
+		if actor is CollisionObject:
+			actor.collision_layer = 0
+			actor.collision_mask = 0
+		if "is_frozen_for_test" in actor:
+			actor.is_frozen_for_test = true
+		if "has_ball" in actor:
+			actor.has_ball = false
+		if "is_dribbling" in actor:
+			actor.is_dribbling = false
+		actor.global_transform.origin = Vector3(-42.0 if ("is_player_team" in actor and actor.is_player_team) else 42.0, 0.8, 0.0)
+
+func _place_player_and_ball_for_training(player_pos: Vector3, facing: Vector3) -> void:
+	var p = get_node_or_null("Player")
+	var b = get_node_or_null("FootballBall")
+	var fdir: Vector3 = facing.normalized() if facing.length_squared() > 0.01 else Vector3(0.0, 0.0, -1.0)
+	if p and is_instance_valid(p):
+		p.global_transform.origin = player_pos
+		if "facing_direction" in p:
+			p.facing_direction = fdir
+		if "velocity" in p:
+			p.velocity = Vector3.ZERO
+		if "kick_cooldown" in p:
+			p.kick_cooldown = 0.0
+		if "is_dribbling" in p:
+			p.is_dribbling = true
+		if "is_ball_controlled" in p:
+			p.is_ball_controlled = true
+		if "stamina" in p and "max_stamina" in p:
+			p.stamina = p.max_stamina
+		if "is_exhausted" in p:
+			p.is_exhausted = false
+	if b and is_instance_valid(b):
+		var ball_pos: Vector3 = player_pos + fdir * 0.9
+		ball_pos.y = 0.25
+		b.global_transform.origin = ball_pos
+		if b is RigidBody:
+			b.linear_velocity = Vector3.ZERO
+			b.angular_velocity = Vector3.ZERO
+		if b.has_method("clear_spin"):
+			b.clear_spin()
+
+func setup_training_stage(stage: int) -> void:
+	if not is_training_mode:
+		return
+	current_training_stage = stage
+	current_training_rep = 0
+
+	var teammates: Array = _get_field_actors("teammates")
+	var opponents: Array = _get_field_actors("opponents")
+	var ally_gk = null
+	var rival_gk = null
+	for gk in get_tree().get_nodes_in_group("goalkeepers"):
+		if "is_player_team" in gk and gk.is_player_team:
+			ally_gk = gk
+		else:
+			rival_gk = gk
+
+	# Ocultar/pausar primero todos los actores para montar el ejercicio limpio
+	for t in teammates:
+		_set_training_actor_state(t, false, Vector3.ZERO, Vector3(0, 0, -1), stage)
+	for o in opponents:
+		_set_training_actor_state(o, false, Vector3.ZERO, Vector3(0, 0, 1), stage)
+	if ally_gk:
+		_set_training_actor_state(ally_gk, false, Vector3(0, 0.8, 50.2), Vector3(0, 0, -1), stage)
+	if rival_gk:
+		_set_training_actor_state(rival_gk, false, Vector3(0, 0.8, -50.2), Vector3(0, 0, 1), stage)
+
+	if stage == 1:
+		# EJERCICIO 1: Rondo / Precisión de pases (4 compañeros a distintas distancias + 1 rival de sombra)
+		var rondo_spots = [
+			Vector3(-7.5, 0.8, -6.5),
+			Vector3(8.0, 0.8, -6.0),
+			Vector3(-2.0, 0.8, -16.5),
+			Vector3(11.5, 0.8, -21.0)
+		]
+		for i in range(min(rondo_spots.size(), teammates.size())):
+			_set_training_actor_state(teammates[i], true, rondo_spots[i], Vector3(0.0, 0.0, 1.0), 1)
+		if opponents.size() > 0:
+			_set_training_actor_state(opponents[0], true, Vector3(-1.5, 0.8, -10.5), Vector3(0.0, 0.0, 1.0), 1)
+		_place_player_and_ball_for_training(Vector3(0.0, 0.8, 0.0), Vector3(0.0, 0.0, -1.0))
+
+	elif stage == 2:
+		# EJERCICIO 2: Definición a puerta (Portero rival + 1 defensor lateral + 1 compañero apoyo)
+		if rival_gk:
+			_set_training_actor_state(rival_gk, true, Vector3(0.0, 0.8, -50.2), Vector3(0.0, 0.0, 1.0), 2)
+		if opponents.size() > 0:
+			_set_training_actor_state(opponents[0], true, Vector3(-7.0, 0.8, -39.5), Vector3(0.0, 0.0, 1.0), 2)
+		if teammates.size() > 0:
+			_set_training_actor_state(teammates[0], true, Vector3(11.0, 0.8, -33.5), Vector3(-1.0, 0.0, -0.4), 2)
+		reset_training_rep(2, 0)
+
+	else:
+		# EJERCICIO 3: Regate en sprint y duelo físico (3 defensores escalonados + portero rival)
+		if rival_gk:
+			_set_training_actor_state(rival_gk, true, Vector3(0.0, 0.8, -50.2), Vector3(0.0, 0.0, 1.0), 3)
+		var def_spots = [
+			Vector3(0.8, 0.8, -11.5),
+			Vector3(-4.0, 0.8, -21.0),
+			Vector3(3.5, 0.8, -30.5)
+		]
+		for i in range(min(def_spots.size(), opponents.size())):
+			_set_training_actor_state(opponents[i], true, def_spots[i], Vector3(0.0, 0.0, 1.0), 3)
+		_place_player_and_ball_for_training(Vector3(0.0, 0.8, -2.0), Vector3(0.0, 0.0, -1.0))
+
+func reset_training_rep(stage: int = -1, rep_idx: int = -1) -> void:
+	if not is_training_mode:
+		return
+	var st: int = current_training_stage if stage < 0 else stage
+	if rep_idx >= 0:
+		current_training_rep = rep_idx
+	if st == 1:
+		_place_player_and_ball_for_training(Vector3(0.0, 0.8, 0.0), Vector3(0.0, 0.0, -1.0))
+	elif st == 2:
+		var shot_spots = [
+			Vector3(0.0, 0.8, -31.5),
+			Vector3(-8.5, 0.8, -33.0),
+			Vector3(8.5, 0.8, -33.0)
+		]
+		var idx: int = current_training_rep % shot_spots.size()
+		var p_pos: Vector3 = shot_spots[idx]
+		var to_goal: Vector3 = Vector3(0.0, 0.0, -52.5) - Vector3(p_pos.x, 0.0, p_pos.z)
+		_place_player_and_ball_for_training(p_pos, to_goal)
+		# Reposicionar portero y defensor ligero para la siguiente repetición
+		for gk in get_tree().get_nodes_in_group("goalkeepers"):
+			if "is_player_team" in gk and not gk.is_player_team:
+				gk.global_transform.origin = Vector3(0.0, 0.8, -50.2)
+				gk.velocity = Vector3.ZERO
+				gk.target_velocity = Vector3.ZERO
+		var opps = _get_field_actors("opponents")
+		if opps.size() > 0 and opps[0].visible:
+			var def_x: float = 6.5 if p_pos.x <= 0.0 else -6.5
+			opps[0].global_transform.origin = Vector3(def_x, 0.8, -39.5)
+			opps[0].velocity = Vector3.ZERO
+	else:
+		_place_player_and_ball_for_training(Vector3(0.0, 0.8, -2.0), Vector3(0.0, 0.0, -1.0))

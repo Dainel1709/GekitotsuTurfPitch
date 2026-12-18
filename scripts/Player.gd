@@ -37,6 +37,8 @@ export var dribble_control_radius: float = 1.65
 export var turn_speed: float = 16.0
 export var charge_speed: float = 1.95 # Carga completa en ~0.51 segundos (sensible a tap vs mantener)
 export var lob_charge_speed: float = 2.0 # Carga progresiva de centros / pases bombeados
+export var pass_charge_speed: float = 2.0 # Carga progresiva de pases cortos (tap = corto/cercano, mantener = fuerte/lejano)
+export var through_charge_speed: float = 1.95 # Carga progresiva de pases al hueco (tap = filtrado corto, mantener = profundo)
 export var field_half_x: float = 34.0
 export var field_half_z: float = 52.5
 const TECHNICAL_ZONE_MARGIN: float = 1.2
@@ -47,6 +49,12 @@ var is_charging: bool = false
 var lob_charge: float = 0.0
 var is_charging_lob: bool = false
 var _lob_full_hold_timer: float = 0.0
+var pass_charge: float = 0.0
+var is_charging_pass: bool = false
+var _pass_full_hold_timer: float = 0.0
+var through_charge: float = 0.0
+var is_charging_through: bool = false
+var _through_full_hold_timer: float = 0.0
 var _fk_aim_offset: float = 0.0
 var _fk_full_hold_timer: float = 0.0
 var manual_aim_mode: bool = false
@@ -58,6 +66,7 @@ var is_colliding_with_ball: bool = false
 var is_ball_in_kick_area: bool = false
 var is_dribbling: bool = false
 var is_ball_controlled: bool = false
+var is_sprinting: bool = false
 
 # Timers de conducción y autopase
 var kick_cooldown: float = 0.0
@@ -222,6 +231,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			KitPalette.show_stun_ring(self, false)
 		_hide_field_indicators()
+		_reset_action_charges()
+		is_sprinting = false
 		velocity = Vector3.ZERO
 		return
 	KitPalette.show_stun_ring(self, false)
@@ -293,6 +304,7 @@ func _physics_process(delta: float) -> void:
 			if "state" in mr and mr.state == 1: # MatchState.STOPPAGE
 				is_dribbling = false
 				is_ball_controlled = false
+				_reset_pass_charges()
 				var r_type: String = mr.pending_restart_type if ("pending_restart_type" in mr) else ""
 				var is_ryu_taker: bool = ("active_restart_taker" in mr and mr.active_restart_taker == self)
 				var gs_sp = get_node_or_null("/root/GameSettings")
@@ -367,7 +379,7 @@ func _physics_process(delta: float) -> void:
 		if both_triggers_just_pressed and fury >= 100.0:
 			_trigger_pitch_brawl()
 
-	var is_sprinting: bool = cur_btn_r and not both_triggers
+	is_sprinting = cur_btn_r and not both_triggers and not is_exhausted
 	var r_just_pressed: bool = cur_btn_r and not prev_btn_r and not both_triggers
 	prev_btn_r = cur_btn_r
 
@@ -444,9 +456,11 @@ func _physics_process(delta: float) -> void:
 	elif is_dribbling or is_ball_controlled:
 		current_speed *= 0.95
 
-	# Reducción de velocidad mientras prepara un tiro o centro cargado
+	# Reducción de velocidad mientras prepara un tiro, centro o pase cargado
 	if is_charging or is_charging_lob:
 		current_speed *= 0.72
+	elif is_charging_pass or is_charging_through:
+		current_speed *= 0.86
 
 	expected_move_speed = current_speed if is_moving else 0.0
 	velocity.x = move_direction.x * current_speed
@@ -666,24 +680,52 @@ func _update_field_indicators(in_stoppage: bool = false) -> void:
 		return
 	_ensure_field_indicators()
 
-	# 1. Receptor de pase asistido
+	# 1. Receptor de pase asistido (se actualiza dinámicamente según carga actual de pase)
+	var active_charge_info: Dictionary = get_active_charge_info()
+	var active_c_type: String = active_charge_info["type"]
+	var active_c_val: float = active_charge_info["charge"]
+	var preview_pass_type: String = "short"
+	var preview_charge: float = 0.0
+	if active_c_type == "pass":
+		preview_pass_type = "short"
+		preview_charge = active_c_val
+	elif active_c_type == "through":
+		preview_pass_type = "through"
+		preview_charge = active_c_val
+	elif active_c_type == "lob":
+		preview_pass_type = "lob"
+		preview_charge = active_c_val
+
 	var show_pass_ring: bool = (not in_stoppage) and (not manual_aim_mode) and (_is_ball_controlled() or is_dribbling or is_ball_in_kick_area)
 	if show_pass_ring:
-		var cand = _find_assisted_teammate(facing_direction)
+		var cand = _find_assisted_teammate(facing_direction, preview_charge, preview_pass_type)
 		var mate = cand.get("node", null)
 		if mate and mate is Spatial and is_instance_valid(mate):
 			var mp = mate.global_transform.origin
 			_pass_target_ring.global_transform.origin = Vector3(mp.x, 0.04, mp.z)
+			var ring_scale: float = 1.0 + preview_charge * 0.28
+			_pass_target_ring.scale = Vector3(ring_scale, 1.0, ring_scale)
+			var pm = _pass_target_ring.material_override as SpatialMaterial
+			if pm:
+				if active_c_type == "through":
+					pm.albedo_color = Color(0.28, 0.96, 0.62, 0.55 + preview_charge * 0.30)
+				elif active_c_type == "lob":
+					pm.albedo_color = Color(0.95, 0.82, 0.28, 0.55 + preview_charge * 0.30)
+				elif active_c_type == "pass":
+					pm.albedo_color = Color(0.15, 0.90, 1.0, 0.55 + preview_charge * 0.35)
+				else:
+					pm.albedo_color = Color(0.15, 0.90, 1.0, 0.42)
 			_pass_target_ring.visible = true
 		else:
 			_pass_target_ring.visible = false
 	else:
 		_pass_target_ring.visible = false
 
-	# 2. Flecha de apuntado en suelo (Manual, Cargando tiro o Saque parado)
+	# 2. Flecha de apuntado en suelo (Manual, Cargando tiro/pase o Saque parado)
 	var mr = _find_match_rules()
 	var is_restarting = (in_stoppage and mr and "awaiting_player_restart" in mr and mr.awaiting_player_restart)
-	var show_aim: bool = manual_aim_mode or is_charging or is_restarting
+	var is_any_pass_charging: bool = is_charging_pass or is_charging_through or is_charging_lob
+	var show_aim: bool = manual_aim_mode or is_charging or is_any_pass_charging or is_restarting
 	if show_aim:
 		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z).normalized()
 		if fdir.length_squared() < 0.01:
@@ -692,11 +734,18 @@ func _update_field_indicators(in_stoppage: bool = false) -> void:
 		_aim_arrow.global_transform.origin = Vector3(my_p.x + fdir.x * 1.25, 0.06, my_p.z + fdir.z * 1.25)
 		var yaw = atan2(fdir.x, fdir.z)
 		_aim_arrow.rotation = Vector3(deg2rad(90.0), yaw, 0.0)
-		_aim_arrow.scale = Vector3(1.0, 1.0, 0.22)
+		var arrow_len: float = 1.0 + active_c_val * 0.45 if (is_charging or is_any_pass_charging) else 1.0
+		_aim_arrow.scale = Vector3(1.0, arrow_len, 0.22)
 		var am = _aim_arrow.material_override as SpatialMaterial
 		if am:
 			if is_charging:
 				am.albedo_color = Color(1.0, 0.35, 0.25, 0.90)
+			elif is_charging_pass:
+				am.albedo_color = Color(0.18, 0.88, 1.0, 0.88)
+			elif is_charging_through:
+				am.albedo_color = Color(0.28, 0.96, 0.62, 0.88)
+			elif is_charging_lob:
+				am.albedo_color = Color(0.95, 0.82, 0.28, 0.88)
 			elif is_restarting:
 				am.albedo_color = Color(0.20, 0.92, 0.48, 0.88)
 			else:
@@ -739,6 +788,16 @@ func _update_indicator_ring_color() -> void:
 		var pulse = 1.0 + shot_charge * 0.42 + sin(OS.get_ticks_msec() * 0.018) * 0.08 * shot_charge
 		target_scale = Vector3(pulse, 1.0, pulse)
 		target_col = Color(0.15, 0.86, 1.0, 0.92).linear_interpolate(Color(1.0, 0.42, 0.16, 0.98), shot_charge)
+	elif (is_charging_pass and pass_charge > 0.02) or (is_charging_through and through_charge > 0.02) or (is_charging_lob and lob_charge > 0.02):
+		var p_ch: float = pass_charge if is_charging_pass else (through_charge if is_charging_through else lob_charge)
+		var p_pulse = 1.0 + p_ch * 0.32 + sin(OS.get_ticks_msec() * 0.016) * 0.06 * p_ch
+		target_scale = Vector3(p_pulse, 1.0, p_pulse)
+		if is_charging_through:
+			target_col = Color(0.22, 0.92, 0.68, 0.92).linear_interpolate(Color(0.55, 1.0, 0.35, 0.98), p_ch)
+		elif is_charging_lob:
+			target_col = Color(0.25, 0.92, 0.78, 0.92).linear_interpolate(Color(1.0, 0.84, 0.25, 0.98), p_ch)
+		else:
+			target_col = Color(0.15, 0.86, 1.0, 0.92).linear_interpolate(Color(0.25, 0.98, 0.72, 0.98), p_ch)
 	elif is_exhausted:
 		target_col = Color(1.0, 0.22, 0.25, 0.90)
 	elif fury >= 100.0 or knock_on_boost_timer > 0.0:
@@ -945,19 +1004,54 @@ func _handle_ppsspp_actions(delta: float) -> void:
 	var btn_square = gs.get_button_square(0) if (gs and gs.has_method("get_button_square")) else JOY_BUTTON_2
 	var btn_triangle = gs.get_button_triangle(0) if (gs and gs.has_method("get_button_triangle")) else JOY_BUTTON_3
 
-	# --- 1. Botón X (Cruz): Pase Corto (con balón) / Robo-Entrada (sin balón) -> Tecla Z | X (PS) / A (Xbox) ---
+	# --- 1. Botón X (Cruz): Pase Corto sensible a carga (con balón) / Robo-Entrada inmediato (sin balón) -> Tecla Z | X (PS) / A (Xbox) ---
 	var cur_btn_cross = Input.is_action_pressed("psp_cross") or Input.is_key_pressed(KEY_Z) or Input.is_joy_button_pressed(0, btn_cross)
-	if cur_btn_cross and not prev_btn_cross:
-		if is_dribbling or is_ball_controlled:
-			_execute_short_pass()
+	var cross_just_pressed: bool = cur_btn_cross and not prev_btn_cross
+	if is_charging_pass:
+		if cur_btn_cross:
+			pass_charge = min(1.0, pass_charge + pass_charge_speed * delta)
+			if pass_charge >= 1.0:
+				_pass_full_hold_timer += delta
+				if _pass_full_hold_timer >= 0.16:
+					_execute_short_pass(pass_charge)
+					is_charging_pass = false
+					pass_charge = 0.0
+					_pass_full_hold_timer = 0.0
+			else:
+				_pass_full_hold_timer = 0.0
 		else:
+			_execute_short_pass(pass_charge)
+			is_charging_pass = false
+			pass_charge = 0.0
+			_pass_full_hold_timer = 0.0
+	elif cross_just_pressed:
+		if (is_dribbling or is_ball_controlled or _can_kick_ball()) and not is_charging and not is_charging_lob and not is_charging_through:
+			is_charging_pass = true
+			pass_charge = min(1.0, pass_charge_speed * delta)
+			_pass_full_hold_timer = 0.0
+		elif not (is_dribbling or is_ball_controlled):
 			_execute_tackle()
 	prev_btn_cross = cur_btn_cross
 
-	# --- 2. Botón Δ (Triángulo): Pase en profundidad -> Tecla S | Δ (PS) / Y (Xbox) ---
+	# --- 2. Botón Δ (Triángulo): Pase en profundidad sensible a carga -> Tecla S | Δ (PS) / Y (Xbox) ---
 	var cur_btn_triangle = Input.is_action_pressed("psp_triangle") or Input.is_key_pressed(KEY_S) or Input.is_joy_button_pressed(0, btn_triangle)
-	if cur_btn_triangle and not prev_btn_triangle:
-		_execute_through_pass()
+	if cur_btn_triangle and not is_charging and not is_charging_lob and not is_charging_pass and (is_charging_through or _can_kick_ball()):
+		is_charging_through = true
+		through_charge = min(1.0, through_charge + through_charge_speed * delta)
+		if through_charge >= 1.0:
+			_through_full_hold_timer += delta
+			if _through_full_hold_timer >= 0.16:
+				_execute_through_pass(through_charge)
+				is_charging_through = false
+				through_charge = 0.0
+				_through_full_hold_timer = 0.0
+		else:
+			_through_full_hold_timer = 0.0
+	elif is_charging_through:
+		_execute_through_pass(through_charge)
+		is_charging_through = false
+		through_charge = 0.0
+		_through_full_hold_timer = 0.0
 	prev_btn_triangle = cur_btn_triangle
 
 	# --- 3. Botón O (Círculo): Tecla X | O (PS) / B (Xbox) ---
@@ -982,6 +1076,15 @@ func _handle_ppsspp_actions(delta: float) -> void:
 		if special_triggered:
 			is_charging = false
 			shot_charge = 0.0
+			is_charging_pass = false
+			pass_charge = 0.0
+			_pass_full_hold_timer = 0.0
+			is_charging_through = false
+			through_charge = 0.0
+			_through_full_hold_timer = 0.0
+			is_charging_lob = false
+			lob_charge = 0.0
+			_lob_full_hold_timer = 0.0
 			prev_btn_circle = raw_circle_pressed
 			prev_btn_square = raw_square_pressed
 			_execute_special_shot()
@@ -1003,7 +1106,7 @@ func _handle_ppsspp_actions(delta: float) -> void:
 	prev_btn_square = raw_square_pressed
 
 	# Ejecutar centro / pase bombeado sensible al tiempo de pulsación (tap = corto/tenso, mantener = largo/bombeado)
-	if lob_down and not is_charging:
+	if lob_down and not is_charging and not is_charging_pass and not is_charging_through:
 		is_charging_lob = true
 		lob_charge = min(1.0, lob_charge + lob_charge_speed * delta)
 		if lob_charge >= 1.0:
@@ -1022,7 +1125,7 @@ func _handle_ppsspp_actions(delta: float) -> void:
 		_lob_full_hold_timer = 0.0
 
 	# Ejecutar disparo / remate con carga progresiva sensible al tiempo de pulsación
-	if shoot_pressed:
+	if shoot_pressed and not is_charging_pass and not is_charging_through:
 		is_charging = true
 		shot_charge = min(1.0, shot_charge + charge_speed * delta)
 	else:
@@ -1184,8 +1287,56 @@ func _toggle_opponents_freeze(pulse: bool = false) -> void:
 		else:
 			print("[Test F] Rivales y Compañero ACTIVOS")
 
-# --- Asistencia de Pase Hacia Compañeros Aliados ---
-func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
+# --- Asistencia Inteligente de Pase Hacia Compañeros Aliados (sensible a carga y línea limpia) ---
+func _compute_player_pass_lane_risk(from_pos: Vector3, to_pos: Vector3, opp_nodes: Array) -> float:
+	var a := Vector2(from_pos.x, from_pos.z)
+	var b := Vector2(to_pos.x, to_pos.z)
+	var ab := b - a
+	var ab_len_sq: float = ab.length_squared()
+	if ab_len_sq < 0.01:
+		return 0.0
+	var risk: float = 0.0
+	var min_rec_opp: float = 99.0
+	for opp in opp_nodes:
+		if not (opp is Spatial) or not is_instance_valid(opp):
+			continue
+		if "is_sent_off" in opp and opp.is_sent_off:
+			continue
+		var op: Vector3 = opp.global_transform.origin
+		var p := Vector2(op.x, op.z)
+		var rec_d: float = p.distance_to(b)
+		if rec_d < min_rec_opp:
+			min_rec_opp = rec_d
+		var t: float = clamp((p - a).dot(ab) / ab_len_sq, 0.0, 1.0)
+		if t > 0.08 and t < 0.94:
+			var perp_d: float = p.distance_to(a + ab * t)
+			if perp_d < 1.55:
+				risk += 1.15
+			elif perp_d < 2.8:
+				risk += (2.8 - perp_d) * 0.42
+	if min_rec_opp < 2.0:
+		risk += 0.65
+	elif min_rec_opp < 3.6:
+		risk += (3.6 - min_rec_opp) * 0.20
+	return risk
+
+func _compute_rival_offside_z_for_player() -> float:
+	var tree = get_tree()
+	if not tree:
+		return -48.0
+	var z_list: Array = []
+	for opp in tree.get_nodes_in_group("opponents"):
+		if opp is Spatial and is_instance_valid(opp) and not ("is_sent_off" in opp and opp.is_sent_off):
+			z_list.append(opp.global_transform.origin.z)
+	for gk in tree.get_nodes_in_group("goalkeepers"):
+		if gk is Spatial and is_instance_valid(gk) and "is_player_team" in gk and not gk.is_player_team:
+			z_list.append(gk.global_transform.origin.z)
+	if z_list.size() < 2:
+		return -48.0
+	z_list.sort()
+	return z_list[1]
+
+func _find_assisted_teammate(base_dir: Vector3, charge: float = 0.0, pass_type: String = "short") -> Dictionary:
 	if manual_aim_mode:
 		return {}
 
@@ -1193,15 +1344,30 @@ func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
 	if not tree:
 		return {}
 
+	var ch: float = clamp(charge, 0.0, 1.0)
+	var ideal_dist: float = lerp(8.5, 29.0, ch)
+	var max_range: float = 38.0
+	if pass_type == "through":
+		ideal_dist = lerp(12.0, 34.0, ch)
+		max_range = 42.0
+	elif pass_type == "lob":
+		ideal_dist = lerp(14.0, 38.0, ch)
+		max_range = 46.0
+
 	var teammates = tree.get_nodes_in_group("teammates")
+	var opponents = tree.get_nodes_in_group("opponents")
+	var offside_z: float = _compute_rival_offside_z_for_player()
 	var best_teammate = null
 	var best_score: float = -999.0
 	var best_dist: float = 0.0
 	var best_dir: Vector3 = Vector3.ZERO
 	var my_pos: Vector3 = global_transform.origin
+	var b_z: float = ball_ref.global_transform.origin.z if (ball_ref and is_instance_valid(ball_ref)) else my_pos.z
 
 	for t in teammates:
 		if t == self or not (t is Spatial) or not is_instance_valid(t):
+			continue
+		if not t.visible:
 			continue
 		if "is_sent_off" in t and t.is_sent_off:
 			continue
@@ -1209,15 +1375,28 @@ func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
 		var to_t: Vector3 = t_pos - my_pos
 		to_t.y = 0.0
 		var dist: float = to_t.length()
-		if dist < 0.5 or dist > 38.0:
+		if dist < 0.5 or dist > max_range:
 			continue
 		var dir_to_t: Vector3 = to_t.normalized()
 		var dot: float = base_dir.dot(dir_to_t)
-		if dot < 0.50:
+		if dot < 0.48:
 			continue
 
 		var role_penalty: float = 0.6 if ("role" in t and t.role == "goalkeeper") else 0.0
-		var score: float = dot * 2.2 - (dist / 38.0) * 0.35 - role_penalty
+		# Distancia ideal según tiempo de pulsación (tap = compañero cercano, mantener = compañero lejano)
+		var dist_fit_penalty: float = (abs(dist - ideal_dist) / 26.0) * (0.95 if ch > 0.08 else 0.55)
+		# Seguridad de línea de pase (evitar pasar a un compañero tapado si hay otro libre en ángulo similar)
+		var lane_risk: float = _compute_player_pass_lane_risk(my_pos, t_pos, opponents)
+		var risk_penalty: float = lane_risk * (0.18 if pass_type == "lob" else 0.42)
+		# Penalización suave por fuera de juego claro
+		var offside_penalty: float = 0.45 if (t_pos.z < -0.2 and t_pos.z < b_z - 0.2 and t_pos.z < offside_z - 0.15) else 0.0
+		# Bonus de desmarque ofensivo para pases al hueco
+		var run_bonus: float = 0.0
+		if pass_type == "through" and "velocity" in t and t.velocity.length_squared() > 1.0:
+			var vel_dir := Vector3(t.velocity.x, 0.0, t.velocity.z).normalized()
+			run_bonus = clamp(vel_dir.dot(Vector3(0.0, 0.0, -1.0)), 0.0, 1.0) * 0.28
+
+		var score: float = dot * 2.35 - dist_fit_penalty - risk_penalty - role_penalty - offside_penalty + run_bonus
 		if score > best_score:
 			best_score = score
 			best_teammate = t
@@ -1232,8 +1411,9 @@ func _find_assisted_teammate(base_dir: Vector3) -> Dictionary:
 		}
 	return {}
 
-func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictionary:
-	var assist_info = _find_assisted_teammate(base_dir)
+func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String, charge: float = 0.0) -> Dictionary:
+	var ch: float = clamp(charge, 0.0, 1.0)
+	var assist_info = _find_assisted_teammate(base_dir, ch, pass_type)
 	var final_dir: Vector3 = base_dir
 	var dist: float = 0.0
 	var has_assist: bool = false
@@ -1248,11 +1428,12 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 		var aim_point: Vector3 = target_pos
 
 		if pass_type == "through":
-			var lead_offset: Vector3 = Vector3(0, 0, -3.5)
+			var lead_mult: float = lerp(0.80, 1.55, ch)
+			var lead_offset: Vector3 = Vector3(0, 0, -3.5 * lead_mult)
 			if "velocity" in target_node and target_node.velocity.length_squared() > 1.0:
-				lead_offset = target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.55, 2.8, 5.2)
+				lead_offset = target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.55 * lead_mult, 2.6, 8.2)
 			elif "facing_direction" in target_node and target_node.facing_direction.length_squared() > 0.01:
-				lead_offset = target_node.facing_direction.normalized() * 3.6
+				lead_offset = target_node.facing_direction.normalized() * (3.6 * lead_mult)
 			var lead_pos: Vector3 = target_pos + lead_offset
 			lead_pos.x = clamp(lead_pos.x, -field_half_x + 1.5, field_half_x - 1.5)
 			lead_pos.z = clamp(lead_pos.z, -field_half_z + 1.5, field_half_z - 1.5)
@@ -1263,8 +1444,8 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 				target_dir = to_lead.normalized()
 				dist = to_lead.length()
 		elif pass_type == "short" and "velocity" in target_node and target_node.velocity.length_squared() > 0.4:
-			var est_spd: float = clamp(dist * 0.85 + 6.8, 10.5, 20.0)
-			var lead_t: float = clamp((dist / est_spd) * 0.45, 0.15, 0.65)
+			var est_spd: float = clamp(dist * 0.85 + 6.8, 10.5, 22.0)
+			var lead_t: float = clamp((dist / est_spd) * lerp(0.42, 0.62, ch), 0.14, 0.72)
 			var s_lead: Vector3 = target_pos + Vector3(target_node.velocity.x, 0.0, target_node.velocity.z) * lead_t
 			s_lead.x = clamp(s_lead.x, -field_half_x + 1.5, field_half_x - 1.5)
 			s_lead.z = clamp(s_lead.z, -field_half_z + 1.5, field_half_z - 1.5)
@@ -1277,7 +1458,7 @@ func _get_assisted_pass_vector(base_dir: Vector3, pass_type: String) -> Dictiona
 		elif pass_type == "lob":
 			var lob_lead: Vector3 = target_pos
 			if "velocity" in target_node and target_node.velocity.length_squared() > 0.5:
-				lob_lead += target_node.velocity.normalized() * clamp(target_node.velocity.length() * 0.35, 1.0, 2.8)
+				lob_lead += target_node.velocity.normalized() * clamp(target_node.velocity.length() * lerp(0.32, 0.55, ch), 1.0, 4.2)
 			aim_point = lob_lead
 			var to_l: Vector3 = lob_lead - global_transform.origin
 			to_l.y = 0.0
@@ -1326,20 +1507,22 @@ func _pick_motion_anim(quiet_anim: String, run_anim: String) -> String:
 	var hspd: float = Vector2(velocity.x, velocity.z).length()
 	return run_anim if hspd > 2.2 else quiet_anim
 
-# --- Botón X: Pase Corto Raso ---
-func _execute_short_pass() -> void:
+# --- Botón X: Pase Corto Raso (sensible a duración de pulsación igual que el chute) ---
+func _execute_short_pass(charge_override: float = -1.0) -> void:
 	if not _can_kick_ball():
 		return
 
+	var ch: float = clamp(pass_charge if charge_override < 0.0 else charge_override, 0.0, 1.0)
 	var base_dir = _get_action_direction()
-	var assist_data = _get_assisted_pass_vector(base_dir, "short")
+	var assist_data = _get_assisted_pass_vector(base_dir, "short", ch)
 	var pass_dir: Vector3 = assist_data["dir"]
 	if not assist_data["assisted"]:
 		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
 		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
 	_align_ball_to_dominant_foot(pass_dir, 0.78)
 
-	var pass_speed: float = clamp(fallback_pass_force, 8.5, 12.5)
+	var base_manual_spd: float = clamp(fallback_pass_force, 8.5, 12.5)
+	var pass_speed: float = lerp(base_manual_spd, 22.5, ch)
 	if assist_data["assisted"]:
 		var dist_exact: float = assist_data["dist"]
 		if assist_data.has("target_pos"):
@@ -1348,9 +1531,10 @@ func _execute_short_pass() -> void:
 			if to_exact.length_squared() > 0.04:
 				pass_dir = to_exact.normalized()
 				dist_exact = to_exact.length()
-		pass_speed = clamp(dist_exact * 0.85 + 6.8, 10.5, 20.0)
+		var assisted_spd: float = clamp(dist_exact * 0.82 + 6.4, 9.5, 21.0)
+		pass_speed = clamp(lerp(assisted_spd * 0.88, max(assisted_spd * 1.18, 22.0), ch), 9.5, 23.5)
 
-	var pass_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.12, pass_dir.z * pass_speed)
+	var pass_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.12 + ch * 0.14, pass_dir.z * pass_speed)
 
 	var target_node = assist_data.get("node", null)
 	if target_node and is_instance_valid(target_node):
@@ -1364,16 +1548,18 @@ func _execute_short_pass() -> void:
 	ball_ref.linear_velocity = pass_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
 	_trigger_pitch_action("futbol_cabezazo" if is_aerial_pass else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_pass else 0.38, 1.25 if is_aerial_pass else 1.15)
-	_trigger_camera_juice(0.12, 0.8)
-	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.85), 0.32, 1.30, 0.24)
+	_trigger_camera_juice(0.10 + ch * 0.12, 0.7 + ch * 0.9)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.25, 0.90, 1.0, 0.85), 0.32, 1.25 + ch * 0.45, 0.24)
+	if ch >= 0.45:
+		_spawn_ball_shot_trail(0.22 + ch * 0.10, Color(0.25, 0.90, 1.0, 0.65))
 	_record_player_touch()
-	drain_stamina(4.0)
+	drain_stamina(3.5 + ch * 4.5)
 	add_fury(8.0 * fury_gain_mult)
 	kick_cooldown = 0.25
 	is_dribbling = false
 	is_ball_controlled = false
 	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
-	print("[PPSSPP] Botón X (Cruz): Pase corto ejecutado -> ", pass_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
+	print("[PPSSPP] Botón X (Cruz): Pase corto (carga %.0f%%) -> %s (Asistido: %s)" % [ch * 100.0, str(pass_impulse), str(assist_data["assisted"])])
 
 # --- Botón O / □: Centro / Pase Bombeado (sensible a duración de pulsación) ---
 func _execute_lob_pass(charge_override: float = -1.0) -> void:
@@ -1382,7 +1568,7 @@ func _execute_lob_pass(charge_override: float = -1.0) -> void:
 
 	var ch: float = clamp(lob_charge if charge_override < 0.0 else charge_override, 0.0, 1.0)
 	var base_dir = _get_action_direction()
-	var assist_data = _get_assisted_pass_vector(base_dir, "lob")
+	var assist_data = _get_assisted_pass_vector(base_dir, "lob", ch)
 	var pass_dir: Vector3 = assist_data["dir"]
 	if not assist_data["assisted"]:
 		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
@@ -1433,20 +1619,21 @@ func _execute_lob_pass(charge_override: float = -1.0) -> void:
 	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
 	print("[PPSSPP] Centro / Pase bombeado (carga %.0f%%) -> %s (Asistido: %s)" % [ch * 100.0, str(lob_impulse), str(assist_data["assisted"])])
 
-# --- Botón Δ: Pase en Profundidad / al Hueco ---
-func _execute_through_pass() -> void:
+# --- Botón Δ: Pase en Profundidad / al Hueco (sensible a duración de pulsación igual que el chute) ---
+func _execute_through_pass(charge_override: float = -1.0) -> void:
 	if not _can_kick_ball():
 		return
 
+	var ch: float = clamp(through_charge if charge_override < 0.0 else charge_override, 0.0, 1.0)
 	var base_dir = _get_action_direction()
-	var assist_data = _get_assisted_pass_vector(base_dir, "through")
+	var assist_data = _get_assisted_pass_vector(base_dir, "through", ch)
 	var pass_dir: Vector3 = assist_data["dir"]
 	if not assist_data["assisted"]:
 		var fdir = Vector3(facing_direction.x, 0.0, facing_direction.z)
 		pass_dir = fdir.normalized() if fdir.length_squared() > 0.001 else base_dir
 	_align_ball_to_dominant_foot(pass_dir, 0.80)
 
-	var pass_speed: float = clamp(fallback_through_force, 12.0, 16.0)
+	var pass_speed: float = lerp(12.5, 25.0, ch)
 	if assist_data["assisted"]:
 		var dist_exact: float = assist_data["dist"]
 		if assist_data.has("target_pos"):
@@ -1455,9 +1642,10 @@ func _execute_through_pass() -> void:
 			if to_exact.length_squared() > 0.04:
 				pass_dir = to_exact.normalized()
 				dist_exact = to_exact.length()
-		pass_speed = clamp(dist_exact * 0.88 + 7.2, 12.0, 21.5)
+		var assisted_spd: float = clamp(dist_exact * 0.85 + 7.0, 11.5, 22.0)
+		pass_speed = clamp(lerp(assisted_spd * 0.90, max(assisted_spd * 1.20, 24.0), ch), 11.5, 25.5)
 
-	var through_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.25, pass_dir.z * pass_speed)
+	var through_impulse: Vector3 = Vector3(pass_dir.x * pass_speed, 0.22 + ch * 0.28, pass_dir.z * pass_speed)
 
 	var target_node = assist_data.get("node", null)
 	if target_node and is_instance_valid(target_node):
@@ -1471,17 +1659,17 @@ func _execute_through_pass() -> void:
 	ball_ref.linear_velocity = through_impulse
 	ball_ref.angular_velocity = Vector3.ZERO
 	_trigger_pitch_action("futbol_cabezazo" if is_aerial_through else _pick_motion_anim("futbol_pase_quieto", "futbol_pase_correr"), 0.50 if is_aerial_through else 0.38, 1.25 if is_aerial_through else 1.15)
-	_trigger_camera_juice(0.16, 1.2)
-	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.35, 0.95, 0.70, 0.88), 0.32, 1.40, 0.24)
-	_spawn_ball_shot_trail(0.25, Color(0.35, 0.95, 0.75, 0.70))
+	_trigger_camera_juice(0.14 + ch * 0.14, 1.0 + ch * 1.2)
+	_spawn_impact_ring(ball_ref.global_transform.origin, Color(0.35, 0.95, 0.70, 0.88), 0.32, 1.35 + ch * 0.50, 0.24)
+	_spawn_ball_shot_trail(0.24 + ch * 0.14, Color(0.35, 0.95, 0.75, 0.72))
 	_record_player_touch()
-	drain_stamina(7.0)
+	drain_stamina(5.5 + ch * 5.5)
 	add_fury(12.0 * fury_gain_mult)
 	kick_cooldown = 0.25
 	is_dribbling = false
 	is_ball_controlled = false
 	emit_signal("training_pass_executed", bool(assist_data["assisted"]))
-	print("[PPSSPP] Botón Δ (Triángulo): Pase en profundidad ejecutado -> ", through_impulse, " (Asistido: %s)" % str(assist_data["assisted"]))
+	print("[PPSSPP] Botón Δ (Triángulo): Pase en profundidad (carga %.0f%%) -> %s (Asistido: %s)" % [ch * 100.0, str(through_impulse), str(assist_data["assisted"])])
 
 # --- Botón □: Disparo / Remate a Portería ---
 func _execute_kick() -> void:
@@ -1821,11 +2009,44 @@ func _resolve_ball_reference() -> void:
 				ball_ref = b
 				break
 
+func _reset_pass_charges() -> void:
+	is_charging_pass = false
+	pass_charge = 0.0
+	_pass_full_hold_timer = 0.0
+	is_charging_through = false
+	through_charge = 0.0
+	_through_full_hold_timer = 0.0
+	is_charging_lob = false
+	lob_charge = 0.0
+	_lob_full_hold_timer = 0.0
+
+func _reset_action_charges() -> void:
+	is_charging = false
+	shot_charge = 0.0
+	_reset_pass_charges()
+
 func get_shot_charge() -> float:
 	return shot_charge
 
 func get_lob_charge() -> float:
 	return lob_charge
+
+func get_pass_charge() -> float:
+	return pass_charge
+
+func get_through_charge() -> float:
+	return through_charge
+
+func get_active_charge_info() -> Dictionary:
+	if is_charging or shot_charge > 0.01:
+		return {"type": "shot", "charge": shot_charge}
+	if is_charging_pass or pass_charge > 0.01:
+		return {"type": "pass", "charge": pass_charge}
+	if is_charging_through or through_charge > 0.01:
+		return {"type": "through", "charge": through_charge}
+	if is_charging_lob or lob_charge > 0.01:
+		return {"type": "lob", "charge": lob_charge}
+	return {"type": "none", "charge": 0.0}
 
 func on_incoming_pass() -> void:
 	expecting_pass = true
